@@ -12,6 +12,8 @@ To try self-leveling, assign **Angle** to **Mid** and **Horizon** to **High** un
 
 ### Find a line
 
+Choose **Settings → Daylight** for Late sun, High cloud or Blue hour. Try the same roll above the ship at Tideway and watch how the crane shadows move. Violet City keeps its night lighting. See [lighting and visibility](docs/Lighting.md).
+
 Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab** to change maps. Pick one of 27 launch pads or watch a stock K5 line with stick positions and timing cues. During playback **Tab** toggles half speed and **B** switches simulated signal breakup on or off. **Enter** puts your own aircraft on the starting pad, disarmed.
 
 | Location | Press 1 | Press 2 | Press 3 |

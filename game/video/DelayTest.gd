@@ -222,6 +222,20 @@ func other_locations(sim):
 			if route.PAD=="Violet/spire":
 				expect(tick==10260 and sim.inspection.angle(35)>10. and sim.inspection.distance(35)>.9,"Violet catch in motion")
 				print("DELAY_NEON ",tick," ms 35 ms ",sim.inspection.distance(35)," m ",sim.inspection.angle(35)," deg")
+				var observer=sim.camera.global_transform
+				for sample in [[15,.42,5.0],[55,1.57,17.9]]:
+					var ms=sample[0]
+					sim.inspection.press("age/"+str(ms))
+					var count=0
+					for part in sim.inspection.models[1].get_children():
+						if part is MultiMeshInstance3D:
+							count+=1
+							expect(part.multimesh.mesh!=null and part.multimesh.instance_count==8 and part.material_override!=null,"valid pose outline")
+					expect(count==7,"outline all seven populated meshes on the stock quad")
+					expect(sim.inspection.age==ms and sim.state.tick==tick and sim.camera.global_transform.is_equal_approx(observer),"same Neon chute observer at %d ms"%ms)
+					expect(absf(sim.inspection.distance(ms)-sample[1])<.006 and absf(sim.inspection.angle(ms)-sample[2])<.06,"Neon chute measurements at %d ms"%ms)
+					await shot(sim,"Violet-catch-"+str(ms))
+				sim.inspection.press("age/35")
 			expect(sim.demo.paused and tick>120 and tick<route.DURATION_MS and sim.state.contacts==0 and sim.state.drops==0,key+" stopped in flight")
 			expect(sim.inspection.age==35 and sim.state.camera_lag==0 and sim.state.control_lag==0,key+" undelayed recording")
 			await shot(sim,key+"-"+str(sim.demo.index))

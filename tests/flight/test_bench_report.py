@@ -142,6 +142,26 @@ class Locations(unittest.TestCase):
                     self.assertEqual(second["settings_differ"], [])
                     self.assertEqual(first, second)
 
+    def test_newer_builds_require_explicit_lighting(self):
+        for site in ("Mesa", "Violet"):
+            data = itinerary(site, *bench.ROUTES[site])
+            data["version"] = "0.5.1"
+            self.assertEqual(run_cli([data], "--strict")[0], 0)
+            for version in ("0.6", "0.6.0", "1.0.0-preview"):
+                data["version"] = version
+                self.assertEqual(run_cli([data], "--strict")[0], 1)
+                dark = site == "Violet"
+                self.assertEqual(run_cli([dict(data, sky="blue" if dark else "night")], "--strict")[0], 1)
+                self.assertEqual(run_cli([dict(data, sky="night" if dark else "cloud")], "--strict")[0], 0)
+
+    def test_different_lighting_is_reported(self):
+        first = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
+        first["sky"] = "sun"
+        second = dict(first, sky="blue")
+        code, out = run_cli([first, second], "--json")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out)[1]["settings_differ"], ["sky"])
+
     def test_route_sets_ignore_order_and_preserve_failed_subset(self):
         full = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
         reordered = itinerary("Mesa", "Mesa/chimney", "Mesa/wash")

@@ -29,6 +29,16 @@ View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
 Hangar     Left/right changes pad. M maps, B Workbench, R Radio.
 Limits     Turn back at an edge warning. Crossing resets you at your pad.
 
+LIGHT AND VISIBILITY
+
+Settings → Daylight changes the sky for all daylight maps. Late sun casts
+long shadows. High cloud gives softer light under the cranes. Blue hour
+puts the last light behind the ship at Tideway. Violet City stays at night.
+For a quick comparison, select Tideway and press 2. Watch the water as
+the quad rolls over the bow. Tab toggles half speed during a demo.
+Low graphics turns off water reflections from nearby objects and ambient
+occlusion. It keeps the same flight and collision model.
+
 RADIO
 
 For Tango 2, use a USB data cable and select joystick mode. In Radio,

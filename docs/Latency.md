@@ -18,6 +18,10 @@ For a second comparison, select **Violet City** in Maps and press **Esc**.
 Open **Settings → Latency lab → Neon chute**. Compare the street markings
 at 10.260 s with the same scene 35 ms earlier as the quad pulls out of
 the dive. The difference in pitch makes the bridge move across the image.
+At 15 ms the amber quad lies over a pink light strip. Follow its dark outline
+and the line up to the pin. Select 55 ms to see the same quad more than a
+metre farther back. The observer stays fixed for this comparison. See the
+[Neon chute review](Delay-Review.md) for the measurements.
 
 Use **L** during any stock line or free flight to freeze the moment you choose.
 The pause menu also has **Inspect delay**. Stock examples require the virtual

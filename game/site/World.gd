@@ -3,6 +3,7 @@ extends Node3D
 const MAIN_FONT=preload("res://fonts/BarlowCondensed-Bold.ttf")
 const SURFACE=preload("res://site/Weather.gdshader")
 const PLANTS=preload("res://site/Foliage.gdshader")
+const Day=preload("res://site/Day.gd")
 # Only these packaged names can be selected, including from saved pad IDs.
 const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet"]
 const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City"]
@@ -24,6 +25,8 @@ static func for_pad(id:String) -> int:
 	return maxi(0,KEYS.find(id.get_slice("/",0))) if "/" in id else 0
 
 var location=0
+var daylight=-1
+var initial_light=0
 var meta:Dictionary
 var mats:Dictionary={}
 var sun:DirectionalLight3D
@@ -135,7 +138,10 @@ func material(key:String):
 	elif key=="water":
 		m=ShaderMaterial.new()
 		m.shader=preload("res://site/Water.gdshader")
-		m.set_shader_parameter("ripples",preload("res://surface/metal_plate_nor_gl_1k.jpg"))
+		m.set_shader_parameter("ripples",preload("res://surface/aerial_grass_rock_nor_gl_1k.jpg"))
+		m.set_shader_parameter("sky_floor",sky_floor)
+		m.set_shader_parameter("contact",occlusion)
+		m.set_shader_parameter("harbor_bake",KEYS[location]=="Tideway")
 	elif key=="glass":
 		m=ShaderMaterial.new()
 		m.shader=preload("res://site/Glass.gdshader")
@@ -151,7 +157,7 @@ func material(key:String):
 		if key=="lamp":
 			m.emission_enabled=true
 			m.emission=Color("ffbf76")
-			m.emission_energy_multiplier=3.3
+			m.emission_energy_multiplier=2.3 if KEYS[location]=="Meridian" else 3.3
 		if key=="bark":
 			m.albedo_texture=preload("res://surface/pine_tree_01_bark_diff_1k.jpg")
 			m.roughness=.92
@@ -171,7 +177,7 @@ func material(key:String):
 		m.set_shader_parameter("depth",a[4])
 		m.set_shader_parameter("age",a[5])
 		m.set_shader_parameter("tint_mix",a[6])
-		m.set_shader_parameter("kind",1 if key in ["floor","crack","asphalt"] else 0)
+		m.set_shader_parameter("kind",2 if key=="rock" else (1 if key in ["floor","crack","asphalt"] else 0))
 		m.set_shader_parameter("night",KEYS[location]=="Violet")
 	if key=="yard" or MATERIALS.has(key):
 		m.set_shader_parameter("sky_floor",sky_floor)
@@ -302,43 +308,20 @@ static func point(a:Array,i:int):
 func lighting():
 	var world=WorldEnvironment.new()
 	env=Environment.new()
-	var sky=Sky.new()
-	var sky_material=PanoramaSkyMaterial.new()
-	sky_material.panorama=preload("res://surface/industrial_sunset_02_puresky_4k.hdr")
-	sky_material.energy_multiplier=.83
-	sky.sky_material=sky_material
 	env.background_mode=Environment.BG_SKY
-	env.sky=sky
-	env.sky_rotation.y=deg_to_rad(45.)
+	env.sky=Sky.new()
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color=Color("adbdc9")
-	env.ambient_light_energy=.66
-	env.ambient_light_sky_contribution=.60
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure=.93
 	env.tonemap_white=6.4
 	env.fog_enabled=true
-	env.fog_density=.00107
-	env.fog_aerial_perspective=.44
-	env.fog_light_color=Color("a6bac6")
-	env.fog_light_energy=.72
-	env.fog_sky_affect=.16
-	env.fog_sun_scatter=.09
 	env.ssao_enabled=true
 	env.ssao_radius=1.21
-	env.ssao_intensity=3.18
 	env.ssao_detail=1.04
 	env.ssao_light_affect=.43
 	env.glow_enabled=true
-	env.glow_intensity=.32
-	env.glow_strength=.72
-	env.glow_hdr_threshold=1.48
 	world.environment=env
 	add_child(world)
 	sun=DirectionalLight3D.new()
-	sun.rotation_degrees=Vector3(-23,-42,0)
-	sun.light_color=Color("ffdfb5")
-	sun.light_energy=3.89
 	sun.shadow_enabled=true
 	sun.shadow_bias=.043
 	sun.shadow_normal_bias=.66
@@ -347,27 +330,13 @@ func lighting():
 	sun.directional_shadow_split_2=.23
 	sun.directional_shadow_split_3=.53
 	sun.directional_shadow_blend_splits=true
-	sun.light_angular_distance=.42
 	add_child(sun)
-	# Match the directional sun and the panorama as a pair.
-	match KEYS[location]:
-		"Tideway":
-			env.fog_light_color=Color("97b8c1")
-			env.fog_density=.00135
-			sun.light_color=Color("fff0d7")
-			return
-		"Mesa":
-			env.fog_light_color=Color("e2b492")
-			env.fog_density=.00117
-			sun.light_color=Color("ffdbac")
-			return
-		"Meridian":
-			env.fog_density=.00146
-			sun.light_color=Color("ffe7d0")
-			return
-		"Violet":
-			preload("res://site/Night.gd").light(self)
-			return
+	if KEYS[location]=="Violet":
+		preload("res://site/Night.gd").light(self)
+		return
+	Day.set_light(self,initial_light)
+	if KEYS[location]=="Meridian":Day.garage(self)
+	if location!=0:return
 	# Surviving sodium work lights pick out columns on either side of the
 	# aisle. The fixtures themselves are already part of the structure.
 	for z in [-24,-8,0,16,24]:

@@ -17,11 +17,17 @@ if ($LASTEXITCODE) { throw 'Surveys cannot be compared' }
 
 The default runs every [audited location](../tests/flight/bench_report.py) sequentially at 1920 × 1080 High with a 165 fps cap. The timeout is 150 seconds per location. For a short investigation, add `--location Mesa` to both runs. Other options include `--size 1440x1080`, `--quality low`, `--quality ultra`, `--uncapped` and `--seconds 210`. Keep other graphics workloads idle. The runner requests a hidden window and uses the same off-screen placement as the standard benchmark. Rendering and audio work still run.
 
+Starting in 0.6, `--sky sun`, `--sky cloud` and `--sky blue` select Late sun, High cloud and Blue hour. Violet stays at night. A preset mismatch on a daylight map stops a matched comparison. The default `sun` includes the original daylight in earlier builds, so a comparison with 0.5 measures the full change to the default lighting. The setting is local to the benchmark.
+
+Both the raw benchmark and the saved survey must identify the sky from 0.6 onward. A missing value is inferred only for earlier releases with a fixed lighting setup. A daylight preset cannot stand in for Violet's night setting.
+
 Record the package identity, driver version and test order separately. Repeat with new tags in reverse order to check the effect of file and shader caches. Preserve first-pass hitches even when later passes are faster. A fresh process and profile do not ensure a cold OS or graphics cache.
 
 ## Read the results
 
 The command prints a load time in milliseconds, sampled peak working set and private bytes in MiB, then the warmed frame p99 and maximum for each route. A pair such as `320.000/270.000` means 320 MiB working set and 270 MiB private memory. The two peaks can occur at different times. Each MiB is 1,048,576 bytes.
+
+If Windows returns a working set greater than its peak in one query, the sampler prints both values and the timestamp and requests a fresh set of counters. It retries at most twice. The CSV keeps the final reading, with its own timestamp. A persistent inconsistency still fails validation. This does not repair old traces. Rerun with a new tag when acquisition fails.
 
 | Measurement | Definition |
 | --- | --- |

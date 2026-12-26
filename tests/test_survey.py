@@ -44,6 +44,31 @@ def cli(*args):
 
 
 class WindowsAndFrames(unittest.TestCase):
+    def test_legacy_sky_inference_only(self):
+        data, samples = fixture()
+        self.assertEqual(survey.summarize(data, samples, 0)["sky"], "sun")
+        data["version"] = "0.6.0"
+        with self.assertRaisesRegex(ValueError, "missing lighting preset"):
+            survey.summarize(data, samples, 0)
+        data["sky"] = "blue"
+        self.assertEqual(survey.summarize(data, samples, 0)["sky"], "blue")
+
+    def test_reread_inconsistent_windows_peak(self):
+        torn = (1256381, 655245312, 867540992, 655241216)
+        fresh = (1256398, 655248384, 867635200, 655253504)
+        job = survey.Job.__new__(survey.Job)
+        for trace in ([fresh], [torn, fresh], [torn, None], [torn]*3):
+            with patch.object(job, "_read_counters", side_effect=trace) as read:
+                record = io.StringIO()
+                with redirect_stdout(record):
+                    self.assertEqual(job.sample(), trace[-1])
+                self.assertEqual(read.call_count, len(trace))
+                self.assertEqual(record.getvalue().count("Resampling"), len(trace)-1)
+        data, samples = fixture()
+        samples.insert(26, torn)
+        with self.assertRaisesRegex(ValueError, "invalid memory sample"):
+            survey.summarize(data, samples, 0)
+
     def test_peaks_separate_setup_from_flight(self):
         result = survey.summarize(*fixture(), 0)
         self.assertFalse(result["issues"])
@@ -116,6 +141,9 @@ class SurveyFiles(unittest.TestCase):
         self.assertNotIn(home, self.profiles)
         self.profiles.append(home)
         data, samples = fixture(site)
+        for token in command:
+            if str(token).startswith("--sky="):
+                data["sky"] = "night" if site=="Violet" else token.split("=", 1)[1]
         (work/site).mkdir()
         (work/site/"benchmark.json").write_text(json.dumps(data), encoding="utf8")
         return self.status, samples
@@ -142,6 +170,15 @@ class SurveyFiles(unittest.TestCase):
         self.assertEqual(status, 0, text)
         self.assertIn("p99 +0.000", text)
 
+    def test_named_sky_and_fixed_night(self):
+        for setting in ("sun", "cloud", "blue"):
+            self.assertEqual(self.run_fake(setting, "--sky", setting)[0], 0)
+            report = survey.load_report(self.work / setting)
+            self.assertEqual(report["Violet"]["sky"], "night")
+            self.assertEqual(report["Northbank"]["sky"], setting)
+        self.assertEqual(cli("compare", self.work/"sun", self.work/"blue")[0], 1)
+        self.assertEqual(cli("compare", self.work/"cloud", self.work/"cloud")[0], 0)
+
     def test_failed_runner_and_wrong_settings(self):
         self.status = 1
         self.assertEqual(self.run_fake("failed", "--location", "Mesa")[0], 1)
@@ -160,7 +197,12 @@ class SurveyFiles(unittest.TestCase):
         status, output = cli("compare", old, new)
         self.assertEqual(status, 0, output)
         self.assertIn("load +110.000", output)
+        name = site.pop("sky")
+        new.write_text(json.dumps(report), encoding="ascii")
+        self.assertEqual(cli("compare", old, new)[0], 1)
+        site["sky"] = name
         for key, changed in (("quality", "low"), ("seed", 1), ("resolution", "1440x1080"),
+                             ("sky", "blue"), ("sky", "night"), ("sky", None),
                              ("cap", 0), ("device_key", "0"*64), ("routes", {}), ("issues", ["skip"])):
             with patch.dict(site, {key:changed}):
                 new.write_text(json.dumps(report), encoding="ascii")

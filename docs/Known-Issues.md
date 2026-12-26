@@ -16,6 +16,8 @@ The [build ledger](../outputs/Build-Status.md) identifies the current Windows fo
 | A map will not open. | Keep the files from one build together. A failed selection stays on the earlier map. If the last saved location cannot load at startup, Kiln tries Northbank. If no usable site opens, start from a complete build folder. |
 | The picture breaks up behind a building. | Turn off **Settings → Signal effects** to remove simulated video loss in free flight. Guided flights in 0.4.3 start clear. **B** toggles those effects for the current demonstration. |
 | I only see one example or the wrong flight in the latency lab. | The lab follows the selected location. Select Violet City in Maps, then open Settings → Latency lab for the night flights. The earlier four-map build has no Violet City. |
+| Daylight does not change the sky in Violet City. | The night district has a fixed sky. The selected light returns on the next daylight map. |
+| The ship's reflection disappears near the edge of the picture. | High and Ultra reflect visible surfaces in Tideway. Objects outside the camera view can disappear from the reflection. Low keeps sky reflections only. |
 | The image stays still after pressing L. | The delay inspector freezes the aircraft. Use **Tab** in an FPV view to compare the two moments. **L** or **Esc** leaves inspection and preserves the pause in free flight. |
 | My launch pad did not stick after restarting. | The selected location can remain usable after a failed save. Check for a storage warning. Once the folder is writable, select a pad again. |
 | A second copy cannot open the hangar. | Use the running copy or close it first. Older 0.2.0 and 0.3.0 versions lack the lock. All Windows versions share the pilot directory. |

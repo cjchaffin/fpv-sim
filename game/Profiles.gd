@@ -10,7 +10,7 @@ const DEFAULT_OPTIONS={
 	"input":"keys","radio":"","pad":"apron","volume":55,"sticks":true,"osd":true,
 	"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
 	"custom_delay":false,"video_ms":0,"input_ms":0,
-	"fps":false,"active":"k5","launches":0
+	"fps":false,"active":"k5","launches":0,"daylight":0
 }
 var global_settings=DEFAULT_OPTIONS.duplicate()
 var airframes:Array=[]
@@ -133,12 +133,21 @@ func _read(path:String):
 	if data.options.has("active") and (typeof(data.options.active)!=TYPE_STRING or not used.has(data.options.active)):return {}
 	return {"airframes":valid,"options":data.options}
 
+static func daylight_choice(value) -> int:
+	# JSON numbers reopen as floats. Array membership is type-sensitive.
+	if typeof(value) in [TYPE_INT,TYPE_FLOAT] and is_finite(value) and value>=0 and value<=2 and int(value)==value:
+		return int(value)
+	return 0
+
 func _load(data):
 	airframes=data.airframes
 	var g=global_settings
 	g.active=airframes[0].id
 	for k in g:
 		var v=data.options.get(k)
+		if k=="daylight":
+			g[k]=daylight_choice(v)
+			continue
 		if typeof(v)==typeof(g[k]):g[k]=v
 		elif typeof(g[k])==TYPE_INT and typeof(v)==TYPE_FLOAT:g[k]=int(v)
 	if g.input!="radio":g.input="keys"
@@ -259,7 +268,10 @@ func store():
 		warning="Radio calibration too large. Previous save retained."
 		return false
 	global_settings.active=active().id
-	var body=JSON.stringify({"version":1,"airframes":_saved_airframes(),"options":global_settings},"\t")
+	var options=global_settings.duplicate()
+	# Preserve the last distinct backup when opening an unchanged older save.
+	if options.daylight==0:options.erase("daylight")
+	var body=JSON.stringify({"version":1,"airframes":_saved_airframes(),"options":options},"\t")
 	if body.to_utf8_buffer().size()>MAX_HANGAR_BYTES:
 		warning="Hangar too large. Previous save retained."
 		return false

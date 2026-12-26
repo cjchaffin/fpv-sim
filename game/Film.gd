@@ -53,6 +53,20 @@ func capture(sim):
 	sim.glyphs.visible=sim.pilot.osd
 	# Match a normal demonstration. Make the obstruction preview opt-in.
 	sim.pilot.video_fx="--signal-fx" in sim.args and "--clear-link" not in sim.args
+	# Paired motion review uses the same stock camera pose and physics.
+	# A display override never changes the airframe or the demo EEPROM.
+	var sensors=["--sensor-hd","--sensor-sd"].filter(func(k):return k in sim.args)
+	if sensors.size()>1:
+		finish(sim,"Choose one sensor for motion review.")
+		return
+	if sensors.size()==1:
+		sim.spec.hd=sensors[0]=="--sensor-hd"
+		sim.pilot.osd=false
+		sim.glyphs.hide()
+		sim.deck.hide()
+		sim.pilot.video_fx=true
+		sim.feed.forced_loss=0.
+		print("FILM_SENSOR ",sensors[0]," sky ",sim.light_setting())
 	sim.pilot_view()
 	sim.render_flight(0.,0,0)
 	sim.deck.queue_redraw()

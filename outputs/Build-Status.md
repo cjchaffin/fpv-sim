@@ -1,12 +1,44 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.5.0
+## Current playable · Kiln FPV 0.6.0
+
+Choose **Settings → Daylight → Blue hour**. Open the map with **M**, switch to **Red Mesa** with **Tab**, and press **1** for Double arch. For the night comparison choose **Violet City**, return to **Settings → Latency lab → Neon chute** and select **15 ms**.
+
+[Lighting](../docs/Lighting.md) · [Test report](../docs/Environment-Release.md) · [Screenshots](Previews/0.6.0/) · [Previous controller build](Play/0.5.0/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/0.6.0/Kiln.exe) · [Pilot card](Play/0.6.0/Flight%20card.txt) · [Checksums](Play/0.6.0/Checksums.sha256)
+
+### 2026-12-26 08:35 UTC · Daylight package installed
+
+**0.6.0 candidate C** is installed. The [environment report](../docs/Environment-Release.md) includes the [reproducible benchmarks](../docs/Survey.md), capture procedure and performance trade-offs. The pack hash begins with `5952beef3604b110`. Earlier local packages remain intact.
+
+- The Windows stage passed 245 map, 142 flight, 69,116 delay and 22 video checks plus controller and settings reopen tests. The installed copy passed all 31 checksums, flight and delay checks, 91 controller checks and seven after restarting. Each display shape passed 449 light checks plus six on reopen. The installed keyboard reset took 43.011 ms. Audio skips stayed at zero during the two steady windows and two paused screenshot readbacks.
+- All eleven routes matched the prior ticks and printed endpoints with no simulation drops, clamps, impacts or sampled audio skips. 1920 × 1080 High, 165 fps cap. The longest warmed frame took 7.483 ms. Peak private bytes at Tideway rose by 209.6 MiB. In four Red Mesa clips the 1,038 frames per run matched on ten telemetry fields with identical stereo motor tracks. The 15 ms amber pose on Neon chute now has a dark outline.
+- The independent review confirmed the raw measurements. A strict comparison now rejects reports missing the sky on versions from 0.6 and rejects partial flight footage. The public reporting channel contained the two existing dashboard checks. No change to the tracer contributor's starting branch.
+- Next integrate the 0.7 part preview, saved video kits and pad stability. The kilometre map, flight recorder and rewind are separate prototypes. Cold assisted replay matched the test inputs, but repeated switches on an existing controller image can differ. Keep that work isolated.
+
+## Earlier playable · Kiln FPV 0.5.0
 
 Open **Controller → Presets & CLI → Cinematic → Apply to copy**. Assign Angle to Mid in Modes, save and switch between Acro and Angle with **7** and **8**. In Workbench press **M** to compare aircraft weight and pack settings. With the aircraft disarmed, hold **Space + Q + W** for 0.8 s to tune in goggles.
 
 [Controller guide](../docs/Controller.md) · [What changed and how it ran](../docs/Controller-Release.md) · [Eleven guided flights](../docs/Controller-Flights.md) · [Previous night build](Play/0.4.4-night/Kiln.exe)
 
 **Local installation only** · [Run Win64](Play/0.5.0/Kiln.exe) · [Pilot card](Play/0.5.0/Flight%20card.txt) · [Checksums](Play/0.5.0/Checksums.sha256)
+
+### 2026-12-26 08:23 UTC · Inspecting daylight at flight speed
+
+0.6.0 candidate C has pack `5952beef3604b110`, the same host and virtual firmware as 0.5, and 138 exported inputs. [Neon chute](../docs/Delay-Review.md) has a high-contrast silhouette at the contributor's 15 ms test point. The source 4:3 run and headless package each passed 69,116 delay checks. The packaged controller, lighting preference and location all reopened in fresh processes. The isolation test protected 195 synthetic files. The pilot script passed 59,931 checks.
+
+The [motion check](../docs/Sky-Review.md) compares the Red Mesa arch and trestle on matched HD and analog trajectories. The revised memory sampler has 14 passing tests, including the inconsistent counters that stopped candidate B. Compare C to the original 0.5.0 baseline before delivery. The 0.7 airframe and 0.9 rewind work remains in isolation. Randomized virtual switch transitions still need investigation before releasing a replay feature. No hardware or real flight data was used.
+
+### 2026-12-26 08:11 UTC · Daylight review and flight rehearsal
+
+[0.5.0](Play/0.5.0/Kiln.exe) is the installed release. Its [source at 66d5dec](https://github.com/cjchaffin/fpv-sim/tree/agent/virtual-controller-050) passed a fresh signed-out checkout, 47 flight report tests and the source audit. [The contributor review](https://github.com/cjchaffin/fpv-sim/pull/6#issuecomment-8088159903) confirmed the Neon chute freeze, bridge exit and original settings on return. [A follow-up contribution](https://github.com/cjchaffin/fpv-sim/issues/4#issuecomment-8088227418) will use the virtual controller branch for local live tracers. The lead owns the hotkeys and integration.
+
+- The [daylight comparison](../docs/Sky-Review.md) covers 136 stills including revised glass, garage markings and water. Actual guided inputs provided another 31 HD and analog pairs. An audio test now saves the frame after pausing. Both readbacks and the two steady windows reported zero skips on the development host.
+- Windows 0.6.0 A `1a0b93dfefdeff7f` passed its location, delay and controller tests but failed to restore Blue hour. JSON had returned the stored setting as a float. The corrected reader passed 356 lighting checks and six after reopen before building B `ac7a16d885cc3b06`.
+- The B survey recorded five flights on two maps with zero simulated drops or skipped buffers. The memory audit stopped at Tideway. The current working set at 1.256 s exceeded the reported process peak by one 4,096-byte page. Keep that run as incomplete. Recheck the Windows counters at acquisition and repeat every area. No 0.6 candidate has been installed.
+- The 0.7 parts and 0.9 practice drafts remain isolated. The 5.2-inch hull adjustment passed the extended matrix. Check long waits on a launch surface and flag insufficient thrust on low motor settings. The DVR retry refused an assisted-flight mismatch as intended. Verify the remaining virtual reset state before integrating it.
 
 ### 2026-12-26 07:45 UTC · Controller and aircraft build installed
 

@@ -100,7 +100,7 @@ class Job:
                 if self.game != handle:
                     self.close(handle)
 
-    def sample(self):
+    def _read_counters(self):
         counters = Counters(cb=ct.sizeof(Counters))
         if self.wait(self.game, 0) == 0:
             return None
@@ -110,6 +110,17 @@ class Job:
             raise ct.WinError(ct.get_last_error())
         us = max(0, (time.monotonic_ns() - self.origin) // 1000)
         return us, counters.working, counters.private, counters.peak
+
+    def sample(self):
+        # During fast loading the current count can briefly exceed the
+        # high-water mark in the same OS read. Reread the entire tuple.
+        # Never clamp a measurement, mix timestamps or loosen the audit.
+        for attempt in range(3):
+            result = self._read_counters()
+            if result is None or result[1] <= result[3] or attempt == 2:
+                return result
+            print(f"Resampling memory at {result[0]} us: "
+                  f"working set {result[1]} exceeds OS peak {result[3]}", flush=True)
 
     def finish(self):
         if self.game:
@@ -191,6 +202,11 @@ def peaks(samples):
     return result
 
 
+def sky_for(location, choice="sun"):
+    # Pre-0.6 reports only have the original daylight setting or a fixed night.
+    return "night" if location == "Violet" else choice
+
+
 def summarize(data, samples, exit_code):
     info = bench.audit(data, data)
     issues = list(info["warnings"])
@@ -254,6 +270,7 @@ def summarize(data, samples, exit_code):
         require(type(value) in (float, int) and math.isfinite(value) and value == int(value),
                 "missing map settings")
     result = {k: info[k] for k in ("version", "resolution", "quality", "cap", "location")}
+    result["sky"] = bench.lighting(data, result["location"], result["version"])
     result.update(seed=data["seed"], triangles=data["triangles"], issues=issues,
                   device_key=hashlib.sha256(json.dumps(hardware).encode()).hexdigest(),
                   load_ms=None if load is None else load / 1000, process=process, startup=startup,
@@ -268,6 +285,8 @@ def command(args, work, site, user):
            "--", "--benchmark", "--location=" + site]
     if args.quality != "high":
         cmd.append("--" + args.quality)
+    if args.sky != "sun":
+        cmd.append("--sky=" + args.sky)
     if args.uncapped:
         cmd.append("--uncapped")
     return cmd
@@ -318,6 +337,8 @@ def run(args):
         if (info["location"], info["resolution"], info["quality"], info["cap"]) != (
                 site, args.size, args.quality, 0 if args.uncapped else 165):
             info["issues"].append("benchmark settings differ from request")
+        if info["sky"] != sky_for(site, args.sky):
+            info["issues"].append("benchmark lighting differs from request")
         report["locations"][site] = info
         temp = folder / "survey.new"
         temp.write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="ascii")
@@ -371,6 +392,7 @@ def load_report(path):
         require(name in bench.ROUTES and name == info["location"] and info["issues"] == [],
                 "unknown location or unsuccessful run")
         require(re.fullmatch("[0-9a-f]{64}", info["device_key"]), "missing device settings")
+        info["sky"] = bench.lighting(info, name, info["version"])
         require(info["quality"] in ("low", "high", "ultra") and type(info["cap"]) is int
                 and re.fullmatch("[0-9]+x[0-9]+", info["resolution"])
                 and type(info["seed"]) in (float, int) and math.isfinite(info["seed"]),
@@ -401,7 +423,7 @@ def compare(before, after):
     require(list(first) == list(second), "different location order or coverage")
     for name, old in first.items():
         new = second[name]
-        for key in ("device_key", "resolution", "quality", "cap", "seed"):
+        for key in ("device_key", "resolution", "quality", "cap", "seed", "sky"):
             require(old[key] == new[key], name + " differs in " + key)
         require(list(old["routes"]) == list(new["routes"]), name + " route order differs")
     print("Deltas are candidate minus baseline. Negative times mean shorter intervals.")
@@ -420,6 +442,8 @@ def main(argv=None):
     measure.add_argument("--location", choices=["all", *bench.ROUTES], default="all")
     measure.add_argument("--size", default="1920x1080")
     measure.add_argument("--quality", choices=["low", "high", "ultra"], default="high")
+    measure.add_argument("--sky", choices=["sun", "cloud", "blue"], default="sun",
+                         help="daylight preset, ignored by Violet City")
     measure.add_argument("--seconds", type=int, default=150, help="timeout per location")
     measure.add_argument("--uncapped", action="store_true")
     comparison = sub.add_parser("compare", allow_abbrev=False)

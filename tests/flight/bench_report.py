@@ -20,7 +20,7 @@ import sys
 # boundaries differ. Check the saved fields at their actual cutoffs.
 PUBLISHED = {"gt8_33": 8330, "gt16_67": 16670, "gt33_33": 33330}
 SAVED = {"over16_67": 16667, "over33_33": 33333, "over50": 50000, "over100": 100000}
-SETTINGS = ("version", "quality", "resolution", "limit", "gpu", "cpu", "audio", "seed", "triangles")
+SETTINGS = ("version", "quality", "resolution", "limit", "gpu", "cpu", "audio", "seed", "triangles", "sky")
 # The stock tapes run at 1 kHz. Only these pad IDs may appear in a report.
 # Keep partial runs readable for diagnosis, even when a strict audit fails.
 ROUTES = {
@@ -148,6 +148,20 @@ def heading(data):
             "cap": limit}
 
 
+def lighting(data, site, version):
+    """Only builds older than 0.6 had no lighting choice to report."""
+    night = site == "Violet"
+    if "sky" not in data:
+        if (isinstance(version, str) and re.fullmatch(r"\d{1,5}(?:\.\d{1,5}){1,3}", version)
+                and tuple(map(int, version.split("."))) < (0, 6)):
+            return "night" if night else "sun"
+        raise ValueError("missing lighting preset")
+    value = data["sky"]
+    if value not in (("night",) if night else ("sun", "cloud", "blue")):
+        raise ValueError("invalid lighting preset")
+    return value
+
+
 def audit(data, reference):
     if not isinstance(data, dict) or not isinstance(data.get("runs"), list) or not data["runs"]:
         raise ValueError("expected a nonempty runs array")
@@ -166,6 +180,10 @@ def audit(data, reference):
         info["warnings"].append("audio driver dummy or unknown")
     if info["version"] == "?":
         info["warnings"].append("unknown benchmark version")
+    try:
+        info["sky"] = lighting(data, info["location"], info["version"])
+    except ValueError as exc:
+        info["warnings"].append(str(exc))
     current = info["version"] != "?" and tuple(map(int, info["version"].split("."))) >= (0, 4, 3)
     if current and "location" not in data:
         info["warnings"].append("location missing")

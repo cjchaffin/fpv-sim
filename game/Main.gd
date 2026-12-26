@@ -8,7 +8,8 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.5.0"
+const BUILD="0.6.0"
+const Day=preload("res://site/Day.gd")
 const Match=preload("res://aircraft/Match.gd")
 const Modes=preload("res://aircraft/ModesView.gd")
 const StickMenu=preload("res://aircraft/StickMenu.gd")
@@ -48,6 +49,7 @@ var rx={}
 var fc={}
 var sampled={"armed":false,"ready":false,"bound":false,"status":"Center sticks","sticks":Vector4.ZERO}
 var location=0
+var review_light=-1
 var last_pad={}
 var pad_save_warning=""
 var pad_index=0
@@ -81,6 +83,12 @@ var flight_clock=0.
 
 func _ready():
 	headless=DisplayServer.get_name()=="headless"
+	var light_test=preload("res://LightTest.gd").new() if "--test-light" in args else null
+	if light_test and not light_test.approved(self):
+		set_process(false)
+		print("KILN_QA_PROFILE_REQUIRED Use a new isolated lighting test directory.")
+		get_tree().quit(8)
+		return
 	var controller_test=preload("res://ControllerTest.gd").new() if "--test-controller" in args else null
 	if controller_test and not controller_test.approved(self):
 		set_process(false)
@@ -136,7 +144,7 @@ func _ready():
 	# An isolated map rehearsal can build the real scene graph with the
 	# headless display driver. Ordinary geometry checks never open a pilot.
 	var map_review="--test-maps" in args
-	var scene_view=not headless or map_review or delay_test!=null or controller_test!=null
+	var scene_view=not headless or map_review or delay_test!=null or controller_test!=null or light_test!=null
 	if scene_view and "--shots" not in args and "--models" not in args:
 		saves.restore()
 		pilot=saves.global_settings
@@ -152,7 +160,18 @@ func _ready():
 				return
 			selected=true
 	var site_notice=""
+	# The optional render override belongs only to this isolated process.
+	# It must not become a pilot preference when saving a pad or a tune.
+	for option in args:
+		if not option.begins_with("--sky="):continue
+		var index=Day.CODES.find(option.trim_prefix("--sky="))
+		if index<0 or review_light>=0 or not auto_mode or not preload("res://SetupTest.gd").new().isolated(self):
+			print("KILN_INVALID_SKY Use tools/run.py and one of ",Day.CODES)
+			get_tree().quit(2)
+			return
+		review_light=index
 	site=World.new()
+	site.initial_light=light_setting()
 	var loaded=site.build(core,scene_view,location)
 	if not loaded and not auto_mode and location!=0:
 		# Keep other locations available even if a saved location cannot
@@ -160,6 +179,7 @@ func _ready():
 		site_notice=World.NAMES[location]+" unavailable. Opened Northbank Works."
 		site.free()
 		site=World.new()
+		site.initial_light=light_setting()
 		location=0
 		loaded=site.build(core,true,location)
 		if loaded:pilot.pad=site.meta.pads[0][0]
@@ -236,7 +256,9 @@ func _ready():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	set_process(true)
 	print("KILN_READY ",BUILD," | ",saves.active().name," | ",spec.grams," g | ",fc.version," | ",OS.get_user_data_dir())
-	if controller_test:
+	if light_test:
+		await light_test.run(self)
+	elif controller_test:
 		await controller_test.run(self)
 	elif "--test-maps" in args and auto_mode:
 		await preload("res://LocationReview.gd").new().test(self)
@@ -406,6 +428,9 @@ func pilot_view():
 	var q=Basis(state.camera_q)
 	camera.global_transform=Transform3D(q.rotated(q.x,deg_to_rad(aircraft.tilt)),state.camera_p+q*spec.camera_position)
 
+func light_setting() -> int:
+	return review_light if review_light>=0 else pilot.get("daylight",0)
+
 func apply_display():
 	Engine.max_fps=pilot.limit
 	# A review may share a desktop with other GPU work. Static tests and
@@ -414,6 +439,8 @@ func apply_display():
 		Engine.max_fps=24 if "--app-session" in args else 10
 	site.sun.directional_shadow_max_distance=[92.,156.,230.][pilot.quality]
 	site.env.ssao_enabled=pilot.quality>0
+	Day.set_light(site,light_setting())
+	site.env.ssr_enabled=pilot.quality>0 and World.KEYS[location]=="Tideway"
 	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][pilot.quality]
 	player.volume_db=linear_to_db(maxf(.0001,pilot.volume*.01))
 
@@ -584,6 +611,7 @@ func select_location(index:int):
 	# Build against a pending collision tree while the current map stays
 	# usable. World only commits a tree that passed its pad and line tests.
 	var next=World.new()
+	next.initial_light=light_setting()
 	if not next.build(core,true,index):
 		next.free()
 		notify("Could not open "+World.NAMES[index]+". Check the game files.")
@@ -1028,6 +1056,10 @@ func action(id:String):
 		"quality-","quality+":
 			pilot.quality=posmod(pilot.quality+dir,3)
 			apply_display()
+		"daylight-","daylight+":
+			pilot.daylight=posmod(pilot.daylight+dir,Day.LABELS.size())
+			apply_display()
+			if World.KEYS[location]=="Violet":notify("Daylight applies to other maps. Violet City stays at night.")
 		"cap-","cap+":
 			pilot.limit=CAPS[posmod(CAPS.find(pilot.limit)+dir,CAPS.size())]
 			apply_display()

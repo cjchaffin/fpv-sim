@@ -338,14 +338,18 @@ func options():
 	title("PILOT VIEW    /    DISPLAY","SETTINGS")
 	var g=sim.pilot
 	var a=sim.aircraft
-	var rows=[["Camera tilt","tilt","%d°"%a.tilt],["Horizontal FOV","fov","%d°"%a.fov],["Motor volume","volume","%d %%"%g.volume],["Wind","wind",["Still","2 m/s","5 m/s","9 m/s"][g.wind]],["Graphics","quality",["Low","High","Ultra"][g.quality]],["Frame limit","cap",str(g.limit) if g.limit else "Unlimited"]]
+	var rows=[
+		["Camera tilt","tilt","%d°"%a.tilt],["Horizontal FOV","fov","%d°"%a.fov],
+		["Motor volume","volume","%d %%"%g.volume],["Wind","wind",["Still","2 m/s","5 m/s","9 m/s"][g.wind]],
+		["Daylight","daylight",sim.Day.LABELS[g.daylight]],
+		["Graphics","quality",["Low","High","Ultra"][g.quality]],["Frame limit","cap",str(g.limit) if g.limit else "Unlimited"]]
 	var left=65.
 	var right=w*.537
 	var wide=right-152
 	for i in rows.size():
 		var row=rows[i]
-		var y=288+79*i
-		line(left,y+37,left+wide,y+37)
+		var y=278+69*i
+		line(left,y+31,left+wide,y+31)
 		label(row[0],left,y+8,23)
 		stepper(left+wide-303,y,303,row[1],row[2])
 	for i in 8:

@@ -190,6 +190,7 @@ func benchmark(sim):
 	# Texture.get_size() includes the canvas transform on a stretched
 	# viewport. Inspect an actual readback outside the timed loops.
 	var measurement={"version":sim.BUILD,"resolution":str(sim.get_viewport().get_texture().get_image().get_size()),
+		"sky":"night" if sim.site.daylight<0 else sim.Day.CODES[sim.site.daylight],
 		"gpu":RenderingServer.get_video_adapter_name(),"quality":["low","high","ultra"][quality],
 		"audio":AudioServer.get_driver_name(),"cpu":OS.get_processor_name(),"limit":Engine.max_fps,
 		"seed":sim.site.meta.seed,"triangles":sim.site.tri_count,"location":sim.World.KEYS[sim.location],"runs":[]}

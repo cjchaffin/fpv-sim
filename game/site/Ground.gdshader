@@ -48,9 +48,11 @@ void yard(vec2 p, vec2 rot, vec2 st, vec2 aa, float edge,
     vec2 age_uv=st*.107+vec2(.28,.56);
     float wide=value(.029*rot+73.);
     float clump=value(.127*p+62.);
-    float mid=value(rot*.72);
-    float grains=value(p*2.85);
-    float rough=value(rot*6.);
+    // Suppress subpixel noise before it reaches the sharp road and wet masks.
+    float span=max(aa.x,aa.y);
+    float mid=mix(value(rot*.72),.5,smoothstep(.34,.95,span));
+    float grains=mix(value(p*2.85),.5,smoothstep(.078,.235,span));
+    float rough=mix(value(rot*6.),.5,smoothstep(.036,.112,span));
     float irregular=(mid-.5)+.58*(grains-.5)+.31*(rough-.5);
     vec4 weights=texture(grade,p/512.+.5);
     // The 512 m maps clamp at the edge. Finish the service road in the
@@ -77,18 +79,31 @@ void yard(vec2 p, vec2 rot, vec2 st, vec2 aa, float edge,
 
     vec2 joints=vec2(6.05,4.42);
     vec2 board_id=floor(p/joints);
-    vec2 distance_to_joint=abs(fract(p/joints)-.5);
-    vec2 clean_edge=(.5-distance_to_joint)*joints;
-    vec2 cut=1.-smoothstep(vec2(0.),vec2(.022)+aa*.63,clean_edge);
-    float groove=max(cut.x,cut.y)*apron*(1.-smoothstep(.08,.28,max(aa.x,aa.y)));
-    float replacement=hash21(board_id);
+    vec2 offset=fract(p/joints)-.5;
+    vec2 clean_edge=(.5-abs(offset))*joints;
+    float chips=smoothstep(.36,.78,.46*mid+.33*grains+.21*rough);
+    float gap=.009+.007*chips;
+    // Box-filter the cut across the pixel instead of widening it at range.
+    vec2 pixel=max(aa,vec2(.016));
+    vec2 cut=clamp((gap+.5*pixel-clean_edge)/pixel,vec2(0.),min(vec2(1.),2.*gap/pixel));
+    float groove=max(cut.x,cut.y)*apron*(1.-smoothstep(.11,.41,span));
+    // Worn shoulders run down to the joint on both sides. Break the highlight
+    // in patches and let water collect where the concrete has crumbled.
+    vec2 shoulder=(1.-smoothstep(vec2(.018),vec2(.068+.082*chips),clean_edge))
+            *apron*(1.-smoothstep(.045,.18,span));
+    vec2 bevel=sign(offset)*shoulder*smoothstep(vec2(0.),gap+aa,clean_edge);
+    float wear=max(shoulder.x,shoulder.y)*chips;
+    // Blend toward the mean slab tint when a pixel straddles two boards.
+    vec2 inside=min(vec2(1.),2.*clean_edge/pixel);
+    float contrast=min(inside.x,inside.y)*(1.-smoothstep(.29,1.6,span));
+    float replacement=mix(.5,hash21(board_id),contrast);
     vec3 paving=stone*mix(.84,1.17,replacement)*vec3(1.09,1.058,1.);
     vec3 asphalt=mix(gravel*vec3(1.24,1.31,1.32),stone*.81,.26);
     asphalt*=mix(1.,.73+.33*mid,road);
     vec3 surface=mix(asphalt,paving,apron);
     float crumbled=clamp((patches*.74+boundary*.55)*(1.-road*.58),0.,1.);
     surface=mix(surface,cracks*vec3(.79,.76,.7),crumbled);
-    surface*=1.-.64*groove;
+    surface*=mix(vec3(1.),vec3(1.16,1.10,1.03),wear)*(1.-.64*groove);
     surface*=mix(vec3(1.),vec3(.43,.43,.355),shadow);
     float grass_mix=clamp(.60*wide+.36*clump+.34*mid-.11,0.,1.);
     vec3 moss=mix(vec3(.22,.43,.27),vec3(.73,.89,.54),grass_mix);
@@ -99,16 +114,20 @@ void yard(vec2 p, vec2 rot, vec2 st, vec2 aa, float edge,
     color*=.65+.67*streak+.10*irregular;
     color*=mix(.45,1.,body);
     color*=mix(vec3(1.),vec3(.67,.635,.475),boundary);
-    float puddle=.52*value(rot*vec2(.26,.12)+.8)+.31*clump+.17*mid+irregular*.09;
+    float puddle=.52*value(rot*vec2(.26,.12)+.8)+.31*clump+.17*mid+irregular*.09+.074*wear;
     float threshold=1.045-.42*water;
     float wet=smoothstep(threshold-.22,threshold+.02,puddle)*tarmac;
-    float film=smoothstep(threshold-.025,threshold+.023,puddle)*tarmac;
+    float film=smoothstep(threshold-.025,threshold+.023,puddle)*tarmac*shelter*body;
     color*=mix(vec3(1.),vec3(.49,.55,.60),wet);
     vec3 normal=mix(tn,mix(mix(gn,sn,apron),cn,crumbled),tarmac);
-    normal.xy*=mix(.74,.03,film);
+    // The grade sheet already holds paired tire sweeps in its alpha channel.
+    // Reserve the darkest contact marks for dirt around building foundations.
+    float polish=road*tarmac*smoothstep(.04,.30,shadow)*(1.-smoothstep(.34,.6,shadow))*body;
+    normal.xy*=mix(.74-.17*polish,.03,film);
     detail=vec3(normal.x,max(normal.z,.33),-normal.y);
+    detail.xz+=bevel*(.044+.062*chips)*tarmac*(1.-film);
     response=vec3(clamp(1.-.58*shadow-.17*boundary,.23,1.)*shelter*mix(.53,1.,body),
-                  mix(.91-.26*wet,.095,film),.36+.21*film);
+                  mix(.91-.26*wet-.15*polish,.095,film),.36+.21*film);
     float broken_edge=edge+19.*(wide-.5)+7.*(clump-.5);
     foothill=smoothstep(232.,310.,broken_edge)*(1.-weights.r*paved);
 }
