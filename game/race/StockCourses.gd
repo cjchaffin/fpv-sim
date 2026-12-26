@@ -11,7 +11,7 @@ static func _gate(idx: int, x: float, y: float, z: float, yaw: float, gtype := "
 
 static func _northbank_apron() -> Dictionary:
 	# Northbank pad "apron" is at (0, 0.072, 66, yaw=0 facing -Z).
-	# Open yard circuit looping north past apron -> east turn -> south over test field -> split-S -> return.
+	# Open yard circuit looping north past apron -> east turn -> south over test field -> pylon apex -> return.
 	return {
 		"schema_version": Course.SCHEMA_VERSION,
 		"id": "kiln.stock.northbank.apron-circuit.v1",
@@ -26,11 +26,11 @@ static func _northbank_apron() -> Dictionary:
 		"created_utc": "2026-12-26T00:00:00Z",
 		"gates": [
 			_gate(0, 0.0, 4.5, 48.0, 0.0, "standard", 0.0, "Start / Finish"),
-			_gate(1, 0.0, 6.2, 18.0, 22.0, "double", 0.0, "Yard Split-S"),
+			_gate(1, 0.0, 5.5, 18.0, 22.0, "standard", 0.0, "Yard Gate"),
 			_gate(2, 24.0, 8.0, 4.0, 95.0, "standard", 0.0, "Silo Entry"),
 			_gate(3, 44.0, 11.5, 24.0, 165.0, "dive", -38.0, "East Chute Dive"),
 			_gate(4, 34.0, 5.2, 72.0, 195.0, "standard", 0.0, "Lamp Straight"),
-			_gate(5, 8.0, 4.8, 116.0, -145.0, "flag", 0.0, "Field Pylon"),
+			_gate(5, 6.5, 4.8, 111.5, -107.0, "flag", 0.0, "Field Pylon"),
 			_gate(6, -28.0, 6.0, 98.0, -35.0, "standard", 0.0, "West Sweeper"),
 			_gate(7, -14.0, 5.0, 68.0, 28.0, "standard", 0.0, "Apron Return"),
 		],
@@ -53,11 +53,11 @@ static func _tideway_cranes() -> Dictionary:
 		"created_utc": "2026-12-26T00:00:00Z",
 		"gates": [
 			_gate(0, -21.0, 8.5, 92.0, 0.0, "standard", 0.0, "Crane Start"),
-			_gate(1, -21.0, 9.5, 36.0, 0.0, "double", 0.0, "Gantry Double"),
+			_gate(1, -21.0, 9.5, 36.0, 0.0, "standard", 0.0, "Gantry Gate"),
 			_gate(2, -21.0, 11.0, -38.0, 15.0, "standard", 0.0, "North Rail"),
 			_gate(3, 6.0, 15.0, -76.0, 115.0, "dive", -40.0, "Harbour Dive"),
 			_gate(4, 34.0, 10.5, -24.0, 175.0, "standard", 0.0, "Vesper Run"),
-			_gate(5, 32.0, 12.0, 48.0, -165.0, "flag", 0.0, "Stern Pylon"),
+			_gate(5, 30.5, 12.0, 66.0, -168.0, "flag", 0.0, "Stern Pylon"),
 			_gate(6, 12.0, 9.5, 108.0, -105.0, "standard", 0.0, "Pier Turn"),
 			_gate(7, -14.0, 8.8, 122.0, -25.0, "standard", 0.0, "Dock Return"),
 		],
@@ -80,11 +80,11 @@ static func _violet_prism() -> Dictionary:
 		"created_utc": "2026-12-26T00:00:00Z",
 		"gates": [
 			_gate(0, 0.0, 5.2, 96.0, 0.0, "standard", 0.0, "Prism Portal"),
-			_gate(1, 0.0, 7.0, 44.0, 0.0, "double", 0.0, "Neon Split-S"),
+			_gate(1, 0.0, 7.0, 44.0, 0.0, "standard", 0.0, "Neon Arch"),
 			_gate(2, 0.0, 8.5, -18.0, 12.0, "standard", 0.0, "Midtown Gate"),
 			_gate(3, 24.0, 16.0, -68.0, 110.0, "dive", -42.0, "Spire Drop"),
 			_gate(4, 38.0, 8.5, -12.0, 178.0, "standard", 0.0, "East Avenue"),
-			_gate(5, 34.0, 7.2, 62.0, -162.0, "flag", 0.0, "Cyan Pylon"),
+			_gate(5, 34.0, 7.2, 76.0, -170.0, "flag", 0.0, "Cyan Pylon"),
 			_gate(6, 16.0, 6.2, 118.0, -108.0, "standard", 0.0, "Plaza Apex"),
 			_gate(7, -8.0, 5.6, 128.0, 20.0, "standard", 0.0, "Walk Return"),
 		],
@@ -108,12 +108,12 @@ static func _estuary_foundry() -> Dictionary:
 		"created_utc": "2026-12-26T00:00:00Z",
 		"gates": [
 			_gate(0, -200.0, 7.0, 120.0, 0.0, "standard", 0.0, "Foundry Start"),
-			_gate(1, -200.0, 10.0, -20.0, 0.0, "double", 0.0, "Copper Span"),
-			_gate(2, -190.0, 14.0, -165.0, 52.0, "flag", 0.0, "North Bend Pylon"),
+			_gate(1, -200.0, 10.0, -20.0, 0.0, "standard", 0.0, "Copper Span"),
+			_gate(2, -184.0, 14.0, -160.0, 41.0, "flag", 0.0, "North Bend Pylon"),
 			_gate(3, -40.0, 12.0, -200.0, 90.0, "standard", 0.0, "Fan Bridge West"),
 			_gate(4, 120.0, 15.0, -195.0, 132.0, "dive", -35.0, "Beacon Dive"),
-			_gate(5, 200.0, 10.0, -35.0, 180.0, "double", 0.0, "Beacon Lock"),
-			_gate(6, 195.0, 12.0, 135.0, -135.0, "flag", 0.0, "South Bend Pylon"),
+			_gate(5, 200.0, 10.0, -35.0, 180.0, "standard", 0.0, "Beacon Lock"),
+			_gate(6, 188.0, 12.0, 132.0, -146.0, "flag", 0.0, "South Bend Pylon"),
 			_gate(7, 45.0, 11.0, 200.0, -90.0, "standard", 0.0, "Sluice Approach"),
 			_gate(8, -125.0, 10.0, 200.0, -58.0, "standard", 0.0, "Tide Lift Exit"),
 			_gate(9, -198.0, 8.0, 185.0, -8.0, "standard", 0.0, "Foundry Return"),

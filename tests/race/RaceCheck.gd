@@ -10,6 +10,7 @@ const TrackBuilder := preload("res://race/TrackBuilder.gd")
 const GateEditor := preload("res://race/GateEditor.gd")
 const RaceLoop := preload("res://race/RaceLoop.gd")
 const GateRenderer := preload("res://race/GateRenderer.gd")
+const RaceController := preload("res://race/RaceController.gd")
 
 const CAMERA := {"tilt": 25.0, "fov": 118.0, "hd": true, "camera_position": Vector3(0.0, 0.03, -0.08)}
 const INPUT := Vector4(0.0, 0.2, 0.0, 0.5)
@@ -41,6 +42,8 @@ func _make_state(ms: int, pos: Vector3, vel: Vector3, armed := true) -> Dictiona
 
 
 func _test_stock_courses() -> void:
+	check(Course.GATE_TYPES == ["standard", "flag", "dive"], "GATE_TYPES exposes only standard, flag, dive")
+	check(not ("double" in Course.GATE_TYPES), "double/split-S removed from Course.GATE_TYPES")
 	var all := StockCourses.all()
 	check(all.size() == 4, "4 stock courses loaded (got %d)" % all.size())
 	var expected_maps := {"Northbank": false, "Tideway": false, "Violet": false, "Estuary": false}
@@ -57,6 +60,7 @@ func _test_stock_courses() -> void:
 		check(c.gates.size() >= 8, "stock course has >= 8 gates: " + c.id)
 		var lim := World.limit(c.location)
 		for g in c.gates:
+			check(g.type != "double", "no double/split-S gate in stock course: " + c.id + "/" + g.id)
 			var p: Vector3 = g.position
 			check(absf(p.x) <= lim and absf(p.z) <= lim and p.y >= 2.0, "gate in bounds: " + c.id + "/" + g.id)
 			var b := Course.gate_basis(g)
@@ -69,6 +73,7 @@ func _test_stock_courses() -> void:
 		check(expected_maps[m], "stock course present for map " + m)
 	for t in Course.GATE_TYPES:
 		check(seen_types.has(t), "stock courses cover gate type " + t)
+	check(not seen_types.has("double"), "no stock course uses double gate type")
 	renderer.clear()
 	renderer.queue_free()
 
@@ -83,9 +88,20 @@ func _test_course_json_and_store() -> void:
 	check(parsed.gates[3].position.distance_to(stock.gates[3].position) < 0.01, "JSON round-trip gate position")
 	check(absf(parsed.gates[3].pitch - stock.gates[3].pitch) < 0.05, "JSON round-trip dive pitch")
 
-	# Aliases split_s -> double, pylon -> flag
-	check(Course.normalize_gate_type("split_s") == "double", "alias split_s -> double")
+	# Legacy Split-S / double aliases normalize safely to standard; pylon -> flag
+	check(Course.normalize_gate_type("double") == "standard", "legacy double normalizes to standard")
+	check(Course.normalize_gate_type("split_s") == "standard", "legacy split_s normalizes to standard")
+	check(Course.normalize_gate_type("split-s") == "standard", "legacy split-s normalizes to standard")
 	check(Course.normalize_gate_type("pylon") == "flag", "alias pylon -> flag")
+
+	# Legacy JSON payload with double / split_s / split-s loads cleanly as standard
+	var legacy_dict: Dictionary = stock.to_dict()
+	legacy_dict["gates"][0]["type"] = "double"
+	legacy_dict["gates"][1]["type"] = "split_s"
+	legacy_dict["gates"][2]["type"] = "split-s"
+	var legacy_course = Course.from_json(JSON.stringify(legacy_dict), false)
+	check(legacy_course.is_valid(), "legacy double/split_s JSON loads safely")
+	check(legacy_course.gates[0].type == "standard" and legacy_course.gates[1].type == "standard" and legacy_course.gates[2].type == "standard", "legacy double/split_s gates normalized to standard")
 
 	# Invalid schema rejection
 	var bad_ver: Dictionary = stock.to_dict()
@@ -142,7 +158,7 @@ func _test_fly_to_build_spline() -> void:
 		tape.capture(s, INPUT)
 		if i == 50:
 			var drop := builder.drop_gate_live(s, "double")
-			check(not drop.is_empty() and drop.type == "double", "live gate drop recorded")
+			check(not drop.is_empty() and drop.type == "standard", "legacy double live gate drop normalizes to standard")
 			dropped_pos = drop.position
 		ms += 50
 
@@ -167,20 +183,30 @@ func _test_fly_to_build_spline() -> void:
 	check(course.is_valid(), "Fly-to-Build generated valid course: " + course.error)
 	check(course.gates.size() >= 4, "Fly-to-Build placed >= 4 gates (got %d)" % course.gates.size())
 
-	# Check live-dropped gate was preserved near dropped_pos with type double
+	# Check live-dropped gate was preserved near dropped_pos with normalized type standard
 	var found_live := false
 	var found_dive := false
-	var found_apex := false
+	var found_flag := false
+	var flag_inside_apex := false
+	var any_double := false
 	for g in course.gates:
-		if g.position.distance_to(dropped_pos) < 1.0 and g.type == "double":
+		if g.type == "double":
+			any_double = true
+		if g.position.distance_to(dropped_pos) < 1.0 and g.type == "standard":
 			found_live = true
 		if g.type == "dive" and g.pitch < -20.0:
 			found_dive = true
-		if g.type == "flag" or g.label.begins_with("Apex"):
-			found_apex = true
+		if g.type == "flag":
+			found_flag = true
+			var horiz_r := Vector2(g.position.x - center.x, g.position.z - center.z).length()
+			# Recorded arc has radius 10m; inside-apex offset must pull pylon strictly closer to turn center.
+			if horiz_r < 9.0:
+				flag_inside_apex = true
+	check(not any_double, "Fly-to-Build never generates double gate type")
 	check(found_live, "live-dropped gate preserved in generated course")
 	check(found_dive, "steep dive auto-generated dive gate with negative pitch")
-	check(found_apex, "sharp turn auto-generated apex/flag gate")
+	check(found_flag, "sharp turn auto-generated flag gate")
+	check(flag_inside_apex, "Fly-to-Build places flag pylon on the inside turn apex (closer to turn center than flight arc)")
 
 	# Check first gate is oriented perpendicular to north velocity (-Z -> yaw ~ 0 deg)
 	var b0 := Course.gate_basis(course.gates[0])
@@ -212,13 +238,14 @@ func _test_review_and_nudge() -> void:
 	check(ed.nudge_pitch(-30.0), "nudge_pitch")
 	check(absf(ed.current_gate().pitch + 30.0) < 0.01, "pitch changed -30deg")
 
-	# Swap gate types
+	# Swap gate types (3-type palette: standard -> flag -> dive -> standard)
 	var t1 := ed.cycle_type(1)
-	check(t1 == "dive" and ed.current_gate().pitch <= -10.0, "cycle_type -> dive")
+	check(t1 == "flag", "cycle_type -> flag")
 	var t2 := ed.cycle_type(1)
-	check(t2 == "double", "cycle_type -> double")
+	check(t2 == "dive" and ed.current_gate().pitch <= -10.0, "cycle_type -> dive")
 	var t3 := ed.cycle_type(1)
-	check(t3 == "flag", "cycle_type -> flag")
+	check(t3 == "standard", "cycle_type wraps back to standard (no double)")
+	check(ed.set_type("double") and ed.current_gate().type == "standard", "editor set_type('double') normalizes to standard")
 
 	# Add & Delete gate + Undo
 	var added_idx := ed.add_gate_after(0)
@@ -380,7 +407,412 @@ func _test_race_loop_and_pb_ghost() -> void:
 
 
 
-const RaceController := preload("res://race/RaceController.gd")
+class MockCollisionCore extends RefCounted:
+	var active_tris := 0
+	var pending_tris := 0
+	var in_begin := false
+	var begin_calls := 0
+	var finish_true_calls := 0
+	var finish_false_calls := 0
+	var surface_calls := 0
+
+	func begin_site() -> void:
+		in_begin = true
+		pending_tris = 0
+		begin_calls += 1
+
+	func surface(vertices: PackedVector3Array, index: PackedInt32Array, n: int) -> bool:
+		surface_calls += 1
+		if not in_begin or n < 0 or n > index.size() or n % 3 != 0 or index.size() % 3 != 0:
+			return false
+		var vcount := vertices.size()
+		for v in vertices:
+			if not v.is_finite():
+				return false
+		for idx in index:
+			if idx < 0 or idx >= vcount:
+				return false
+		pending_tris += int(n / 3)
+		return true
+
+	func bake() -> int:
+		return pending_tris
+
+	func finish_site(valid: bool) -> bool:
+		var ok := valid and in_begin and pending_tris > 0
+		if ok:
+			active_tris = pending_tris
+			finish_true_calls += 1
+		else:
+			finish_false_calls += 1
+		in_begin = false
+		pending_tris = 0
+		return ok
+
+
+class CollisionSim extends RefCounted:
+	var page := "home"
+	var location := 0
+	var aircraft := {}
+	var shade := ColorRect.new()
+	var glyphs := TextureRect.new()
+	var deck = null
+	var site = null
+	var core = null
+	var practice = null
+	var camera = null
+	var pad_index := 0
+	var pilot := {"pad": "apron"}
+
+	func launch() -> void:
+		page = "flight"
+
+	func resume() -> void:
+		page = "flight"
+
+	func notify(_msg: String) -> void:
+		pass
+
+
+static func _ray_hits_triangle(orig: Vector3, dir: Vector3, max_t: float, v0: Vector3, v1: Vector3, v2: Vector3) -> bool:
+	var e1 := v1 - v0
+	var e2 := v2 - v0
+	var h := dir.cross(e2)
+	var a := e1.dot(h)
+	if absf(a) < 1e-7:
+		return false
+	var f := 1.0 / a
+	var s := orig - v0
+	var u := f * s.dot(h)
+	if u < 0.0 or u > 1.0:
+		return false
+	var q := s.cross(e1)
+	var v := f * dir.dot(q)
+	if v < 0.0 or u + v > 1.0:
+		return false
+	var t := f * e2.dot(q)
+	return t >= 0.0 and t <= max_t
+
+
+static func _segment_hits_surface(p0: Vector3, p1: Vector3, surf: Dictionary) -> bool:
+	var seg := p1 - p0
+	var length := seg.length()
+	if length < 1e-6:
+		return false
+	var dir := seg / length
+	var pos: PackedVector3Array = surf.pos
+	var idx: PackedInt32Array = surf.idx
+	var i := 0
+	while i + 2 < idx.size():
+		if _ray_hits_triangle(p0, dir, length, pos[idx[i]], pos[idx[i + 1]], pos[idx[i + 2]]):
+			return true
+		i += 3
+	return false
+
+
+func _test_gate_collision_geometry_and_world_rebuild() -> void:
+	var c = Course.from_dict({
+		"schema_version": 1,
+		"id": "custom.northbank.collision-test.v1",
+		"name": "Collision Test",
+		"map": "Northbank",
+		"location": 0,
+		"pad_id": "apron",
+		"laps": 1,
+		"closed": true,
+		"gates": [
+			Course.make_gate(0, Vector3(0.0, 5.0, 40.0), 0.0, "standard"),
+			Course.make_gate(1, Vector3(0.0, 12.0, 0.0), 0.0, "dive", -45.0),
+			Course.make_gate(2, Vector3(36.0, 5.0, 0.0), 135.0, "flag"),
+		],
+	})
+	check(c.is_valid(), "collision test course valid")
+
+	var surfaces := GateRenderer.build_collision_surfaces(c)
+	check(surfaces.size() == 3, "collision surfaces generated for all 3 gate types")
+	for si in surfaces.size():
+		var surf: Dictionary = surfaces[si]
+		var verts: PackedVector3Array = surf.pos
+		var idxs: PackedInt32Array = surf.idx
+		check(verts.size() > 0 and idxs.size() > 0 and idxs.size() % 3 == 0, "surface %d has valid non-zero triangle indices" % si)
+		var all_ok := true
+		for v in verts:
+			if not v.is_finite():
+				all_ok = false
+		for k in idxs:
+			if k < 0 or k >= verts.size():
+				all_ok = false
+		check(all_ok, "surface %d vertices finite and indices in bounds" % si)
+
+	# Standard gate (index 0): frame hits, interior center unobstructed
+	var std_surf: Dictionary = surfaces[0]
+	check(not _segment_hits_surface(Vector3(0.0, 5.0, 43.0), Vector3(0.0, 5.0, 37.0), std_surf), "standard gate interior center is unobstructed")
+	check(_segment_hits_surface(Vector3(-3.0, 5.0, 43.0), Vector3(-3.0, 5.0, 37.0), std_surf), "standard gate left post collides")
+	check(_segment_hits_surface(Vector3(3.0, 5.0, 43.0), Vector3(3.0, 5.0, 37.0), std_surf), "standard gate right post collides")
+	check(_segment_hits_surface(Vector3(0.0, 7.4, 43.0), Vector3(0.0, 7.4, 37.0), std_surf), "standard gate top crossbar collides")
+
+	# Dive gate (index 1): perimeter rails & corner struts hit, vertical dive opening unobstructed
+	var dive_g: Dictionary = c.gates[1]
+	var dive_b := Course.gate_basis(dive_g)
+	var dive_c: Vector3 = dive_g.position
+	var dive_surf: Dictionary = surfaces[1]
+	check(not _segment_hits_surface(dive_c - dive_b.forward * 4.0, dive_c + dive_b.forward * 4.0, dive_surf), "dive gate interior opening is unobstructed")
+	check(_segment_hits_surface(dive_c - dive_b.right * 3.2 - dive_b.forward * 3.0, dive_c - dive_b.right * 3.2 + dive_b.forward * 3.0, dive_surf), "dive gate left rail collides")
+	check(_segment_hits_surface(dive_c + dive_b.right * 3.2 - dive_b.forward * 3.0, dive_c + dive_b.right * 3.2 + dive_b.forward * 3.0, dive_surf), "dive gate right rail collides")
+	check(_segment_hits_surface(dive_c + dive_b.up * 3.2 - dive_b.forward * 3.0, dive_c + dive_b.up * 3.2 + dive_b.forward * 3.0, dive_surf), "dive gate top rail collides")
+	check(_segment_hits_surface(dive_c - dive_b.up * 3.2 - dive_b.forward * 3.0, dive_c - dive_b.up * 3.2 + dive_b.forward * 3.0, dive_surf), "dive gate bottom rail collides")
+	var strut_pt: Vector3 = dive_c + dive_b.right * 3.2 + dive_b.up * 3.2 + dive_b.forward * 0.55
+	check(_segment_hits_surface(strut_pt - dive_b.right * 1.5, strut_pt + dive_b.right * 1.5, dive_surf), "dive gate corner support strut collides")
+
+	# Flag gate (index 2): vertical mast hits, outside turn airspace unobstructed
+	var flag_g: Dictionary = c.gates[2]
+	var flag_b := Course.gate_basis(flag_g)
+	var flag_c: Vector3 = flag_g.position
+	var flag_out_sign := Course.flag_outside_sign(c.gates, 2, c.closed)
+	var flag_surf: Dictionary = surfaces[2]
+	check(_segment_hits_surface(flag_c - flag_b.forward * 3.0, flag_c + flag_b.forward * 3.0, flag_surf), "flag gate vertical flagpole collides")
+	var outside_pt: Vector3 = flag_c + flag_b.right * (flag_out_sign * 2.5)
+	check(not _segment_hits_surface(outside_pt - flag_b.forward * 3.0, outside_pt + flag_b.forward * 3.0, flag_surf), "flag gate outside turn airspace is unobstructed")
+
+	# Godot StaticBody3D + CollisionShape3D parity on rendered gates
+	var renderer := GateRenderer.new()
+	root.add_child(renderer)
+	renderer.rebuild(c)
+	for i in c.gates.size():
+		var gnode: Node3D = renderer.get_child(i)
+		var body := gnode.get_node_or_null("FrameCollision")
+		check(body is StaticBody3D, "gate %d has StaticBody3D FrameCollision" % i)
+		var expected_boxes := GateRenderer.gate_collider_boxes(c.gates[i], flag_out_sign if i == 2 else 1.0).size()
+		check(body != null and body.get_child_count() == expected_boxes, "gate %d has %d CollisionShape3D children" % [i, expected_boxes])
+		if body != null and body.get_child_count() > 0:
+			var first_shape = body.get_child(0)
+			check(first_shape is CollisionShape3D and first_shape.shape is BoxShape3D, "gate %d collider uses BoxShape3D" % i)
+	renderer.clear()
+	renderer.queue_free()
+
+	# World.rebuild_collision + RaceController lifecycle wiring
+	var world := World.new()
+	var base_verts := PackedVector3Array([Vector3(-50, 0, -50), Vector3(50, 0, -50), Vector3(50, 0, 50), Vector3(-50, 0, 50)])
+	var base_idx := PackedInt32Array([0, 1, 2, 0, 2, 3])
+	world._base_solids = [{"pos": base_verts, "idx": base_idx, "solid": 6}]
+	world.solids = 2
+	var mock_core := MockCollisionCore.new()
+	mock_core.active_tris = 2
+
+	var with_gates := world.rebuild_collision(mock_core, surfaces)
+	check(with_gates > 2 and world.solids == with_gates and mock_core.active_tris == with_gates, "World.rebuild_collision bakes base + gate triangles")
+	var bad_res := world.rebuild_collision(mock_core, [{"pos": PackedVector3Array([Vector3(NAN, 0, 0)]), "idx": PackedInt32Array([0, 0, 0])}])
+	check(bad_res == -1 and mock_core.active_tris == with_gates and mock_core.finish_false_calls >= 1, "failed rebuild_collision leaves active collision untouched")
+	var restored := world.rebuild_collision(mock_core, [])
+	check(restored == 2 and world.solids == 2 and mock_core.active_tris == 2, "World.rebuild_collision([]) restores base map collision")
+
+	var csim := CollisionSim.new()
+	csim.site = world
+	csim.core = mock_core
+	var ctrl := RaceController.new()
+	ctrl.sim = csim
+	check(ctrl.start_race(c), "RaceController.start_race succeeds with collision world")
+	check(mock_core.active_tris > 2, "start_race installs gate collision triangles")
+	check(ctrl.open_editor(c), "RaceController.open_editor succeeds")
+	var calls_before := mock_core.begin_calls
+	ctrl.editor.nudge_position(1.0, 0.0)
+	ctrl._refresh_editor()
+	check(mock_core.begin_calls > calls_before and mock_core.active_tris > 2, "editing a gate rebuilds collision")
+	ctrl.press("race/clear")
+	check(mock_core.active_tris == 2, "clearing race restores base map collision")
+	check(ctrl.start_race(c) and mock_core.active_tris > 2, "re-starting race installs gate collision again")
+	ctrl.location_changed()
+	check(mock_core.active_tris == 2, "location_changed restores base collision when world persists")
+
+	csim.shade.free()
+	csim.glyphs.free()
+	world.free()
+
+
+func _test_cleared_gate_visual_state_and_lap_reset() -> void:
+	var c = Course.from_dict({
+		"schema_version": 1,
+		"id": "custom.northbank.cleared-test.v1",
+		"name": "Cleared Visual Test",
+		"map": "Northbank",
+		"location": 0,
+		"pad_id": "apron",
+		"laps": 2,
+		"closed": true,
+		"gates": [
+			Course.make_gate(0, Vector3(0.0, 5.0, 40.0), 0.0, "standard"),
+			Course.make_gate(1, Vector3(0.0, 5.0, 10.0), 0.0, "standard"),
+			Course.make_gate(2, Vector3(24.0, 5.0, 25.0), 180.0, "standard"),
+		],
+	})
+	var lp := RaceLoop.new()
+	var renderer := GateRenderer.new()
+	root.add_child(renderer)
+	renderer.rebuild(c)
+	check(lp.begin(c, "freestyle5", true), "cleared test race begins")
+	renderer.update_highlight(lp.next_gate, lp.missed_gate, -1, lp.cleared_gates)
+	check(not lp.is_gate_cleared(0) and not lp.is_gate_cleared(1) and not lp.is_gate_cleared(2), "all gates start uncleared")
+	check(renderer.gate_visual_state(0) == "active" and renderer.gate_visual_state(1) == "next" and renderer.gate_visual_state(2) == "idle", "initial gate highlight states")
+
+	# Pass Gate 0 (holeshot -> begins Lap 1)
+	lp.step(0.1, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -20.0), true)
+	lp.step(0.1, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -20.0), true)
+	renderer.update_highlight(lp.next_gate, lp.missed_gate, -1, lp.cleared_gates)
+	check(lp.next_gate == 1 and not lp.is_gate_cleared(1), "after holeshot next gate is 1 and uncleared")
+
+	# Pass Gate 1 -> Gate 1 enters distinct cleared state
+	lp.step(0.1, Vector3(0.0, 5.0, 12.0), Vector3(0.0, 0.0, -20.0), true)
+	lp.step(0.1, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -20.0), true)
+	renderer.update_highlight(lp.next_gate, lp.missed_gate, -1, lp.cleared_gates)
+	check(lp.is_gate_cleared(1) and not lp.is_gate_cleared(2), "Gate 1 marked cleared on current lap")
+	check(renderer.gate_visual_state(1) == "cleared" and renderer.gate_visual_state(2) == "active", "Gate 1 visually cleared while Gate 2 is active")
+	var mat1 := renderer.gate_material(1)
+	var mat2 := renderer.gate_material(2)
+	check(mat1.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and mat1.albedo_color.a < 0.5, "cleared gate material is dimmed and translucent")
+	check(mat1.albedo_color != GateRenderer.COLOR_IDLE and mat1.albedo_color != GateRenderer.COLOR_ACTIVE, "cleared gate tint distinct from idle and active")
+	check(mat2.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and mat2.albedo_color == GateRenderer.COLOR_ACTIVE, "active gate stays opaque and bright")
+
+	# Pass Gate 2 -> Gates 1 and 2 cleared, Gate 0 active (Start/Finish)
+	lp.step(0.1, Vector3(24.0, 5.0, 23.0), Vector3(0.0, 0.0, 20.0), true)
+	lp.step(0.1, Vector3(24.0, 5.0, 27.0), Vector3(0.0, 0.0, 20.0), true)
+	renderer.update_highlight(lp.next_gate, lp.missed_gate, -1, lp.cleared_gates)
+	check(lp.is_gate_cleared(1) and lp.is_gate_cleared(2) and lp.next_gate == 0, "Gates 1 & 2 cleared before Start/Finish")
+	check(renderer.gate_visual_state(1) == "cleared" and renderer.gate_visual_state(2) == "cleared" and renderer.gate_visual_state(0) == "active", "both cleared gates stay dimmed until lap reset")
+
+	# Cross Gate 0 to start Lap 2 -> all cleared gates reset cleanly to uncleared
+	lp.step(0.1, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -20.0), true)
+	var lap_ev := lp.step(0.1, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -20.0), true)
+	renderer.update_highlight(lp.next_gate, lp.missed_gate, -1, lp.cleared_gates)
+	check(lap_ev.lap_completed == 1 and lp.current_lap == 2, "crossed Start/Finish into Lap 2")
+	check(not lp.is_gate_cleared(0) and not lp.is_gate_cleared(1) and not lp.is_gate_cleared(2), "cleared_gates reset on new lap")
+	check(renderer.gate_visual_state(1) == "active" and renderer.gate_visual_state(2) == "next" and renderer.gate_visual_state(0) == "idle", "all gates visually reset to uncleared with new lap next gate active")
+	check(renderer.gate_material(2).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "reset gate material returns to opaque")
+
+	renderer.clear()
+	renderer.queue_free()
+
+
+func _test_directional_cues_and_sharp_turn_arrows() -> void:
+	var nb = StockCourses.by_id("kiln.stock.northbank.apron-circuit.v1")
+	check(nb != null, "Northbank stock course loaded for cue check")
+	var renderer := GateRenderer.new()
+	root.add_child(renderer)
+	renderer.rebuild(nb)
+
+	# Verify front EntryCue (+Z) vs back BackCue (-Z) on all directional gates
+	for i in nb.gates.size():
+		var g: Dictionary = nb.gates[i]
+		var gnode: Node3D = renderer.get_child(i)
+		if g.type in ["standard", "dive"]:
+			var entry_node := gnode.get_node_or_null("EntryCue")
+			var back_node := gnode.get_node_or_null("BackCue")
+			check(entry_node != null and entry_node.get_child_count() >= 6, "gate %d has front EntryCue geometry" % i)
+			check(back_node != null and back_node.get_child_count() >= 3, "gate %d has back BackCue geometry" % i)
+			if entry_node != null and back_node != null:
+				var e_first: Node3D = entry_node.get_child(0)
+				var b_first: Node3D = back_node.get_child(0)
+				check(e_first.position.z > 0.0 and b_first.position.z < 0.0, "gate %d EntryCue is on front (+Z) and BackCue is on back (-Z)" % i)
+		elif g.type == "flag":
+			check(gnode.get_node_or_null("OutsideCue") != null and gnode.get_node_or_null("InsideCue") != null, "flag gate %d has OutsideCue and InsideCue" % i)
+
+	# Verify sharp-turn next-gate arrow on Northbank Gate 2 (Silo Entry -> East Chute Dive)
+	var nb_turn2 := Course.gate_turn_info(nb.gates, 2, nb.closed)
+	check(nb_turn2.sharp and nb_turn2.turn_deg > 40.0, "Northbank Gate 2 detected as sharp right turn (%.1f deg)" % nb_turn2.turn_deg)
+	check(renderer.has_turn_arrow(2), "Northbank Gate 2 renders 3D TurnArrow")
+	var to_g3: Vector3 = nb.gates[3].position - nb.gates[2].position
+	var to_g3_h := Vector3(to_g3.x, 0.0, to_g3.z).normalized()
+	var arrow2_dir := renderer.turn_arrow_world_dir(2)
+	var arrow2_h := Vector3(arrow2_dir.x, 0.0, arrow2_dir.z).normalized()
+	check(arrow2_h.dot(to_g3_h) > 0.92, "Northbank Gate 2 TurnArrow points toward Gate 3")
+	check(not renderer.has_turn_arrow(7), "Northbank Gate 7 gentle straight return has no TurnArrow")
+
+	# Synthetic 90-degree sharp turn vs straight course
+	var sharp_course = Course.from_dict({
+		"schema_version": 1,
+		"id": "custom.northbank.sharp-turn.v1",
+		"name": "Sharp Turn Test",
+		"map": "Northbank",
+		"location": 0,
+		"pad_id": "apron",
+		"laps": 1,
+		"closed": false,
+		"gates": [
+			Course.make_gate(0, Vector3(0.0, 5.0, 40.0), 0.0, "standard"),
+			Course.make_gate(1, Vector3(0.0, 5.0, 0.0), 0.0, "standard"),
+			Course.make_gate(2, Vector3(40.0, 5.0, 0.0), 90.0, "standard"),
+		],
+	})
+	renderer.rebuild(sharp_course)
+	check(not renderer.has_turn_arrow(0), "straight Gate 0 has no TurnArrow")
+	check(renderer.has_turn_arrow(1), "90-deg corner Gate 1 displays TurnArrow")
+	var dir1 := renderer.turn_arrow_world_dir(1)
+	check(dir1.dot(Vector3(1.0, 0.0, 0.0)) > 0.95, "90-deg corner TurnArrow points East (+X) toward Gate 2")
+	check(not renderer.has_turn_arrow(2), "final gate of open course has no TurnArrow")
+
+	renderer.clear()
+	renderer.queue_free()
+
+
+func _test_flag_inside_apex_and_outside_rounding() -> void:
+	# Verify all stock course flag gates sit at real turn apexes and enforce outside rounding
+	for c in StockCourses.all():
+		var flag_count := 0
+		for i in c.gates.size():
+			var g: Dictionary = c.gates[i]
+			if g.type != "flag":
+				continue
+			flag_count += 1
+			var inward := Course.flag_inward_dir(c.gates, i, c.closed)
+			var out_sign := Course.flag_outside_sign(c.gates, i, c.closed)
+			check(inward.length() > 0.9 and absf(out_sign) >= 0.5, "%s/%s sits on a defined turn apex" % [c.id, g.id])
+			var b := Course.gate_basis(g)
+			var center: Vector3 = g.position
+			var out_center: Vector3 = center + b.right * (out_sign * 2.5)
+			var in_center: Vector3 = center - b.right * (out_sign * 2.5)
+			var out_hit := RaceLoop.check_gate_crossing(g, out_center - b.forward * 2.0, out_center + b.forward * 2.0, b.forward * 15.0, out_sign)
+			var in_hit := RaceLoop.check_gate_crossing(g, in_center - b.forward * 2.0, in_center + b.forward * 2.0, b.forward * 15.0, out_sign)
+			check(out_hit.crossed and out_hit.forward and out_hit.inside, "%s/%s accepts outside-edge rounding" % [c.id, g.id])
+			check(in_hit.crossed and in_hit.forward and not in_hit.inside, "%s/%s rejects inside-apex shortcut" % [c.id, g.id])
+		check(flag_count >= 1, "%s includes at least one flag gate" % c.id)
+
+	# Full RaceLoop step test on a 90-deg right-turn inside-apex flag course
+	var apex_course = Course.from_dict({
+		"schema_version": 1,
+		"id": "custom.northbank.flag-apex.v1",
+		"name": "Flag Apex Test",
+		"map": "Northbank",
+		"location": 0,
+		"pad_id": "apron",
+		"laps": 1,
+		"closed": false,
+		"gates": [
+			Course.make_gate(0, Vector3(0.0, 5.0, 40.0), 0.0, "standard"),
+			Course.make_gate(1, Vector3(4.0, 5.0, 4.0), 45.0, "flag"),
+			Course.make_gate(2, Vector3(40.0, 5.0, 0.0), 90.0, "standard"),
+		],
+	})
+	var out_sign := Course.flag_outside_sign(apex_course.gates, 1, false)
+	check(out_sign < 0.0, "right-turn flag outside side is -right (left of gate)")
+	var lp := RaceLoop.new()
+	lp.begin(apex_course, "freestyle5", true)
+	# Pass Gate 0
+	lp.step(0.1, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -20.0), true)
+	var g0 := lp.step(0.1, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -20.0), true)
+	check(g0.passed == 0 and lp.next_gate == 1, "flag apex test advances to flag gate 1")
+
+	var fg: Dictionary = apex_course.gates[1]
+	var fb := Course.gate_basis(fg)
+	# Attempt inside-apex shortcut (+right side for a right turn) -> must be rejected and flagged missed
+	var inside_pt: Vector3 = fg.position + fb.right * 2.5
+	lp.step(0.1, inside_pt - fb.forward * 2.0, fb.forward * 18.0, true)
+	var cut_ev := lp.step(0.1, inside_pt + fb.forward * 2.0, fb.forward * 18.0, true)
+	check(cut_ev.passed == -1 and cut_ev.missed == 1 and lp.next_gate == 1, "RaceLoop rejects inside-apex flag shortcut and flags missed")
+
+	# Round outside edge (-right side for a right turn) -> must pass cleanly
+	var outside_pt: Vector3 = fg.position - fb.right * 2.5
+	lp.step(0.1, outside_pt - fb.forward * 2.0, fb.forward * 18.0, true)
+	var round_ev := lp.step(0.1, outside_pt + fb.forward * 2.0, fb.forward * 18.0, true)
+	check(round_ev.passed == 1 and lp.missed_gate == -1 and lp.next_gate == 2, "RaceLoop accepts outside-edge flag rounding")
 
 
 class MouseWorld:
@@ -566,6 +998,10 @@ func _initialize() -> void:
 	_test_fly_to_build_spline()
 	_test_review_and_nudge()
 	_test_race_loop_and_pb_ghost()
+	_test_gate_collision_geometry_and_world_rebuild()
+	_test_cleared_gate_visual_state_and_lap_reset()
+	_test_directional_cues_and_sharp_turn_arrows()
+	_test_flag_inside_apex_and_outside_rounding()
 	_test_race_menu_mouse()
 	print("RACE_CHECK checks=%d failed=%d" % [checks, failed])
 	quit(0 if failed == 0 else 1)

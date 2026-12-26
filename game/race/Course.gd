@@ -11,19 +11,18 @@ const MAX_GATES := 64
 const MIN_GATES := 2
 const MAX_LAPS := 20
 const MAX_JSON_BYTES := 256 * 1024
-const GATE_TYPES := ["standard", "dive", "double", "flag"]
+const GATE_TYPES := ["standard", "flag", "dive"]
 const GATE_LABELS := {
 	"standard": "Standard Gate",
-	"dive": "Dive Gate",
-	"double": "Double / Split-S",
 	"flag": "Flag / Pylon",
+	"dive": "Dive Gate",
 }
 const DEFAULT_DIMS := {
 	"standard": {"width": 6.0, "height": 4.8, "depth": 2.4},
-	"dive": {"width": 6.4, "height": 6.4, "depth": 2.6},
-	"double": {"width": 6.0, "height": 8.6, "depth": 2.6},
 	"flag": {"width": 5.0, "height": 8.0, "depth": 2.0},
+	"dive": {"width": 6.4, "height": 6.4, "depth": 2.6},
 }
+const SHARP_TURN_DEG := 40.0
 
 var schema_version := SCHEMA_VERSION
 var id := ""
@@ -42,8 +41,8 @@ var error := ""
 
 static func normalize_gate_type(raw: String) -> String:
 	var key := raw.strip_edges().to_lower()
-	if key == "split_s" or key == "split-s":
-		return "double"
+	if key == "double" or key == "split_s" or key == "split-s":
+		return "standard"
 	if key == "pylon":
 		return "flag"
 	return key if key in GATE_TYPES else ""
@@ -137,6 +136,115 @@ static func gate_transform(gate: Dictionary) -> Transform3D:
 	return Transform3D(basis, pos)
 
 
+static func _horiz_dir(v: Vector3, fallback := Vector3.FORWARD) -> Vector3:
+	var h := Vector3(v.x, 0.0, v.z)
+	if h.length_squared() > 1e-4:
+		return h.normalized()
+	var fb := Vector3(fallback.x, 0.0, fallback.z)
+	return fb.normalized() if fb.length_squared() > 1e-4 else Vector3.FORWARD
+
+
+static func signed_horiz_turn_deg(a: Vector3, b: Vector3) -> float:
+	var ha := _horiz_dir(a)
+	var hb := _horiz_dir(b)
+	# Godot Y-up: right turn has cross.y < 0, so -cross.y > 0 => positive right turn.
+	return rad_to_deg(atan2(-ha.cross(hb).y, clampf(ha.dot(hb), -1.0, 1.0)))
+
+
+static func gate_turn_info(gates_arr: Array, index: int, is_closed := true) -> Dictionary:
+	var empty := {
+		"has_next": false,
+		"next_index": -1,
+		"prev_index": -1,
+		"turn_deg": 0.0,
+		"turn_abs": 0.0,
+		"turn_sign": 0.0,
+		"sharp": false,
+		"in_dir": Vector3.FORWARD,
+		"out_dir": Vector3.FORWARD,
+		"next_dir": Vector3.FORWARD,
+	}
+	var n := gates_arr.size()
+	if n < 2 or index < 0 or index >= n:
+		return empty
+	var next_idx := (index + 1) % n if is_closed else (index + 1 if index + 1 < n else -1)
+	if next_idx < 0:
+		return empty
+	var prev_idx := (index - 1 + n) % n if is_closed else (index - 1 if index > 0 else -1)
+	var g: Dictionary = gates_arr[index]
+	var g_next: Dictionary = gates_arr[next_idx]
+	var b := gate_basis(g)
+	var fwd_h := _horiz_dir(b.forward)
+	var next_vec: Vector3 = g_next.position - g.position
+	var next_dir: Vector3 = next_vec.normalized() if next_vec.length_squared() > 1e-4 else b.forward
+	var out_h := _horiz_dir(next_vec, fwd_h)
+	var in_h := fwd_h
+	if prev_idx >= 0:
+		var prev_vec: Vector3 = g.position - gates_arr[prev_idx].position
+		if Vector2(prev_vec.x, prev_vec.z).length_squared() > 0.04:
+			in_h = _horiz_dir(prev_vec, fwd_h)
+	var in_turn := signed_horiz_turn_deg(in_h, out_h)
+	var fwd_turn := signed_horiz_turn_deg(fwd_h, out_h)
+	var turn_deg := in_turn if absf(in_turn) >= absf(fwd_turn) else fwd_turn
+	var turn_abs := absf(turn_deg)
+	var turn_sign := 1.0 if turn_deg > 0.0 else (-1.0 if turn_deg < 0.0 else 0.0)
+	return {
+		"has_next": true,
+		"next_index": next_idx,
+		"prev_index": prev_idx,
+		"turn_deg": turn_deg,
+		"turn_abs": turn_abs,
+		"turn_sign": turn_sign,
+		"sharp": turn_abs >= SHARP_TURN_DEG,
+		"in_dir": in_h,
+		"out_dir": out_h,
+		"next_dir": next_dir,
+	}
+
+
+static func flag_inward_dir(gates_arr: Array, index: int, is_closed := true) -> Vector3:
+	var n := gates_arr.size()
+	if n < 3 or index < 0 or index >= n:
+		return Vector3.ZERO
+	var prev_idx := (index - 1 + n) % n if is_closed else (index - 1 if index > 0 else -1)
+	var next_idx := (index + 1) % n if is_closed else (index + 1 if index + 1 < n else -1)
+	if prev_idx < 0 or next_idx < 0 or prev_idx == next_idx:
+		return Vector3.ZERO
+	var p_prev: Vector3 = gates_arr[prev_idx].position
+	var p_cur: Vector3 = gates_arr[index].position
+	var p_next: Vector3 = gates_arr[next_idx].position
+	var v_in := Vector3(p_cur.x - p_prev.x, 0.0, p_cur.z - p_prev.z)
+	var v_out := Vector3(p_next.x - p_cur.x, 0.0, p_next.z - p_cur.z)
+	if v_in.length_squared() < 0.04 or v_out.length_squared() < 0.04:
+		return Vector3.ZERO
+	var in_h := v_in.normalized()
+	var out_h := v_out.normalized()
+	var turn_abs := absf(signed_horiz_turn_deg(in_h, out_h))
+	if turn_abs < 8.0 or turn_abs > 172.0:
+		return Vector3.ZERO
+	var inward := out_h - in_h
+	return inward.normalized() if inward.length_squared() > 1e-4 else Vector3.ZERO
+
+
+static func flag_outside_sign(gates_arr: Array, index: int, is_closed := true) -> float:
+	if index < 0 or index >= gates_arr.size():
+		return 0.0
+	var g: Dictionary = gates_arr[index]
+	var inward := flag_inward_dir(gates_arr, index, is_closed)
+	if inward.length_squared() > 0.5:
+		var outward := -inward
+		var b := gate_basis(g)
+		var proj := outward.dot(b.right)
+		if absf(proj) > 0.05:
+			return 1.0 if proj > 0.0 else -1.0
+	var ps := float(g.get("pass_side", 0.0))
+	if ps > 0.5:
+		return 1.0
+	if ps < -0.5:
+		return -1.0
+	return 0.0
+
+
 static func _parse_vec3(raw) -> Dictionary:
 	if raw is Vector3:
 		if not raw.is_finite():
@@ -173,19 +281,24 @@ static func _validate_gate(raw, index: int, site_limit: float) -> Dictionary:
 	var lbl := str(raw.get("label", "Gate %02d" % (index + 1))).strip_edges()
 	if lbl.length() > 40:
 		lbl = lbl.left(40)
+	var gate_out := {
+		"id": gid,
+		"type": t,
+		"position": pos,
+		"yaw": normalize_yaw_deg(float(raw.get("yaw", 0.0))),
+		"pitch": clampf(float(raw.get("pitch", 0.0)), -85.0, 85.0),
+		"width": w,
+		"height": h,
+		"depth": d,
+		"label": lbl if not lbl.is_empty() else "Gate %02d" % (index + 1),
+	}
+	if raw.has("pass_side") and _finite_num(raw.get("pass_side")):
+		var ps := int(roundi(float(raw.get("pass_side"))))
+		if ps == -1 or ps == 1:
+			gate_out["pass_side"] = ps
 	return {
 		"ok": true,
-		"gate": {
-			"id": gid,
-			"type": t,
-			"position": pos,
-			"yaw": normalize_yaw_deg(float(raw.get("yaw", 0.0))),
-			"pitch": clampf(float(raw.get("pitch", 0.0)), -85.0, 85.0),
-			"width": w,
-			"height": h,
-			"depth": d,
-			"label": lbl if not lbl.is_empty() else "Gate %02d" % (index + 1),
-		},
+		"gate": gate_out,
 	}
 
 
@@ -269,7 +382,7 @@ func to_dict() -> Dictionary:
 	for i in gates.size():
 		var g: Dictionary = gates[i]
 		var p: Vector3 = g.position
-		out_gates.append({
+		var entry := {
 			"id": str(g.get("id", "g%02d" % (i + 1))),
 			"type": str(g.get("type", "standard")),
 			"position": [snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)],
@@ -279,7 +392,12 @@ func to_dict() -> Dictionary:
 			"height": snappedf(float(g.get("height", 4.8)), 0.01),
 			"depth": snappedf(float(g.get("depth", 2.4)), 0.01),
 			"label": str(g.get("label", "Gate %02d" % (i + 1))),
-		})
+		}
+		if g.has("pass_side"):
+			var ps := int(g.get("pass_side", 0))
+			if ps == -1 or ps == 1:
+				entry["pass_side"] = ps
+		out_gates.append(entry)
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"id": id,

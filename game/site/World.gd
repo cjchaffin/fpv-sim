@@ -42,6 +42,7 @@ var mats:Dictionary={}
 var sun:DirectionalLight3D
 var env:Environment
 var solids:int
+var _base_solids:Array=[]
 var failures:Array=[]
 var batches:int
 var tri_count:int
@@ -229,11 +230,41 @@ func build(core,render=true,index=0):
 	# active collision tree untouched, even if the deck has already rendered.
 	return core.finish_site(valid and failures.is_empty())
 
+func rebuild_collision(core,extra_surfaces:Array=[]) -> int:
+	if core==null or _base_solids.is_empty():return -1
+	core.begin_site()
+	for batch in _base_solids:
+		if not core.surface(batch.pos,batch.idx,batch.solid):
+			core.finish_site(false)
+			return -1
+	for surf in extra_surfaces:
+		if not surf is Dictionary:
+			core.finish_site(false)
+			return -1
+		var pos=surf.get("pos")
+		var idx=surf.get("idx")
+		if not (pos is PackedVector3Array) or not (idx is PackedInt32Array):
+			core.finish_site(false)
+			return -1
+		if idx.is_empty():continue
+		var solid_count:int=int(surf.get("solid",idx.size()))
+		if not core.surface(pos,idx,solid_count):
+			core.finish_site(false)
+			return -1
+	var count:int=core.bake()
+	if count<=0:
+		core.finish_site(false)
+		return -1
+	if not core.finish_site(true):return -1
+	solids=count
+	return count
+
 func _geometry_file() -> FileAccess:
 	return FileAccess.open("res://%s.site"%KEYS[location],FileAccess.READ)
 
 func _load_site(core,render:bool) -> bool:
 	var start=Time.get_ticks_msec()
+	_base_solids.clear()
 	var f=_geometry_file()
 	if not f or f.get_length()<12 or f.get_buffer(4).get_string_from_ascii()!="KFP3":return false
 	var length=f.get_32()
@@ -260,6 +291,8 @@ func _load_site(core,render:bool) -> bool:
 		var col=f.get_buffer(n*16).to_color_array()
 		var idx=f.get_buffer(count*4).to_int32_array()
 		if f.get_error()!=OK or not core.vertex_data(normal,uv,col,n) or not core.surface(pos,idx,solid):return false
+		if solid>0:
+			_base_solids.append({"pos":pos,"idx":idx.slice(0,solid),"solid":solid})
 		tri_count+=int(count/3.)
 		if not render:continue
 		var mat=material(key)

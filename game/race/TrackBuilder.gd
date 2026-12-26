@@ -17,6 +17,7 @@ const SHARP_CURVATURE := 0.085 # rad/m -> flag/pylon hairpin
 const DIVE_PITCH_DEG := 26.0
 const ALT_TRANSITION_M := 6.0
 const MIN_CLEARANCE_Y := 2.2
+const FLAG_APEX_OFFSET := 2.6
 
 var recording_active := false
 var location := 0
@@ -230,13 +231,17 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 		candidates.append(_candidate_at(pts, dirs, pitches, start_idx, 90, "standard", "start"))
 
 		# 3. Turn apexes (local curvature maxima).
+		var site_limit := World.limit(loc) - 2.0
 		for i in range(2, pts.size() - 2):
 			var k := curvatures[i]
 			if k >= APEX_CURVATURE and k >= curvatures[i - 1] and k >= curvatures[i + 1]:
 				var gtype := "flag" if k >= SHARP_CURVATURE else "standard"
-				candidates.append(_candidate_at(pts, dirs, pitches, i, 70, gtype, "apex"))
+				if gtype == "flag":
+					candidates.append(_flag_apex_candidate_at(pts, dirs, i, 70, site_limit))
+				else:
+					candidates.append(_candidate_at(pts, dirs, pitches, i, 70, gtype, "apex"))
 
-		# 4. Altitude transitions (steep dives or vertical split-S / climbs).
+		# 4. Altitude transitions (steep dives or vertical climbs).
 		for i in range(2, pts.size() - 2):
 			var pitch := pitches[i]
 			if pitch <= -DIVE_PITCH_DEG and pitch <= pitches[i - 1] and pitch <= pitches[i + 1]:
@@ -246,7 +251,7 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 				var i_next := mini(pts.size() - 1, i + 4)
 				var dy: float = float(pts[i_next].p.y) - float(pts[i_prev].p.y)
 				if absf(dy) >= ALT_TRANSITION_M and absf(pitch) >= 16.0:
-					candidates.append(_candidate_at(pts, dirs, pitches, i, 65, "double", "altitude"))
+					candidates.append(_candidate_at(pts, dirs, pitches, i, 65, "standard", "altitude"))
 
 		# 5. Select non-overlapping prioritized candidates first.
 		candidates.sort_custom(func(a, b): return a.priority > b.priority)
@@ -295,6 +300,10 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 		var c: Dictionary = candidates[i]
 		var lbl := "Start / Finish" if i == 0 else _reason_label(str(c.get("reason", "")), i)
 		var g := Course.make_gate(i, c.position, float(c.yaw), str(c.type), float(c.get("pitch", 0.0)), lbl)
+		if g.type == "flag" and c.has("pass_side"):
+			var ps := int(c.get("pass_side", 0))
+			if ps == -1 or ps == 1:
+				g["pass_side"] = ps
 		gate_list.append(g)
 
 	var payload := {
@@ -312,6 +321,44 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 		"gates": gate_list,
 	}
 	return Course.from_dict(payload, false)
+
+
+static func _flag_apex_candidate_at(pts: Array[Dictionary], dirs: Array[Vector3], idx: int, priority: int, site_limit: float) -> Dictionary:
+	var p: Vector3 = pts[idx].p
+	var pos := Vector3(p.x, maxf(p.y, MIN_CLEARANCE_Y), p.z)
+	var i0 := maxi(0, idx - 2)
+	var i1 := mini(pts.size() - 1, idx + 2)
+	var in_h := Vector3(dirs[i0].x, 0.0, dirs[i0].z)
+	var out_h := Vector3(dirs[i1].x, 0.0, dirs[i1].z)
+	var yaw := _yaw_from_vec(dirs[idx])
+	var pass_side := 0
+	if in_h.length_squared() > 0.04 and out_h.length_squared() > 0.04:
+		in_h = in_h.normalized()
+		out_h = out_h.normalized()
+		var inward := out_h - in_h
+		var bis := in_h + out_h
+		if bis.length_squared() > 0.04:
+			yaw = _yaw_from_vec(bis.normalized())
+		if inward.length_squared() > 0.01:
+			inward = inward.normalized()
+			pos += inward * FLAG_APEX_OFFSET
+			pos = Vector3(clampf(pos.x, -site_limit, site_limit), pos.y, clampf(pos.z, -site_limit, site_limit))
+			var yaw_rad := deg_to_rad(yaw)
+			var right := Vector3(cos(yaw_rad), 0.0, sin(yaw_rad))
+			var outward := -inward
+			pass_side = 1 if outward.dot(right) >= 0.0 else -1
+	var cand := {
+		"arc": pts[idx].arc,
+		"priority": priority,
+		"position": pos,
+		"yaw": yaw,
+		"pitch": 0.0,
+		"type": "flag",
+		"reason": "apex",
+	}
+	if pass_side != 0:
+		cand["pass_side"] = pass_side
+	return cand
 
 
 static func _candidate_at(pts: Array[Dictionary], dirs: Array[Vector3], pitches: PackedFloat32Array, idx: int, priority: int, gtype: String, reason: String) -> Dictionary:
@@ -365,5 +412,5 @@ static func _reason_label(reason: String, idx: int) -> String:
 		"live": return "Dropped %02d" % (idx + 1)
 		"apex": return "Apex %02d" % (idx + 1)
 		"dive": return "Dive %02d" % (idx + 1)
-		"altitude": return "Split-S %02d" % (idx + 1)
+		"altitude": return "Climb %02d" % (idx + 1)
 		_: return "Gate %02d" % (idx + 1)

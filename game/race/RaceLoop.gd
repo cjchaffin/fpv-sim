@@ -37,6 +37,7 @@ var total_time_ms := -1.0
 var is_new_pb := false
 var gate_splits_ms: Array[float] = []
 var lap_times_ms: Array[float] = []
+var cleared_gates: Array[bool] = []
 var pb_record := {}
 var last_event := ""
 var lap_started := false
@@ -97,6 +98,7 @@ func reset() -> void:
 	is_new_pb = false
 	gate_splits_ms.clear()
 	lap_times_ms.clear()
+	cleared_gates.clear()
 	last_event = ""
 	lap_started = false
 	holeshot_ms = -1.0
@@ -104,11 +106,24 @@ func reset() -> void:
 	_has_prev = false
 
 
+func _reset_cleared_gates() -> void:
+	cleared_gates.clear()
+	if course != null and course.is_valid():
+		cleared_gates.resize(course.gates.size())
+		for i in cleared_gates.size():
+			cleared_gates[i] = false
+
+
+func is_gate_cleared(idx: int) -> bool:
+	return idx >= 0 and idx < cleared_gates.size() and cleared_gates[idx]
+
+
 func begin(target_course, class_id := DEFAULT_CLASS_ID, skip_countdown := false) -> bool:
 	reset()
 	if target_course == null or not target_course.is_valid():
 		return false
 	course = target_course
+	_reset_cleared_gates()
 	aircraft_class = Course.sanitize_id(class_id)
 	if aircraft_class.is_empty():
 		aircraft_class = DEFAULT_CLASS_ID
@@ -170,7 +185,8 @@ func step(dt: float, pos: Vector3, vel: Vector3, armed: bool, tape = null, allow
 		return events
 
 	var target: Dictionary = course.gates[next_gate]
-	var hit := check_gate_crossing(target, _prev_pos, pos, vel)
+	var target_out_sign := Course.flag_outside_sign(course.gates, next_gate, course.closed) if str(target.get("type", "")) == "flag" else 0.0
+	var hit := check_gate_crossing(target, _prev_pos, pos, vel, target_out_sign)
 	if hit.crossed and hit.forward and hit.inside:
 		var cross_ms := lerpf(_prev_ms, race_elapsed_ms, hit.t)
 		events.passed = next_gate
@@ -201,7 +217,9 @@ func step(dt: float, pos: Vector3, vel: Vector3, armed: bool, tape = null, allow
 			missed_now = true
 		elif course.gates.size() > 1:
 			var upcoming_idx: int = (next_gate + 1) % course.gates.size()
-			var upcoming_hit := check_gate_crossing(course.gates[upcoming_idx], _prev_pos, pos, vel)
+			var upcoming_gate: Dictionary = course.gates[upcoming_idx]
+			var up_out_sign := Course.flag_outside_sign(course.gates, upcoming_idx, course.closed) if str(upcoming_gate.get("type", "")) == "flag" else 0.0
+			var upcoming_hit := check_gate_crossing(upcoming_gate, _prev_pos, pos, vel, up_out_sign)
 			if upcoming_hit.crossed and upcoming_hit.forward and upcoming_hit.inside:
 				missed_now = true
 		if missed_now and missed_gate != next_gate:
@@ -245,6 +263,7 @@ func _advance_closed(cross_ms: float, tape, allow_write: bool, events: Dictionar
 		lap_started = true
 		_lap_start_ms = cross_ms
 		lap_elapsed_ms = maxf(0.0, race_elapsed_ms - cross_ms)
+		_reset_cleared_gates()
 		next_gate = 1
 		last_event = "LAP 1 / %d" % course.laps
 		return
@@ -252,14 +271,19 @@ func _advance_closed(cross_ms: float, tape, allow_write: bool, events: Dictionar
 		_record_lap(cross_ms)
 		events.lap_completed = current_lap
 		if current_lap >= course.laps:
+			if 0 < cleared_gates.size():
+				cleared_gates[0] = true
 			_finish_race(cross_ms, tape, allow_write, events)
 		else:
 			current_lap += 1
 			_lap_start_ms = cross_ms
 			lap_elapsed_ms = maxf(0.0, race_elapsed_ms - cross_ms)
+			_reset_cleared_gates()
 			next_gate = 1
 			last_event = "LAP %d / %d" % [current_lap, course.laps]
 		return
+	if next_gate >= 0 and next_gate < cleared_gates.size():
+		cleared_gates[next_gate] = true
 	var next_idx := next_gate + 1
 	if next_idx >= course.gates.size():
 		next_gate = 0
@@ -280,13 +304,18 @@ func _advance_open(cross_ms: float, tape, allow_write: bool, events: Dictionary)
 			best_lap_ms = lap_ms
 		events.lap_completed = current_lap
 		if current_lap >= course.laps:
+			if next_gate >= 0 and next_gate < cleared_gates.size():
+				cleared_gates[next_gate] = true
 			_finish_race(cross_ms, tape, allow_write, events)
 		else:
 			current_lap += 1
+			_reset_cleared_gates()
 			next_gate = 0
 			lap_elapsed_ms = maxf(0.0, race_elapsed_ms - cross_ms)
 			last_event = "LAP %d / %d" % [current_lap, course.laps]
 	else:
+		if next_gate >= 0 and next_gate < cleared_gates.size():
+			cleared_gates[next_gate] = true
 		next_gate = next_idx
 
 
@@ -302,7 +331,7 @@ func target_gate_label() -> String:
 	return "GATE %02d" % (next_gate + 1)
 
 
-static func check_gate_crossing(gate: Dictionary, prev_pos: Vector3, curr_pos: Vector3, vel := Vector3.ZERO) -> Dictionary:
+static func check_gate_crossing(gate: Dictionary, prev_pos: Vector3, curr_pos: Vector3, vel := Vector3.ZERO, outside_sign := 0.0) -> Dictionary:
 	var result := {"crossed": false, "forward": false, "inside": false, "t": 0.0, "plane_dist": INF}
 	var b := Course.gate_basis(gate)
 	var center: Vector3 = gate.position
@@ -327,8 +356,17 @@ static func check_gate_crossing(gate: Dictionary, prev_pos: Vector3, curr_pos: V
 		var gtype := str(gate.get("type", "standard"))
 		var inside := false
 		if gtype == "flag":
-			# Pylon / flag pass: lateral pass band next to pylon within vertical height.
-			inside = absf(lx) <= half_w * 1.5 and ly >= -half_h and ly <= half_h * 1.25
+			var eff_sign := outside_sign
+			if absf(eff_sign) < 0.5:
+				eff_sign = float(gate.get("pass_side", 0.0))
+			var in_y := ly >= -half_h and ly <= half_h * 1.25
+			if absf(eff_sign) >= 0.5:
+				var out_x := lx * (1.0 if eff_sign > 0.0 else -1.0)
+				# Pilot must round the outside edge of the inside-apex pylon; cutting inside is rejected.
+				inside = out_x >= 0.15 and out_x <= maxf(float(gate.get("width", 5.0)) * 1.5, half_w * 2.5) and in_y
+			else:
+				# Collinear fallback when no turn direction is defined.
+				inside = absf(lx) <= half_w * 1.5 and in_y
 		else:
 			inside = absf(lx) <= half_w and absf(ly) <= half_h
 		result.crossed = true

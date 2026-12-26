@@ -20,6 +20,8 @@ var selected_course
 var panel := ""
 var mode := "off" # "off", "race", "record"
 var message := ""
+var _collision_has_gates := false
+var _collision_world = null
 
 
 func attach(owner) -> void:
@@ -55,12 +57,73 @@ func _sync_default_course() -> void:
 	selected_course = list[0] if not list.is_empty() else null
 
 
+func _world():
+	if sim == null:
+		return null
+	var w = sim.get("site")
+	if w != null:
+		return w
+	return sim.get("world")
+
+
+func _core():
+	if sim == null:
+		return null
+	return sim.get("core")
+
+
+func _sync_collision(course) -> int:
+	var w = _world()
+	var c = _core()
+	if w == null or c == null or not w.has_method("rebuild_collision"):
+		if course == null:
+			_collision_has_gates = false
+			_collision_world = null
+		return -1
+	if course != null and course.is_valid():
+		var surfaces := GateRenderer.build_collision_surfaces(course)
+		var count: int = w.rebuild_collision(c, surfaces)
+		if count > 0:
+			_collision_has_gates = true
+			_collision_world = w
+		return count
+	if _collision_has_gates:
+		var restored: int = w.rebuild_collision(c, [])
+		_collision_has_gates = false
+		_collision_world = null
+		return restored
+	return -1
+
+
+func _exit_editor_to_hub() -> void:
+	panel = "hub"
+	if mode == "race" and selected_course != null and selected_course.is_valid():
+		if renderer:
+			renderer.rebuild(selected_course)
+			var active_idx := -1 if loop.state == RaceLoop.State.FINISHED else loop.next_gate
+			renderer.update_highlight(active_idx, loop.missed_gate, -1, loop.cleared_gates)
+		_sync_collision(selected_course)
+	else:
+		if renderer:
+			renderer.clear()
+		_sync_collision(null)
+	if sim:
+		sim.shade.visible = true
+		if sim.deck:
+			sim.deck.queue_redraw()
+
+
 func location_changed() -> void:
 	mode = "off"
 	builder.cancel_recording()
 	loop.reset()
 	if renderer:
 		renderer.clear()
+	if _collision_has_gates and is_instance_valid(_collision_world) and _collision_world == _world():
+		_sync_collision(null)
+	else:
+		_collision_has_gates = false
+		_collision_world = null
 	selected_course = null
 	_sync_default_course()
 
@@ -75,15 +138,21 @@ func show() -> void:
 	message = ""
 	sim.shade.visible = true
 	sim.glyphs.visible = false
-	sim.deck.queue_redraw()
+	if sim.deck:
+		sim.deck.queue_redraw()
 
 
 func close() -> void:
 	panel = ""
 	message = ""
+	if mode == "off":
+		if renderer:
+			renderer.clear()
+		_sync_collision(null)
 	if sim:
 		sim.shade.visible = sim.page == "pause"
-		sim.deck.queue_redraw()
+		if sim.deck:
+			sim.deck.queue_redraw()
 
 
 func start_race(course = null) -> bool:
@@ -95,14 +164,17 @@ func start_race(course = null) -> bool:
 	mode = "race"
 	panel = ""
 	_select_course_pad(target)
+	loop.begin(target, active_class_id(), false)
 	if renderer:
 		renderer.rebuild(target)
-	loop.begin(target, active_class_id(), false)
+		renderer.update_highlight(0, -1, -1, loop.cleared_gates)
+	_sync_collision(target)
 	_load_pb_ghost_if_available(target)
 	if sim.page != "flight":
 		sim.launch()
 	else:
-		sim.practice.reset_live(false)
+		if sim.practice:
+			sim.practice.reset_live(false)
 		sim.resume()
 	return true
 
@@ -119,10 +191,12 @@ func start_fly_to_build() -> bool:
 	loop.reset()
 	if renderer:
 		renderer.clear()
+	_sync_collision(null)
 	if sim.page != "flight":
 		sim.launch()
 	else:
-		sim.practice.reset_live(false)
+		if sim.practice:
+			sim.practice.reset_live(false)
 		sim.resume()
 	sim.notify("Fly-to-Build recording started. Press T to drop gates, K to finish.")
 	return true
@@ -160,11 +234,13 @@ func open_editor(course = null) -> bool:
 	if renderer:
 		renderer.rebuild(editor.course)
 		renderer.update_highlight(-1, -1, editor.selected)
+	_sync_collision(editor.course)
 	_apply_editor_camera()
 	if sim:
 		sim.shade.visible = false
 		sim.glyphs.visible = false
-		sim.deck.queue_redraw()
+		if sim.deck:
+			sim.deck.queue_redraw()
 	return true
 
 
@@ -196,7 +272,7 @@ func on_reset() -> void:
 	if mode == "race" and selected_course != null:
 		loop.begin(selected_course, active_class_id(), false)
 		if renderer:
-			renderer.update_highlight(0, -1, -1)
+			renderer.update_highlight(0, -1, -1, loop.cleared_gates)
 
 
 func tick_flight(dt: float) -> void:
@@ -208,7 +284,8 @@ func tick_flight(dt: float) -> void:
 	var tape = sim.practice.live if sim.practice else null
 	var ev := loop.step(dt, s.p, s.get("v", Vector3.ZERO), bool(s.get("armed", false)), tape, sim.saves.allow_write)
 	if renderer:
-		renderer.update_highlight(loop.next_gate, loop.missed_gate, -1)
+		var active_idx := -1 if loop.state == RaceLoop.State.FINISHED else loop.next_gate
+		renderer.update_highlight(active_idx, loop.missed_gate, -1, loop.cleared_gates)
 		if loop.course != null and loop.course.closed and loop.next_gate == 0:
 			renderer.set_start_finish_caption(loop.target_gate_label())
 		elif loop.course != null and loop.course.closed:
@@ -246,9 +323,7 @@ func input(event: InputEvent) -> void:
 		return
 	if event.keycode == KEY_ESCAPE or event.keycode == KEY_K:
 		if panel == "editor":
-			panel = "hub"
-			if sim:
-				sim.shade.visible = true
+			_exit_editor_to_hub()
 		else:
 			close()
 		return
@@ -294,8 +369,10 @@ func _refresh_editor() -> void:
 	if renderer and editor.has_course():
 		renderer.rebuild(editor.course)
 		renderer.update_highlight(-1, -1, editor.selected)
+	if editor.has_course():
+		_sync_collision(editor.course)
 	_apply_editor_camera()
-	if sim:
+	if sim and sim.deck:
 		sim.deck.queue_redraw()
 
 
@@ -326,6 +403,7 @@ func press(id: String) -> void:
 		loop.reset()
 		if renderer:
 			renderer.clear()
+		_sync_collision(null)
 		message = "Race cleared."
 	elif id.begins_with("race/ed/"):
 		match id.get_slice("/", 2):
@@ -358,8 +436,6 @@ func press(id: String) -> void:
 					start_race(editor.course)
 					return
 			"close":
-				panel = "hub"
-				if sim:
-					sim.shade.visible = true
+				_exit_editor_to_hub()
 				return
 		_refresh_editor()
