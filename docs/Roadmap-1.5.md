@@ -3,7 +3,7 @@
 This roadmap builds on the verified **1.0.0** baseline while preserving Kiln's core architectural split:
 
 - **Flight & Physics Core (`src/flight/Flight.hpp`, `kiln.dll`, `bf_flight.dll`):** Deterministic 1 kHz SI rigid-body plant and virtual Betaflight 2025.12.0 beta (SimITL). Protected by deterministic replay and handling regression checks so flight feel never drifts accidentally.
-- **Game & Feature Layer (`game/` in Godot):** Maps, visuals, race courses, moving chase targets, UI, DVR/ghosts, Latency Lab, and Nathan's (`pinkastronaut00`) 3D flight tracers.
+- **Game & Feature Layer (`game/` in Godot):** Maps, visuals, race courses, wind and turbulence, UI, DVR/ghosts, Latency Lab, and Nathan's (`pinkastronaut00`) 3D flight tracers.
 
 ---
 
@@ -27,8 +27,7 @@ Built on the existing `Flight::Config` SI plant and `PartsData.gd` catalog (leav
 - **Race Loop & Timing:** 3-2-1 pad launch countdown, gate trigger volumes, missed-gate detection, live split & lap timer HUD, and automatic personal-best + ghost saving per map, course, and drone class.
 - **Stock Courses:** Ship starter courses on Northbank, Tideway, Violet, and Estuary.
 
-### 3. Dynamic World: Moving Chase Targets & Wind
-- **Moving Chase Objects:** Spline-driven moving targets in Godot (cars/drift cars on Northbank and Violet; boats/tugs on Tideway and Estuary) with kinematic collision bounds for real proximity and chase filming.
+### 3. Dynamic World: Wind & Turbulence
 - **Wind & Turbulence Controls:** Wire per-map wind presets and a Hangar wind/turbulence toggle into the `Environment.wind` and `Environment.turbulence` hooks already present in `src/flight/Flight.hpp` (default **off** so baseline benchmarks and handling tests remain identical).
 
 ### 4. Multiplayer 2.0 Foundation (Zero Netcode Yet)
@@ -59,6 +58,13 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
   - Ducted horizontal drag and ground/ceiling-suction aero terms.
   - Per-craft collision bounce restitution and turtle-mode / non-fatal wall-contact behavior.
 - **Dedicated Indoor Maps:** Purpose-built tight-space house and warehouse maps designed around whoop scale.
+
+---
+
+## Release 3.0 — Moving Chase Targets
+- **Road-Aware Moving Chase Targets:** Moving vehicles to chase (cars on street maps, boats on water maps) that follow real roads, lanes, and waterways.
+- **Collision-Aware Vehicle Pathfinding:** Per-map routes with ground snapping and obstacle clearance, so chase vehicles stay on drivable surfaces and never pass through buildings or walls.
+- Deferred from 1.5: the early spline-loop prototype ignored roads and clipped through walls, and proper road-aware, collision-aware pathfinding needs a dedicated design pass.
 
 ---
 
