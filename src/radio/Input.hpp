@@ -226,9 +226,11 @@ public:
         return raw_.online ? raw_.name : missing;
     }
     bool connected() const noexcept { return raw_.online; }
-    bool calibrated() const noexcept { return step_ == 0 && saved_.matches(raw_); }
-    bool calibrating() const noexcept { return step_ > 0; }
+    bool calibrated() const noexcept { return !calibrating() && saved_.matches(raw_); }
+    bool calibrating() const noexcept { return calibrating_; }
     int step() const noexcept { return step_; }
+    static constexpr double holdSeconds = 2.0;
+    double heldSeconds() const noexcept { return hold_.last - hold_.start; }
     const std::string& status() const noexcept { return status_; }
     std::string mapping() const { return calibrated() ? saved_.mapping() : "No active calibration"; }
     float deadband() const noexcept { return saved_.deadband; }
@@ -275,7 +277,10 @@ public:
             armReference_ = {};
             historySize_ = 0;
         }
-        if (raw_.timestamp >= s.timestamp || !s.timestamp) historySize_ = 0;
+        if (raw_.timestamp >= s.timestamp || !s.timestamp) {
+            historySize_ = 0;
+            hold_ = {};
+        }
         raw_ = s;
         if (s.timestamp > 0) {
             history_[historyHead_] = {s.axes, s.timestamp};
@@ -285,22 +290,68 @@ public:
         return true;
     }
     void cancel() {
+        calibrating_ = false;
+        hold_ = {};
+        centerMask_ = 0;
         step_ = 0;
         center_ = {};
         draft_ = {};
         status_.clear();
     }
-    // Called once on a deliberate confirmation edge. True signals the complete 9-step commit.
+    bool startCalibration() {
+        cancel();
+        if (!connected()) return reject("Connect a USB joystick and rescan.");
+        calibrating_ = true;
+        if (saved_.matches(raw_))
+            for (const auto& c : saved_.channels) centerMask_ |= 1u << c.axis;
+        return true;
+    }
+    // Called after a fresh poll only while the focused setup page is listening.
+    // Elapsed receipt time counts, never frame count or time spent away.
+    bool advanceHold() {
+        if (!calibrating() || !connected()) return false;
+        int axis = -1;
+        const char* issue = poseIssue(raw_, axis);
+        // On an unknown transmitter a centered auxiliary can hide a low throttle.
+        // Its first movement tells us which axis must be centered. Retry hands-free.
+        if (step_ == 1 && axis >= 0 && std::abs(center_.axes[axis]) > centerLimit) {
+            startCalibration();
+            centerMask_ |= 1u << axis;
+            return reject("Center the stick you just moved.");
+        }
+        if (step_ == 0) {
+            for (int i = 0; i < axisCount; ++i)
+                if ((centerMask_ & (1u << i)) && std::abs(raw_.axes[i]) > centerLimit)
+                    issue = "Center all four axes, including throttle.";
+        }
+        // Manual capture still supports radios that report a shortened OS range.
+        if (!issue && axis >= 0 && std::abs(raw_.axes[axis]) < .72f)
+            issue = "Move farther, or press Enter at the physical stop.";
+        if (issue || raw_.timestamp <= 0 || raw_.timestamp <= hold_.last) {
+            hold_ = {};
+            return reject(issue ? issue : "Waiting for fresh radio input.");
+        }
+        status_.clear();
+        bool restart = !hold_.start || raw_.timestamp - hold_.last > .25 ||
+                       raw_.buttons != hold_.buttons;
+        for (int i = 0; i < axisCount; ++i)
+            if (raw_.has(i) && std::abs(raw_.axes[i] - hold_.axes[i]) > .05f) restart = true;
+        if (restart) hold_ = {raw_.axes, raw_.buttons, raw_.timestamp, raw_.timestamp};
+        hold_.last = raw_.timestamp;
+        return heldSeconds() + 1e-9 >= holdSeconds && capture();
+    }
+    // A steady hold or a deliberate manual confirmation can commit the same pose.
+    // True signals the complete 9-step commit, never an intermediate capture.
     bool capture() {
+        hold_ = {};
         if (!connected()) return reject("Connect a USB joystick and rescan.");
         Raw sample = raw_;
-        if (!stable(sample)) return reject("Hold the sticks still, then confirm again.");
+        if (!stable(sample)) return reject("Hold the sticks still.");
+        int candidate = -1;
+        if (const char* issue = poseIssue(sample, candidate)) return reject(issue);
         status_.clear();
         if (step_ == 0) {
-            int centered = 0;
-            for (int i = 0; i < axisCount; ++i)
-                if (sample.has(i) && std::abs(sample.axes[i]) <= centerLimit) ++centered;
-            if (centered < 4) return reject("Move all four stick axes to the middle.");
+            calibrating_ = true;
             center_ = sample;
             draft_ = {};
             draft_.key = sample.key;
@@ -308,20 +359,7 @@ public:
             ++step_;
             return false;
         }
-        const int n = (step_ - 1) / 2;
-        auto& c = draft_.channels[n];
-        int candidate = -1;
-        for (int i = 0; i < axisCount; ++i) {
-            if (!sample.has(i) || std::abs(sample.axes[i] - center_.axes[i]) < minTravel) continue;
-            bool used = false;
-            for (int j = 0; j < n; ++j) if (draft_.channels[j].axis == i) used = true;
-            if (used) continue;
-            if (candidate != -1) return reject("Move one new stick axis at a time.");
-            candidate = i;
-        }
-        if (candidate < 0) return reject("Hold a new axis at full travel.");
-        if (std::abs(center_.axes[candidate]) > centerLimit)
-            return reject("This axis was not centered. Restore switches or restart calibration.");
+        auto& c = draft_.channels[(step_ - 1) / 2];
         if (step_ % 2) {
             c.axis = candidate;
             c.center = center_.axes[candidate];
@@ -329,8 +367,6 @@ public:
             ++step_;
             return false;
         }
-        if (candidate != c.axis || (sample.axes[candidate] - c.center) * (c.positive - c.center) >= 0)
-            return reject("Move the same stick to its opposite end.");
         c.negative = sample.axes[candidate];
         if (step_ < 8) { ++step_; return false; }
         if (!draft_.matches(sample)) {
@@ -383,6 +419,36 @@ protected:
     bool reject(std::string reason) { status_ = std::move(reason); return false; }
 
 private:
+    const char* poseIssue(const Raw& sample, int& candidate) const noexcept {
+        if (step_ == 0) {
+            int centered = 0;
+            for (int i = 0; i < axisCount; ++i)
+                if (sample.has(i) && std::abs(sample.axes[i]) <= centerLimit) ++centered;
+            return centered < 4 ? "Move all four stick axes to the middle." : nullptr;
+        }
+        const int n = (step_ - 1) / 2;
+        for (int i = 0; i < axisCount; ++i) {
+            if (!sample.has(i) || std::abs(sample.axes[i] - center_.axes[i]) < minTravel) continue;
+            bool used = false;
+            for (int j = 0; j < n; ++j) if (draft_.channels[j].axis == i) used = true;
+            if (used) continue;
+            if (candidate != -1) return "Move one new stick axis at a time.";
+            candidate = i;
+        }
+        if (candidate < 0) return "Move the indicated stick to its stop.";
+        if (std::abs(center_.axes[candidate]) > centerLimit)
+            return "This axis was not centered. Restore switches or reset calibration.";
+        const auto& c = draft_.channels[n];
+        if (step_ % 2 == 0 && (candidate != c.axis ||
+            (sample.axes[candidate] - c.center) * (c.positive - c.center) >= 0))
+            return "Move the same stick to its opposite end.";
+        return nullptr;
+    }
+    struct Hold {
+        std::array<float, axisCount> axes;
+        std::bitset<maxButtons> buttons;
+        double start, last;
+    };
     struct Reading { std::array<float, axisCount> axes; double timestamp; };
     // Average only stationary samples, never the flight path. Discard captures made mid-motion.
     bool stable(Raw& r) const noexcept {
@@ -407,6 +473,9 @@ private:
     std::size_t historySize_ = 0, historyHead_ = 0;
     Raw raw_, center_, armReference_;
     Profile saved_, draft_;
+    Hold hold_{};
+    unsigned centerMask_ = 0;
+    bool calibrating_ = false;
     int step_ = 0;
     std::string status_;
 };

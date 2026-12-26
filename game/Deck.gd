@@ -216,12 +216,27 @@ func radio():
 	metric(x,353,"USB DEVICE",r.name if r.connected else "No radio detected","Tango 2   /   Select USB joystick mode on the radio",span)
 	button(x,445,200,45,"scan","Rescan")
 	button(x+212,445,200,45,"cycle","Next device",false,r.count<2)
-	marker(x,548,"CALIBRATION    /    "+("SAVED" if r.calibrated else "%d OF 9"%(r.step+1)))
-	label(r.prompt if r.connected else "Connect a USB transmitter to begin.",x,598,29,WHITE,BOLD,0,span)
-	label(r.status if r.connected else "You can fly now with the keyboard.",x,639,20,MUTED,BODY,0,span)
-	button(x,686,span*.66,58,"capture","Recalibrate" if r.calibrated else "Capture   /   Enter",true,not r.connected)
-	button(x+span*.68,686,span*.32,58,"cancel","Cancel",false,not r.connected)
-	label(r.mapping,x,787,17,MUTED,MONO,0,span)
+	if r.calibrating:
+		marker(x,548,"CALIBRATION    /    %d OF 9"%(r.step+1))
+		label("HOLD   %.1f s"%maxf(.1,ceilf((r.hold_time-r.held)*10.)*.1),x+span,548,17,LIME,MONO,2)
+		label(r.prompt,x,598,29,WHITE,BOLD,0,span)
+		var hint="Hold still until the bar fills."
+		if r.step>=3:hint="Keep throttle low. Hold still until the bar fills."
+		label(r.status if r.status!="" else hint,x,634,20,MUTED,BODY,0,span)
+		tile(x,653,span,8,LINE)
+		tile(x,653,span*r.held/r.hold_time,8,LIME)
+		button(x,686,span*.62,58,"calibrate","Reset calibration")
+		button(x+span*.64,686,span*.36,58,"cancel","Cancel")
+		label("Enter   /   Capture manually",x,787,17,MUTED,MONO,0,span)
+	else:
+		marker(x,548,"CALIBRATION    /    "+("SAVED" if r.calibrated else "SETUP"))
+		var prompt="Check the live channels." if r.calibrated else "Hold center, then each end stop for %d seconds."%r.hold_time
+		var hint="Sticks are captured automatically. Leave the arm switch off."
+		if r.calibrated:hint="Lower throttle and center the other sticks before arming."
+		label(prompt if r.connected else "Connect a USB transmitter and rescan.",x,598,29,WHITE,BOLD,0,span)
+		label((r.status if r.status!="" else hint) if r.connected else "You can fly now with the keyboard.",x,639,20,MUTED,BODY,0,span)
+		button(x,686,span*.62,58,"calibrate","Recalibrate" if r.calibrated else "Start calibration",true,not r.connected)
+		label(r.mapping,x,787,17,MUTED,MONO,0,span)
 	line(right-37,183,right-37,h-66)
 	var len_x=w-right-65
 	label("LIVE AXES",right,205,17,WHITE,MONO)

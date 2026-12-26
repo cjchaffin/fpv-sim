@@ -136,6 +136,16 @@ func refresh_radio():
 	radio_active=pilot.input=="radio" and rx.calibrated
 	if pilot.input=="radio" and not radio_active:notify("Radio unavailable. Reconnect or select keyboard.")
 
+func update_radio(command:String) -> bool:
+	rx=core.receiver(command,"",1)
+	var committed=rx.ok and rx.calibrated and command in ["hold","capture","bind","unbind"]
+	if committed:
+		pilot.radio=rx.preset
+		pilot.input="radio"
+		notify(rx.status)
+	radio_active=pilot.input=="radio" and rx.calibrated
+	return committed
+
 func rebuild():
 	aircraft=saves.active()
 	spec=Parts.spec(aircraft.parts)
@@ -235,6 +245,7 @@ func notify(message:String):
 func navigate(next):
 	var was=page
 	if was=="fc":tuning.leave()
+	if was=="radio" and next!="radio" and rx.calibrating:update_radio("cancel")
 	page=next
 	if next=="fc":tuning.enter()
 	if next in ["home","bench"] and was in ["flight","pause","options"]:
@@ -383,8 +394,9 @@ func _process(delta):
 			preview_view()
 			studio.pose(preview_clock,page=="bench")
 		"radio":
-			rx=core.receiver("","",0)
-			radio_active=pilot.input=="radio" and rx.calibrated
+			if active_window:
+				var committed=update_radio("hold" if rx.calibrating else "")
+				if committed and not saves.store():notify(saves.warning)
 		"fc":
 			tuning.poll(dt)
 	deck.queue_redraw()
@@ -394,8 +406,13 @@ func _notification(what):
 		if page=="fc":tuning.leave()
 		saves.store()
 		core.controller("close","",0)
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and page=="flight" and not auto_mode:
-		pause_flight("Focus lost. Flight frozen.")
+	if what==NOTIFICATION_APPLICATION_FOCUS_IN:active_window=true
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		active_window=false
+		if page=="flight" and not auto_mode:pause_flight("Focus lost. Flight frozen.")
+		if page=="radio" and rx.calibrating:
+			update_radio("cancel")
+			notify("Focus lost. Calibration canceled.")
 
 func _input(event):
 	if not deck:return
@@ -535,6 +552,7 @@ func action(id:String):
 			rebuild()
 			tuning.enter()
 		"keys":
+			if rx.calibrating:update_radio("cancel")
 			radio_active=false
 			pilot.input="keys"
 			notify("Keyboard selected.")
@@ -546,13 +564,8 @@ func action(id:String):
 				notify("USB radio saved and selected.")
 			else:notify("Complete calibration first.")
 		"scan":refresh_radio()
-		"cycle","capture","cancel","off","bind","unbind":
-			rx=core.receiver(id,"",1)
-			if rx.ok and rx.calibrated and id in ["capture","bind","unbind"]:
-				pilot.radio=rx.preset
-				pilot.input="radio"
-				radio_active=true
-				notify(rx.status)
+		"cycle","calibrate","capture","cancel","off","bind","unbind":
+			update_radio(id)
 		"dead-","dead+":
 			rx=core.receiver("deadband","",clampi(roundi(rx.deadband*1000)+dir*5,0,200))
 			if rx.calibrated:pilot.radio=rx.preset
