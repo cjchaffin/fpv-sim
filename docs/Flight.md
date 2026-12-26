@@ -44,15 +44,15 @@ The point mass mostly changed the catch and climb. Roll reversal stayed within o
 
 ### Closed-loop firmware test
 
-[bf_loop.cpp](../tests/flight/bf_loop.cpp) links the separate Win64 bridge. It exercises fresh isolated virtual profiles with the network listener closed. The tested DLL identified itself as Betaflight 2025.12.0 beta / SimITL / libfpv 1.13.3, SHA-256 prefix B3076166B7BF94D0. Repeated runs on this host produced the same summary. No controller, display or editor was required.
+[bf_loop.cpp](../tests/flight/bf_loop.cpp) links the separate Win64 bridge. It exercises fresh isolated virtual profiles with the network listener closed. The tested DLL identified itself as Betaflight 2025.12.0 beta / SimITL / libfpv 1.13.3, SHA-256 prefix 3D5DDD4F61765777. The [host replay tests](Validation.md) also cover warm controller resets and the effect of sampling sticks once per frame. No controller, display or editor was required.
 
 | Axis | Full demand | Time to 50% | Peak | Tracking RMS | Peak 400–650 ms after release |
 |---|---:|---:|---:|---:|---:|
 | Roll | 700°/s | 24 ms | 716.0°/s | 1.36°/s | 0.61°/s |
-| Pitch | 700°/s | 28 ms | 731.1°/s | 2.87°/s | 0.45°/s |
+| Pitch | 700°/s | 26 ms | 731.2°/s | 2.96°/s | 0.30°/s |
 | Yaw | 560°/s | 21 ms | 636.1°/s | 11.68°/s | 1.62°/s |
 
-Each axis held full positive and negative input for 350 ms each. RMS uses the last 160 ms on both sides. Yaw showed the largest overshoot. A separate 30 s combination of sinusoidal sticks, throttle cuts and 94% punches stayed armed. The peak measured rate was 554.7°/s and dynamic tracking RMS 10.84°/s. This includes command transitions. There were no real radio samples in these tests.
+Each axis held full positive and negative input for 350 ms each. RMS uses the last 160 ms on both sides. Yaw showed the largest overshoot. A separate 30 s combination of sinusoidal sticks, throttle cuts and 94% punches stayed armed. The peak measured rate was 546.9°/s and dynamic tracking RMS 10.81°/s. This includes command transitions. There were no real radio samples in these tests.
 
 ## Optional matched static bench fit
 

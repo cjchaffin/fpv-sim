@@ -16,6 +16,8 @@ var spec: Dictionary
 var fps: int
 var frame_sampled: bool
 var log_file: FileAccess
+var reference_ticks := {}
+var warm_ticks := 0
 
 
 func check(success: bool, message: String) -> void:
@@ -74,6 +76,7 @@ func state_row(s: Dictionary) -> Dictionary:
 	return {"tick":s.tick, "drops":s.drops, "contacts":s.contacts, "armed":s.armed,
 		"p":[s.p.x,s.p.y,s.p.z], "v":[s.v.x,s.v.y,s.v.z], "rates":[s.rates.x,s.rates.y,s.rates.z],
 		"q":[s.q.x,s.q.y,s.q.z,s.q.w], "rpm":[s.rpm.x,s.rpm.y,s.rpm.z,s.rpm.w],
+		"motor":[s.motor.x,s.motor.y,s.motor.z,s.motor.w],
 		"volts":s.volts, "amps":s.amps, "mah":s.mah}
 
 
@@ -85,6 +88,8 @@ func replay(name: String, events: Array, record: bool) -> Dictionary:
 	var i := 0
 	var gate := false
 	var duration: int = events.back().end_ms
+	if record:
+		reference_ticks[name] = []
 	while t < duration - 1e-8:
 		frame += 1
 		var end := minf(duration,frame * 1000.0 / fps)
@@ -105,6 +110,17 @@ func replay(name: String, events: Array, record: bool) -> Dictionary:
 			check(s.tick == int(floor(t+1e-8)) and s.drops == 0, "Fixed step count")
 			check(s.p.is_finite() and s.v.is_finite() and s.q.is_finite(), "Non-finite telemetry")
 			check(s.firmware and (t < 400 or s.armed), "Firmware arming")
+			if fps == 1000:
+				# Compare unrounded host values across warm boots, including the
+				# first arm and low-throttle transition after a full power run.
+				var physical := [s.tick,s.drops,s.contacts,s.armed,s.p,s.v,s.q,s.rates,
+					s.rpm,s.motor,s.volts,s.amps,s.soc,s.mah]
+				if record:
+					reference_ticks[name].append(physical)
+				else:
+					check(physical == reference_ticks[name][s.tick-1],
+						"Warm replay diverged at %s tick %d" % [name,s.tick])
+					warm_ticks += 1
 			if record:
 				log_file.store_csv_line(PackedStringArray([name,event.name,str(s.tick),
 					str(input.sticks.x),str(input.sticks.y),str(input.sticks.z),str(input.sticks.w),
@@ -220,6 +236,8 @@ func _initialize() -> void:
 	if reference:
 		log_file.close()
 		result.in_process = replay("coast",traces.coast,false).final
+		result.power_in_process = replay("power",traces.power,false).final
+		result.warm_ticks = warm_ticks
 		result.hover = hover_grid()
 		restart(1.0)
 		core.tick(.175,Vector4.ZERO,false,false)

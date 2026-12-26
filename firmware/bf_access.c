@@ -18,21 +18,26 @@
 #include "sensors/gyro.h"
 #include "bf_flight.h"
 
-int sim_rate_family(unsigned index)
+void sim_read_rates(unsigned index, bf_settings *out)
 {
-    return index < CONTROL_RATE_PROFILE_COUNT ? controlRateProfiles(index)->rates_type : -1;
+    out->rates_type = -1;
+    if (index >= CONTROL_RATE_PROFILE_COUNT) return;
+    const controlRateConfig_t *rates = controlRateProfiles(index);
+    out->rates_type = rates->rates_type;
+    for (int n = 0; n != 3; ++n) {
+        out->rc_rate[n] = rates->rcRates[n];
+        out->srate[n] = rates->rates[n];
+        out->expo[n] = rates->rcExpo[n];
+        out->rate_limit[n] = rates->rate_limit[n];
+    }
 }
 
 void sim_read_settings(bf_settings *out)
 {
     out->pid_profile = getCurrentPidProfileIndex();
     out->rate_profile = getCurrentControlRateProfileIndex();
-    out->rates_type = currentControlRateProfile->rates_type;
+    sim_read_rates(out->rate_profile, out);
     for (int n = 0; n != 3; ++n) {
-        out->rc_rate[n] = currentControlRateProfile->rcRates[n];
-        out->srate[n] = currentControlRateProfile->rates[n];
-        out->expo[n] = currentControlRateProfile->rcExpo[n];
-        out->rate_limit[n] = currentControlRateProfile->rate_limit[n];
         out->p[n] = currentPidProfile->pid[n].P;
         out->i[n] = currentPidProfile->pid[n].I;
         out->d[n] = currentPidProfile->pid[n].D;

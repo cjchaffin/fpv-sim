@@ -1,0 +1,39 @@
+{
+  "checkpoint": "2026-12-26 03:26 UTC · 0.3.0 released locally",
+  "as_of": "26 Dec 2026  •  03:26 UTC",
+  "paths": {
+    "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt"],
+    "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd"],
+    "Radio": ["src/radio/","tests/radio/","docs/Radio.md","game/Deck.gd"],
+    "Firmware": ["firmware/","src/Firmware.inc","game/LocalApp.gd","tools/companion.py"],
+    "Profiles": ["game/Profiles.gd","game/Tuning","game/SetupTest.gd"],
+    "World": ["tools/site/","game/site/","src/world/"],
+    "Video": ["game/video/","src/FlightHistory.hpp","tests/HistoryTests.cpp"],
+    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py"]
+  },
+  "stages": ["Baseline","Flight loop","First playable","Setup & video","Workshop","World & QA"],
+  "delivered": 5,
+  "tasks": [
+    ["Delivered", 3, 3, "Release", "Package 0.3.0", "Verified 28 files plus a 1080p Win64 drive, official App restart and firmware check. Kept 0.2.0."],
+    ["Delivered", 4, 4, "Flight", "Compare loadouts", "670 / 710 / 720 g builds recovered in 178 / 187 / 193 ms. Compared fixed schedules and recorded the assumptions."],
+    ["Next", 5, 5, "QA", "Benchmark the route", "Record frame time percentiles and hitches on the packaged route. The first one-second smoke test cannot establish performance."],
+    ["Delivered", 2, 3, "Radio", "Hold to calibrate", "Held for two seconds with mouse reset. 2,095,685 native and 211 integration checks passed. Physical stick feel pending."],
+    ["Active", 1, 5, "Firmware", "Reset repeatability", "353 native controller checks passed. Investigate the 10 cm first-run difference in a 14.75 s tower dive."],
+    ["Active", 2, 5, "World", "Northbank expansion", "0.3.0 shipped nine launch points and 109 collision checks. Integrate new yards and repeat all probes."],
+    ["Active", 5, 5, "World", "Switchyard", "Southwest candidate has a 38 m tower, two transformers and three gantries. Review the integrated flight paths."],
+    ["Active", 5, 5, "World", "Dispatch hall", "Agreed on a sawtooth roof, sorting tower and collapsed corner. Connect a west road and north exit."],
+    ["Active", 5, 5, "World", "Pump works", "All 32 large pipe ends connect to the candidate pump network. Test it with surrounding flight lines."],
+    ["Tested", 4, 5, "Flight", "Flight demonstrations", "Low turbine loop and cooling tower dive passed headless stock Betaflight runs at four frame schedules. Live menus pending."],
+    ["Delivered", 3, 4, "Profiles", "Hangar recovery", "27 package and 65 restart checks. Protected complete backups and verified a 1550 mAh copy with separate cameras."],
+    ["Active", 5, 5, "World", "Ground and lighting", "Connect the yards with worn asphalt and raise the contrast of interior gaps. Review from the pilot camera."],
+    ["Next", 5, 5, "Release", "Independent rebuild", "Recreate the game from a clean checkout and a separate local toolchain."],
+    ["Delivered", 3, 3, "Firmware", "Betaflight App", "Saved 820°/s, 3.62 V warning and profile 3 visibility in the official App. Verified 13 checks at restart."],
+    ["Delivered", 3, 3, "Profiles", "Import & OSD layouts", "Imported onto a new aircraft. Verified distinct HD and PAL locations, voltage changes and source isolation."],
+    ["Delivered", 3, 3, "Video", "HD & analog views", "Checked PAL framing, HD and SD signal effects and optional estimated delays in the release package."],
+    ["Delivered", 0, 0, "Platform", "Isolated baseline", "Separate game identity, user data and test profile established. House build remains read-only."],
+    ["Delivered", 1, 2, "Flight", "Virtual flight loop", "Godot and native 1 ms physics with virtual Betaflight and independent Acro fallback passed packaged flight checks."],
+    ["Delivered", 2, 2, "Release", "First Windows build", "0.2.0 shipped locally with six pads, keyboard and joystick support. Scripted reset took 37.6 ms."],
+    ["Active", 4, 5, "Flight", "Launch map and replay", "Select a pad or watch one of the two stock flights. Protect personal settings and controller state."],
+    ["Next", 5, 5, "Release", "Final verification", "Verify launch, visuals, controls, licenses, known issues and pilot guide for the final package."]
+  ]
+}

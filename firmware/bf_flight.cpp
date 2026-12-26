@@ -28,7 +28,7 @@
 extern "C" {
 void sim_read_settings(bf_settings *);
 void sim_read_telemetry(bf_output *);
-int sim_rate_family(unsigned index);
+void sim_read_rates(unsigned index, bf_settings *);
 void sim_disarm(void);
 void sim_reset_tpa_fade(void);
 void sim_reset_takeoff_guard(void);
@@ -423,9 +423,16 @@ static int planImport(const char *text, char *report, uint32_t capacity, BfImpor
     if (!text || std::strlen(text) > 1024 * 1024) return fail(BF_INVALID, "A settings copy up to 1 MiB is required.");
     bf_settings current{};
     bf_get_settings(&current);
-    std::array<int, 4> family;
-    for (unsigned n = 0; n < family.size(); ++n) family[n] = sim_rate_family(n);
-    plan = bf_parse_copy(text, current, family, preview);
+    const bool omitReport = !preview && !report && !capacity;
+    if (!omitReport && (!report || !capacity))
+        return fail(BF_INVALID, "Supply a report buffer for import preview.");
+    std::array<bf_settings, 4> rates{};
+    for (unsigned n = 0; n < rates.size(); ++n) sim_read_rates(n, &rates[n]);
+    plan = bf_parse_copy(text, current, rates, preview, report ? capacity : UINT32_MAX);
+    if (!plan.error.empty()) {
+        reportTo(report, capacity, "Import blocked. " + plan.error);
+        return fail(BF_REJECTED, plan.error.c_str());
+    }
     reportTo(report, capacity, plan.report);
     if (!plan.accepted) return fail(BF_REJECTED, "No supported commands in copy.");
     if (!plan.battery_valid) {

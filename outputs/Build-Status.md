@@ -1,6 +1,22 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.2.0
+## Current playable · Kiln FPV 0.3.0
+
+[Run Win64](Play/0.3.0/Kiln.exe) · [Pilot card](Play/0.3.0/Flight%20card.txt) · [Checksums](Play/0.3.0/Checksums.sha256) · [Dashboard](Open%20Dashboard.cmd)
+
+### 2026-12-26 03:26 UTC · 0.3.0 released locally
+
+Stages 0–4 delivered on this PC. The first playable remains available below. Stage 5 is active. Close one version before starting another. The builds share the same local pilot data.
+
+- Source inventory for candidate kiln-030-a includes the private main calibration merge 108c061, aperture and aircraft fit fixes, full-hangar recovery, duplicate validation, updated import diagnostics, the matching controller DLL beginning D957ADEE, cooling tower and nine pads. Verified all 28 files after promotion. The output executable passed the firmware check and the 1920×1080 Vulkan/WASAPI keyboard drive with an unrelated working directory and Windows-only PATH. Reset 37.9 ms. In the steady one-second interval, 165 frames, zero lost ticks and zero audio skips. Synchronous PNGs stall audio and are excluded from the planned benchmark.
+- The packaged official App edited a disposable SimITL controller. Saved 820°/s roll, 3.62 V warning and OSD battery visibility in profile 3. Closed the local link and reopened the same profile in a new process. All 13 checks passed in both staged and promoted executables. Roll command 819.999°/s, glyphs changed from 25.2 to 23.5 V with load. No serial access.
+- Staged settings test passed 27 GPU and 65 restart checks. A 710 g 1550 mAh copy, 670 g 1300 mAh source, camera memory and 760/710°/s commands stayed separate. Battery voltage stayed at HD column 38 row 6 and PAL column 12 row 10, zero-based. Invalid, truncated and future-version fixtures protected. Video passed 12 checks. Auto calibration passed 2,095,685 native assertions and 211 combined synthetic integration checks. A live six-axis USB interface was visible. Physical Tango 2 behavior and aircraft feel remain unverified.
+- The loadout study compares 229,500 fixed ticks with explicit input schedules and 25,500 repeat ticks. Recovery took 178 / 187 / 193 ms on the 670 / 710 / 720 g builds. See [validation](../docs/Validation.md). A longer tower dive shows a 10 cm endpoint difference on a fresh versus warm run. This is under investigation. No physical measurements claimed.
+- Next integrate the southwest switchyard, central pump works and southeast dispatch hall. Build the map selector and two real controller demonstrations, improve surface wear and lighting, rerun collision and long-route GPU tests, rebuild independently and verify a fresh release. Specialist assignments are on the board. The lead handles integration and all GPU tests.
+
+**Agent dashboard · 2026-12-26 03:26 UTC** — With 0.3.0 current, checked the Windows Agents overview and expanded assignments against local reports and an independent clone posting to private dashboard-live. Simulated offline mode retained the last GitHub snapshot. No simulator changes or flight tests for this feature. The lead passes [reporting instructions](../docs/Team-Reporting.md) to each independent worker. Other computers require authenticated reporting for unpushed work. No private local feed or inbox uploaded.
+
+## First playable · Kiln FPV 0.2.0
 
 [Run Win64](Play/0.2.0/Kiln.exe) · [Pilot card](Play/0.2.0/Flight%20card.txt) · [Checksums](Play/0.2.0/Checksums.sha256)
 
@@ -24,6 +40,8 @@ Regression found and fixed before shipping. Adding preview to the adapter change
 - Eastern mill added and reviewed, all 94 site probes and 8 pads passed together. Independent eight-pad integration 178 checks. Next integrate the northern tower, update matched controller DLLs after repeatability testing, verify the workbench comparison, integrate the contributor’s radio changes and package the next playable. Keep 0.2.0 intact throughout.
 
 **Project dashboard · 2026-12-26 03:15 UTC** — [Open dashboard](Open%20Dashboard.cmd) on CJ’s PC. Board based on the 03:13 entry, playable 0.2.0 unchanged. Verified Kanban and stage Gantt rendering, local idea entry, restart and coordinator response with isolated data. No simulator tests or packaging for this change. Local lead checks the private inbox and updates Board.json at checkpoints per AGENTS.md. No remote notifications or calendar estimates.
+
+**Live dashboard · 2026-12-26 03:19 UTC** — Playable remains 0.2.0. Verified one-second polling in an isolated Windows test with source change, agent blocker, test update, checkpoint rollover and idea persistence. No flight tests or package changes. Local agents report task changes per AGENTS.md. The lead relays separate checkout results and reconciles reports at the next checkpoint.
 
 ## 2026-12-26 UTC · Baseline history
 

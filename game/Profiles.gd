@@ -13,6 +13,11 @@ var warning=""
 var file_path=FILE
 var valid_primary=false
 var allow_write=true
+var newer_schema=false
+
+# Byte counts for the pinned SimITL storage format. Its reader does the
+# authoritative content validation before a controller can be used.
+const IMAGE_BYTES={"controller.eeprom":32768,"hd.osd":172,"analog.osd":172}
 
 func _init(file=FILE):
 	file_path=file
@@ -50,12 +55,19 @@ func _read(path:String):
 	var parsed=JSON.new()
 	if parsed.parse(f.get_as_text())!=OK:return false
 	var data=parsed.data
-	if typeof(data)!=TYPE_DICTIONARY or data.get("version")!=1 or typeof(data.get("options"))!=TYPE_DICTIONARY or typeof(data.get("airframes"))!=TYPE_ARRAY:return false
+	if typeof(data)!=TYPE_DICTIONARY or typeof(data.get("version")) not in [TYPE_INT,TYPE_FLOAT]:return false
+	if data.version>1:
+		newer_schema=true
+		return false
+	if data.version!=1 or typeof(data.get("options"))!=TYPE_DICTIONARY or typeof(data.get("airframes"))!=TYPE_ARRAY:return false
+	# Dropping a damaged row and then saving would rotate a partial hangar
+	# over the full backup. Validate the entire set before changing memory.
+	if data.airframes.is_empty() or data.airframes.size()>32:return false
 	var valid=[]
 	var used={}
 	for entry in data.airframes:
-		if typeof(entry)!=TYPE_DICTIONARY or not safe_id(entry.get("id")) or used.has(entry.id):continue
-		if typeof(entry.get("parts"))!=TYPE_DICTIONARY:continue
+		if typeof(entry)!=TYPE_DICTIONARY or not safe_id(entry.get("id")) or used.has(entry.id):return false
+		if typeof(entry.get("parts"))!=TYPE_DICTIONARY:return false
 		var a=_stock()
 		a.id=entry.id
 		used[a.id]=true
@@ -68,16 +80,15 @@ func _read(path:String):
 				var saved=entry.optics.get(item.id)
 				if typeof(saved)==TYPE_ARRAY and saved.size()==2:
 					a.optics[item.id]=[clampi(str(saved[0]).to_int(),0,60),clampi(str(saved[1]).to_int(),75,150)]
-		if entry.get("last_hd")=="hd_mini":a.last_hd="hd_mini"
+		if typeof(entry.get("last_hd"))==TYPE_STRING and entry.last_hd=="hd_mini":a.last_hd="hd_mini"
 		a.accent=clampi(str(entry.get("accent",0)).to_int(),0,4)
-		a.controller="acro" if entry.get("controller")=="acro" else "firmware"
+		a.controller="acro" if typeof(entry.get("controller"))==TYPE_STRING and entry.controller=="acro" else "firmware"
 		for k in ["rates","center","expo"]:
 			if typeof(entry.get(k))==TYPE_ARRAY and entry[k].size()==3:
 				for i in 3:
 					a[k][i]=clampi(str(entry[k][i]).to_int(),0 if k=="expo" else 1,100 if k=="expo" else 199)
 		valid.append(a)
-		if valid.size()>=32:break
-	if valid.is_empty():return false
+	if data.options.has("active") and (typeof(data.options.active)!=TYPE_STRING or not used.has(data.options.active)):return false
 	airframes=valid
 	var g=global_settings
 	for k in g:
@@ -97,7 +108,18 @@ func _read(path:String):
 func restore():
 	valid_primary=_read(file_path)
 	if valid_primary:return true
-	var recovered=_read(file_path+".bak")
+	var recovered=false if newer_schema else _read(file_path+".bak")
+	if newer_schema:
+		allow_write=false
+		airframes=[_stock()]
+		index=0
+		active().controller="acro"
+		warning="Hangar requires a newer Kiln. Temporary Acro only."
+		return false
+	if not recovered and (FileAccess.file_exists(file_path) or FileAccess.file_exists(file_path+".bak")):
+		# Leave orphaned EEPROMs with their original IDs for recovery.
+		active().id="rescue_"+str(int(Time.get_unix_time_from_system()))+"_"+str(Time.get_ticks_usec())
+		global_settings.active=active().id
 	if FileAccess.file_exists(file_path):
 		var copy=file_path+".recovery-"+str(int(Time.get_unix_time_from_system()))+"-"+str(Time.get_ticks_usec())
 		if DirAccess.copy_absolute(file_path,copy)!=OK:
@@ -143,14 +165,22 @@ func duplicate_active(fresh=false):
 	copy.id="k"+str(int(Time.get_unix_time_from_system()))+"_"+str(Time.get_ticks_usec())
 	copy.name=active().name.left(17)+" "+str(airframes.size()+1)
 	var target=ProjectSettings.globalize_path("user://aircraft/"+copy.id)
-	if DirAccess.dir_exists_absolute(target) or DirAccess.make_dir_recursive_absolute(target)!=OK:return false
 	var dir=DirAccess.open(source)
+	var files=[]
 	if not fresh:
-		if not dir and copy.controller=="firmware":return false
-		for file in ["controller.eeprom","hd.osd","analog.osd"]:
+		if copy.controller=="firmware" and (not dir or not FileAccess.file_exists(source.path_join("controller.eeprom"))):return false
+		for file in IMAGE_BYTES:
 			if not FileAccess.file_exists(source.path_join(file)):continue
-			if dir.is_link(file) or DirAccess.copy_absolute(source.path_join(file),target.path_join(file))!=OK:return false
-			if FileAccess.get_sha256(source.path_join(file))!=FileAccess.get_sha256(target.path_join(file)):return false
+			if not dir or dir.is_link(file):return false
+			var stream=FileAccess.open(source.path_join(file),FileAccess.READ)
+			if stream==null or stream.get_length()!=IMAGE_BYTES[file]:return false
+			stream.close()
+			files.append(file)
+	if DirAccess.dir_exists_absolute(target) or DirAccess.make_dir_recursive_absolute(target)!=OK:return false
+	for file in files:
+		var digest=FileAccess.get_sha256(source.path_join(file))
+		if digest.is_empty() or DirAccess.copy_absolute(source.path_join(file),target.path_join(file))!=OK:return false
+		if digest!=FileAccess.get_sha256(target.path_join(file)):return false
 	airframes.append(copy)
 	index=airframes.size()-1
 	if store():return true

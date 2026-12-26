@@ -86,6 +86,9 @@ func read_back(sim):
 		motion(core,820.)
 	else:
 		expect(s.index==1 and p.hd and s.active().tilt==26 and s.active().fov==120,"selected HD camera settings")
+		expect(s.active().name=="Long session" and s.active().parts.battery=="p1550" and p.grams==710,"name and battery after restart")
+		expect(s.airframes[0].parts.battery=="p1300" and s.airframes[0].name=="K5 Freestyle","source build unchanged")
+		expect(s.active().optics.has("sd_cam") and s.active().optics.sd_cam==[33,105],"alternate lens memory after restart")
 		expect(s.global_settings.latency and not s.global_settings.lens,"global delay and clean lens")
 		expect(f.srate==Vector3i(76,72,60) and f.warn==359 and f.vbat_pos==HD and f.expo.x==23,"imported data and HD edit")
 		voltage(core,true,38,6)
@@ -128,6 +131,43 @@ func backups(sim):
 	test=Profiles.new(legacy)
 	expect(test.restore() and test.active().parts.camera=="hd_cam","invalid catalog fallback")
 	expect(test.active().tilt==60 and test.active().fov==75 and test.global_settings.volume==0 and test.global_settings.limit==165,"clamp persisted values")
+	var full={"version":1,"options":{"active":"k2"},"airframes":[{"id":"k5","parts":{}},{"id":"k2","name":"Spare","parts":{}}]}
+	var baseline=JSON.stringify(full).to_utf8_buffer()
+	for damage in ["row","duplicate","missing","version","active"]:
+		var damaged=full.duplicate(true)
+		match damage:
+			"row":damaged.airframes[1].parts=3
+			"duplicate":damaged.airframes[1].id="k5"
+			"missing":damaged.airframes.pop_back()
+			"version":damaged.version={}
+			"active":damaged.options.active=[]
+		var fixture=path+"."+damage
+		put(fixture+".bak",baseline)
+		var broken=JSON.stringify(damaged).to_utf8_buffer()
+		put(fixture,broken)
+		var previous=Profiles.new(fixture)
+		expect(previous.restore() and previous.airframes.size()==2 and previous.active().id=="k2","complete backup over "+damage)
+		expect(previous.store() and FileAccess.get_file_as_bytes(fixture+".bak")==baseline,"preserved full backup "+damage)
+		var kept=false
+		for file in DirAccess.get_files_at(sim.out_dir):
+			if file.begins_with(fixture.get_file()+".recovery-") and FileAccess.get_file_as_bytes(sim.out_dir.path_join(file))==broken:kept=true
+		expect(kept,"damaged original retained "+damage)
+	var future=path+".future"
+	put(future+".bak",baseline)
+	var future_body='{"version":11}'.to_utf8_buffer()
+	put(future,future_body)
+	test=Profiles.new(future)
+	expect(not test.restore() and not test.allow_write and test.active().controller=="acro","future format temporary Acro")
+	expect(not test.store() and not test.duplicate_active(true) and FileAccess.get_file_as_bytes(future)==future_body,"future file protected")
+	var unusual=path+".unusual"
+	put(unusual,'{"version":1,"options":{},"airframes":[{"id":"k3","parts":{},"controller":[],"last_hd":22}]}'.to_utf8_buffer())
+	test=Profiles.new(unusual)
+	expect(test.restore() and test.active().controller=="firmware" and test.active().last_hd=="hd_cam","normalize optional values")
+	test.active().id="fault_"+str(Time.get_ticks_usec())
+	expect(DirAccess.make_dir_recursive_absolute(test.directory())==OK,"blank profile")
+	expect(not test.duplicate_active(),"missing EEPROM rejected")
+	put(test.directory().path_join("controller.eeprom"),PackedByteArray([1]))
+	expect(not test.duplicate_active() and test.airframes.size()==1,"truncated EEPROM rejected")
 
 func click(sim,pos):
 	for down in [true,false]:
@@ -196,6 +236,8 @@ func write(sim):
 	sim.action("options")
 	sim.action("format")
 	expect(not sim.spec.hd and sim.spec.compatible and sim.fc.vbat_pos!=HD,"analog conversion")
+	sim.aircraft.tilt=33
+	sim.aircraft.fov=105
 	sim.action("fc")
 	await grid(sim,12,10)
 	expect(sim.fc.vbat_pos==SD,"PAL voltage moved")
@@ -213,6 +255,22 @@ func write(sim):
 	expect(sim.fc.srate.x==71 and sim.fc.vbat_pos==2081 and sim.fc.warn==350,"source isolated")
 	sim.action("bike+")
 	expect(sim.fc.srate.x==76 and sim.fc.vbat_pos==HD and sim.fc.warn==359,"copy isolated")
+	sim.action("rename")
+	sim.workshop.name_box.text="  Long session  "
+	sim.action("save-name")
+	expect(sim.page=="bench" and not sim.workshop.name_box.visible and sim.aircraft.name=="Long session","renamed build")
+	sim.select_part("battery","p1550")
+	sim.action("compare")
+	var view=sim.workshop
+	expect(view.other.id=="k5" and view.measured[0][0][1]==710 and view.measured[1][0][1]==670,"physical comparison in grams")
+	expect(view.measured[0][1][1]>view.measured[1][1][1] and view.measured[0][2][1]>view.measured[1][2][1],"higher hover demand and energy")
+	await Inspect.grab(sim,sim.out_dir,"compare-builds")
+	sim.action("details")
+	await Inspect.grab(sim,sim.out_dir,"compare-parts")
+	sim.action("reference+")
+	expect(view.other.name=="Factory K5" and sim.aircraft.name=="Long session","factory reference and current unchanged")
+	sim.action("back")
+	expect(sim.fc.active and sim.fc.srate.x==76 and sim.fc.vbat_pos==HD,"comparison leaves selected tune intact")
 	expect(sim.saves.store(),"hangar stored")
 	end(sim)
 

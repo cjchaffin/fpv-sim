@@ -77,6 +77,9 @@ BF_API int bf_get_settings(bf_settings *out);
 // Read-only whitelist preview, using the active layout and actual saved rate
 // families. Check the return code before offering Apply. No firmware CLI runs.
 // The host must reject embedded NULs in file bytes before converting to a C string.
+// Supply a report buffer for preview. 65537 bytes suffice for a full report.
+// Reduced reports flag omitted skips. An import with too many accepted commands
+// to show is rejected. bf_last_error() also explains a too-small caller buffer.
 BF_API int bf_preview(const char *text, char *report, uint32_t capacity);
 // Apply only supported CLI settings from a local copy. Hardware commands, out of
 // range values, and unsupported settings are skipped and reported. The caller

@@ -129,7 +129,7 @@ func _chassis(diagonal: float, hd: bool, guard: String, long_stem: bool, kit: Di
 	var g := Forge.new()
 	var span := diagonal * .5
 	var compact := diagonal < 220.0
-	var front_post := Vector2(9.9,-55.9) if compact else Vector2(11.4,-57.5)
+	var front_post := Vector2(11.7,-55.0) if compact else Vector2(12.25,-56.4)
 	var journal := 12.91 if compact else 15.4
 	# The arm roots are captured between the lower and upper carbon plates.
 	g.plate(PackedVector2Array([
@@ -158,11 +158,13 @@ func _chassis(diagonal: float, hd: bool, guard: String, long_stem: bool, kit: Di
 	for sign_x: float in SIDES:
 		for post: Vector2 in [front_post,Vector2(14,-31),Vector2(14,19),Vector2(11.4,49.8)]:
 			var p := Vector3(post.x * sign_x, 0, post.y)
-			g.tube(p-Y*13.9, p+Y*10, 2.35, GRAPHITE, F.BRUSHED, 8, -1, 0, true)
+			# Slim nose posts fit between the tilting camera and prop discs.
+			var radius := (1.62 if compact else 2.09) if post == front_post else 2.35
+			g.tube(p-Y*13.9, p+Y*10, radius, GRAPHITE, F.BRUSHED, 8, -1, 0, true)
 			for y: float in [-13.85, 8.25]:
-				g.tube(p+Y*y, p+Y*(y+1.68), 2.67, ENAMEL, F.METAL, 12)
-			_bolt(g, p + Y*12.2, Y, 2.65)
-			_bolt(g, p - Y*16, -Y)
+				g.tube(p+Y*y, p+Y*(y+1.68), radius*1.135, ENAMEL, F.METAL, 12)
+			_bolt(g, p + Y*12.2, Y, radius+.3)
+			_bolt(g, p - Y*16, -Y, radius-.1)
 		# Front cage. The lens can move independently of these keyed journals.
 		var side := sign_x * X
 		g.push(Vector3((11.1 if compact else 12.75)*sign_x,-2.1,-46.3), Basis(Z, PI*.5))
@@ -602,12 +604,13 @@ func _pack_wires(g: Forge, back: float, top: float, half_width: float, esc: Vect
 		g.cable(inlet+Z*3.9,Vector3(inlet.x,top-6.6,back+16.8),plug+offset+Vector3(0,22.7,1.5),
 				plug+offset+Y*11.8,2.04,color,F.RUBBER,13,9)
 		var elbow := Vector3(17.91+side*2.68,5.8,35.1)
-		var root := Vector3(17.92+side*2.69,-6.1,25.1)
+		var root := Vector3(17.92+side*2.69,-6.1,24.6)
+		var tangent := Vector3(1.58,2.83,4.6)
 		var pad := Vector3(side*esc.x*.125,-8.54,esc.z*(18.16/42.))
 		g.wire_path(PackedVector3Array([
 			plug+offset-Y*11.1, plug+offset-Y*21.25, elbow+Vector3(1,6.22,12.1), elbow,
-			elbow-Vector3(1,3.11,6.05), root+Vector3(0,5.2,3.25), root,
-			root+Vector3(0,-3.25,-3.3), Vector3(pad.x+4.85,-6.55,18.8), pad
+			elbow-Vector3(1,3.11,6.05), root+tangent, root,
+			root-tangent*1.34, Vector3(pad.x+4.85,-6.55,18.8), pad
 		]),2.04,color,F.RUBBER,11,9)
 		g.tube(plug+offset+Y*11.7,plug+offset+Y*13.85,2.95,SOOT,F.RUBBER,12,2.28)
 		g.tube(plug+offset-Y*11.5,plug+offset-Y*13.12,2.77,SOOT,F.RUBBER,12,2.34)

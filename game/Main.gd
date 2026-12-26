@@ -179,7 +179,8 @@ func rebuild():
 	spec.control_lag=spec.radio_latency_ms if pilot.latency else 0.
 	core.configure(spec)
 	var path=saves.directory()
-	DirAccess.make_dir_recursive_absolute(path)
+	if saves.allow_write:DirAccess.make_dir_recursive_absolute(path)
+	else:aircraft.controller="acro"
 	fc=core.controller("close","",0)
 	if aircraft.controller=="firmware" and fc.available:
 		fc=core.controller("open",path,int(spec.hd))
@@ -596,6 +597,9 @@ func action(id:String):
 			apply_display()
 		"controller":
 			if fc.port:return
+			if not saves.allow_write:
+				notify(saves.warning)
+				return
 			aircraft.controller="acro" if aircraft.controller=="firmware" else "firmware"
 			rebuild()
 			tuning.enter()

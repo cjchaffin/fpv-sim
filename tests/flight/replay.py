@@ -106,6 +106,9 @@ def replay(args, case, fps, mode):
         check(end["drops"] == 0 and end["tick"] == ms and end["armed"], "Final ticks or arm")
     if fps == 1000:
         verify_record(run / "APPDATA/Replay/samples.csv")
+        check(result["warm_ticks"] == sum(TRACES.values()), "Short warm replay")
+        check(result["coast"]["final"] == result["in_process"] and
+              result["power"]["final"] == result["power_in_process"], "Warm firmware reset")
         check(result["stall"] == [100, 75], "Long frame accounting")
         check(0 < result["coast"]["catch_ms"] < 500, "Catch time")
         check(0 < result["power"]["reverse_ms"] < 200, "Reversal time")
@@ -183,6 +186,7 @@ def report(args):
     check(abs(weight["reverse_ms"] - stock["reverse_ms"]) <= 5, "Ballast roll inertia")
     (args.scratch / "results.json").write_text(json.dumps(all_results, indent=2), encoding="utf-8")
     print("Max reset ms", max(r["reset_ms"] for r in all_results))
+    print("Matched warm reset ticks", sum(r.get("warm_ticks", 0) for r in all_results))
     print("PASS", len(all_results), "processes", sum(
         r[name]["final"]["tick"] for name in TRACES for r in all_results), "scheduled flight ticks")
 

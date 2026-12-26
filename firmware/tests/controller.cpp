@@ -241,6 +241,70 @@ void verifyRxPhase() {
     }
     CHECK(bf_reset() == BF_OK);
 }
+void verifyPreviewSafety(const fs::path &dir) {
+    const auto path = dir.u8string();
+    const auto image = dir / "controller.eeprom";
+    CHECK(bf_open(path.c_str(), 1) == BF_OK);
+    char report[65537]{};
+    const char *badHeaders =
+        "rateprofile 1\nset roll_srate = 88\nrateprofile 4;\nset roll_srate = 93\n"
+        "profile 1\nset p_roll = 55\nprofile +2\nset p_roll = 64\n"
+        "rateprofile 1\nset rates_type = QUICK;\nset pitch_expo = 32\n"
+        "set rates_type\nset yaw_expo = 42\nset rates_type = actual\nset roll_expo = 27";
+    CHECK(bf_preview(badHeaders, report, sizeof report) == BF_OK);
+    CHECK(!std::strstr(report, "93") && !std::strstr(report, "64"));
+    CHECK(!std::strstr(report, "pitch_expo") && !std::strstr(report, "yaw_expo"));
+    CHECK(std::strstr(report, "8 skipped") && std::strstr(report, "set roll_expo = 27"));
+    CHECK(bf_apply(badHeaders, report, sizeof report) == BF_OK);
+    auto s = settings();
+    CHECK(s.rate_profile == 1 && s.pid_profile == 1 && s.p[0] == 55 && s.srate[0] == 88);
+    CHECK(s.expo[0] == 27 && s.expo[1] != 32 && s.expo[2] != 42);
+    const auto prior = fileBytes(image);
+    CHECK(bf_preview("set osd_vbat_pos = 1023", report, sizeof report) == BF_REJECTED);
+    CHECK(bf_preview("set roll_expo = 12", nullptr, 0) == BF_INVALID);
+    CHECK(bf_apply("set roll_expo = 12", report, 12) == BF_REJECTED);
+    CHECK(std::strstr(bf_last_error(), "buffer"));
+    const char *conflict = "set roll_srate = 170\nset rates_type = BETAFLIGHT";
+    CHECK(bf_preview(conflict, report, sizeof report) == BF_REJECTED);
+    CHECK(std::strstr(report, "clamp roll_srate") && std::strstr(report, "profile 1"));
+    CHECK(bf_apply(conflict, report, sizeof report) == BF_REJECTED && prior == fileBytes(image));
+
+    // A family change must account for unmentioned axes on inactive profiles.
+    CHECK(bf_apply("set roll_srate = 170\nrateprofile 2\nset rates_type = BETAFLIGHT\n"
+                   "set yaw_rc_rate = 233\nrateprofile 0", nullptr, 0) == BF_OK);
+    CHECK(bf_preview("rateprofile 1\nset rates_type = BETAFLIGHT\nrateprofile 0", report, sizeof report) == BF_REJECTED);
+    CHECK(std::strstr(report, "clamp roll_srate"));
+    CHECK(bf_preview("rateprofile 2\nset rates_type = ACTUAL", report, sizeof report) == BF_REJECTED);
+    CHECK(std::strstr(report, "clamp yaw_rc_rate"));
+    CHECK(bf_apply("rateprofile 1\nset rates_type = BETAFLIGHT\nset roll_srate = 99\n"
+                   "rateprofile 2\nset rates_type = ACTUAL\nset yaw_rc_rate = 18", report, sizeof report) == BF_OK);
+    CHECK(settings().rc_rate[2] == 18 && settings().rates_type == BF_RATE_ACTUAL);
+    CHECK(bf_apply("rateprofile 1", nullptr, 0) == BF_OK);
+    CHECK(settings().srate[0] == 99 && settings().rates_type == BF_RATE_BETAFLIGHT);
+
+    // Large dumps keep every eligible command, including the last one.
+    std::string many = "set pitch_expo = 21\n";
+    for (int i = 0; i < 2300; ++i) many += "set not_in_report = 1\n";
+    many += "set roll_srate = 97\nset yaw_rc_expo = 22";
+    for (uint32_t capacity : { 512u, 65537u }) {
+        CHECK(bf_preview(many.c_str(), report, capacity) == BF_OK);
+        CHECK(std::strlen(report) < capacity && std::strstr(report, "Shortened report"));
+        CHECK(std::strstr(report, "set pitch_expo = 21") && std::strstr(report, "set roll_srate = 97"));
+        CHECK(std::strstr(report, "translate  set yaw_expo = 22") && !std::strstr(report, "not_in_report"));
+    }
+    CHECK(bf_apply(many.c_str(), report, 512) == BF_OK);
+    CHECK(std::strstr(report, "Shortened report") && std::strstr(report, "translated  set yaw_expo = 22"));
+    s = settings();
+    CHECK(s.srate[0] == 97 && s.expo[1] == 21 && s.expo[2] == 22);
+    const auto before = fileBytes(image);
+    std::string over;
+    for (int i = 0; i < 3000; ++i) over += "set roll_expo = 44\n";
+    CHECK(bf_preview(over.c_str(), report, sizeof report) == BF_REJECTED);
+    CHECK(std::strstr(report, "Too many commands"));
+    CHECK(bf_apply(over.c_str(), nullptr, 0) == BF_REJECTED && before == fileBytes(image));
+    bf_close();
+}
+
 void verifyProfiles(const fs::path &profile) {
     const auto eeprom = profile / "controller.eeprom";
     const auto profilePath = profile.u8string();
@@ -261,7 +325,7 @@ void verifyProfiles(const fs::path &profile) {
     CHECK(std::strstr(report, "5 to apply, 2 to translate, 1 skipped, 1 hardware-specific"));
     CHECK(!std::strstr(report, "not_for_report") && !std::strstr(report, "NOT_FOR_REPORT"));
     CHECK(std::strstr(report, "set rates_type = BETAFLIGHT") && std::strstr(report, "set roll_expo = 24"));
-    CHECK(bf_preview("set roll_expo = 1", report, 1) == BF_OK && report[0] == 0);
+    CHECK(bf_preview("set roll_expo = 1", report, 1) == BF_REJECTED && report[0] == 0);
     CHECK(settings().rate_profile == 0 && settings().pid_profile == 0 && settings().expo[0] == 25);
     CHECK(settings().srate[0] == 70 && settings().vbat_pos == 2081 && fileBytes(eeprom) == before);
     CHECK(bf_apply("serial 0 1\nresource MOTOR 1 B10\nset motor_pwm_protocol = PWM\nsave", report, sizeof report) == BF_REJECTED);
@@ -350,6 +414,7 @@ int wmain(int argc, wchar_t **argv) {
     verifyWarning(18.8f, 2, "LAND NOW");
     CHECK(bf_reset() == BF_OK);
     verifyProfiles(profile);
+    verifyPreviewSafety(profile.parent_path() / "import");
     bf_close();
     CHECK(bf_reset() == BF_OFFLINE);
     std::cout << checks << " MSVC checks, " << ticks << " 1 ms controller ticks passed\n";
