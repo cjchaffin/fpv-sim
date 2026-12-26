@@ -13,16 +13,20 @@ var models=[]
 var age=35
 var mode=0
 var frame=Vector2.ZERO
+var pin_height=138.
 var wide=false
+var from_lab=false
 
-func open(host):
+func open(host,preview_ms):
 	sim=host
 	sim.deck.targets.clear()
 	sim.deck.pointer=Vector2(-1,-1)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	sim.shade.visible=false
 	sim.glyphs.visible=false
-	if sim.page=="pause" and sim.pilot.latency:age=sim.state.camera_lag
+	from_lab=preview_ms>=0
+	if from_lab:age=preview_ms
+	elif sim.page=="pause" and sim.pilot.latency:age=sim.state.camera_lag
 	capture()
 
 func capture():
@@ -43,6 +47,9 @@ func close():
 	sim.glyphs.visible=sim.page=="demo" and sim.pilot.osd and sim.fc.active
 	Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if sim.page=="demo" else Input.MOUSE_MODE_VISIBLE
 	sim.last_us=Time.get_ticks_usec()
+	if from_lab:
+		sim.demo.leave()
+		sim.navigate("delay")
 	sim.deck.queue_redraw()
 	queue_free()
 
@@ -105,12 +112,12 @@ func angle(ms):
 
 func model(i):
 	if i<models.size():return models[i]
-	var quad=Quad.new()
+	var quad=Quad.new() if i==0 else Node3D.new()
 	add_child(quad)
-	var spec=sim.spec.duplicate()
-	spec.accent=NOW
-	quad.build(spec)
 	if i==0:
+		var spec=sim.spec.duplicate()
+		spec.accent=NOW
+		quad.build(spec)
 		var light=OmniLight3D.new()
 		light.light_color=NOW
 		light.omni_range=.6
@@ -124,9 +131,13 @@ func model(i):
 		tint.emission=THEN if i==1 else Color("c3ccc7")
 		tint.emission_energy_multiplier=.42
 		if i>1:tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-		for mesh in quad.get_children():
+		# All ghosts share the actual build's mesh resources.
+		for part in models[0].get_children():
+			if not part is MeshInstance3D:continue
+			var mesh=part.duplicate(0)
 			mesh.material_override=tint
 			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			quad.add_child(mesh)
 	models.append(quad)
 	return quad
 
@@ -171,6 +182,7 @@ func compose():
 	var tilt=clampf(-asin(clampf(along.y,-1.,1.)),-.47,.47)
 	var scale=maxf((a.distance_to(b)*cos(tilt)+.54)/(frame.x-550.),
 			(a.distance_to(b)*absf(sin(tilt))+.51)/(frame.y-350.))
+	pin_height=maxf(138.,.15/scale+32.)
 	var depth=frame.y*scale*.5/tan(deg_to_rad(18.))
 	var center=(a+b)*.5
 	var cam=sim.camera
@@ -202,7 +214,7 @@ func trail(d):
 		var point=path[i]
 		var color=NOW if i==0 else THEN
 		var above=(path[0].y<=path[age].y)==(i==0)
-		var y=clampf(point.y+(-1 if above else 1)*138,165,d.h-160)
+		var y=clampf(point.y+(-1 if above else 1)*pin_height,165,d.h-160)
 		d.draw_line(point,Vector2(point.x,y),color,1.5,true)
 		d.draw_circle(point,5.,color)
 		d.surface(Rect2(point.x-74,y-19,148,38),PANEL,10)
@@ -251,7 +263,7 @@ func draw(d):
 	if sim.page=="demo":
 		d.surface(Rect2(x,650,410,86),PANEL,16)
 		d.button(x+16,666,378,54,"step","Step %d ms    /    Space"%maxi(age,1) if not sim.demo.frozen else "End of replay",false,sim.demo.frozen)
-	var back="Pause" if sim.page=="pause" else "Replay"
+	var back="Latency lab" if from_lab else ("Pause" if sim.page=="pause" else "Replay")
 	d.button(d.w-328,d.h-97,292,58,"close",back+"    /    Esc",true)
 	d.mouse_default_cursor_shape=Control.CURSOR_ARROW
 	for target in d.targets:

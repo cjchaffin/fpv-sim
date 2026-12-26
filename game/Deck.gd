@@ -104,7 +104,7 @@ func logo(x,y):
 	label("Kiln FPV",x+49,y+27,33,WHITE,HEAD)
 
 func nav(id,text,x,wi):
-	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare"]) or (id=="home" and sim.page=="map")
+	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
 	var hot=hit(x,23,wi,56,id)
 	if on:glass.select_tab(self,Rect2(x,27,wi,48))
 	elif hot:surface(Rect2(x,27,wi,48),Color("ffffff17"),24)
@@ -328,6 +328,7 @@ func options():
 		var key=["format","lens","video_fx","latency","osd","sticks","fps","fullscreen"][i]
 		var y=278+59*i
 		label(["Video system","Lens distortion","Signal effects","Simulated delay","On-screen display","Live sticks","Frame counter","Fullscreen"][i],right,y+8,22)
+		if key=="latency":button(w-432,y-22,190,44,"delay/open","Latency lab   /   L")
 		if i==0:
 			button(w-294,y-22,229,44,key,"HD   /   16∶9" if sim.spec.hd else "Analog   /   4∶3")
 		else:
@@ -339,8 +340,7 @@ func options():
 		line(right,y+30,w-65,y+30)
 	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,758,15,LIME,MONO)
 	label("Changing video system matches the camera, VTX and goggles.",left,793,20,MUTED,BODY,0,wide)
-	var delay="Delay on   /   Estimated" if g.latency else "Delay off   /   Enabling adds an estimated"
-	label("%s %d ms video + %d ms input"%[delay,sim.spec.video_latency_ms,sim.spec.radio_latency_ms],left,829,19,MUTED,BODY,0,wide)
+	label(sim.Delay.summary(sim),left,829,19,MUTED,BODY,0,wide)
 	label("SIGNAL EFFECTS",right,758,15,LIME,MONO)
 	label("Simulate breakup from distance and obstacles.",right,793,19,MUTED,BODY,0,w-right-324)
 	label("This affects video only.",right,829,19,MUTED,BODY,0,w-right-324)
@@ -460,13 +460,14 @@ func _draw():
 		"radio":radio()
 		"pause":pause()
 		"options":options()
+		"delay":sim.Delay.draw(self)
 		"help":help()
 		"fc":controller()
 	if sim.note!="":
 		var y=32 if sim.page=="flight" else h-94
 		var center=w*.5
 		var width=690
-		if sim.page in ["options","help"]:
+		if sim.page in ["options","delay","help"]:
 			y=116
 			center=w-410
 		elif sim.page=="bench":

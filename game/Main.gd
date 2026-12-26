@@ -209,9 +209,7 @@ func rebuild():
 	spec.max_dps=triple(aircraft.rates)*10
 	spec.center_dps=triple(aircraft.center)*10
 	spec.expo=triple(aircraft.expo)/100.
-	spec.camera_lag=spec.video_latency_ms if pilot.latency else 0.
-	spec.control_lag=spec.radio_latency_ms if pilot.latency else 0.
-	core.configure(spec)
+	Delay.configure(self)
 	var path=saves.directory()
 	if not saves.allow_write:aircraft.controller="acro"
 	fc=core.controller("close","",0)
@@ -364,7 +362,7 @@ func navigate(next):
 	# Input can arrive twice between draws. Old hit regions must not
 	# activate options on another page, especially a virtual listener.
 	deck.targets.clear()
-	if was!=next and was in ["compare","rename","options","bench","home","fc"] and next!="radio":note=""
+	if was!=next and was in ["compare","rename","options","delay","bench","home","fc"] and next!="radio":note=""
 	if was=="fc":tuning.leave()
 	if was=="rename":workshop.exit_name()
 	if was=="radio" and next!="radio" and rx.calibrating:update_radio("cancel")
@@ -569,8 +567,9 @@ func _input(event):
 	if inspection:
 		inspection.input(event)
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_L and page in ["flight","pause","demo"]:
-		Delay.inspect(self)
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_L and page in ["flight","pause","demo","options"]:
+		if page=="options":action("delay/open")
+		else:Delay.inspect(self)
 		return
 	if page=="demo":
 		demo.input(event)
@@ -668,8 +667,8 @@ func action(id:String):
 	if inspection:
 		inspection.press(id)
 		return
-	if id=="delay/inspect":
-		Delay.inspect(self)
+	if id.begins_with("delay/"):
+		Delay.press(self,id.trim_prefix("delay/"))
 		return
 	var dir=-1 if id.ends_with("-") else 1
 	if id.begins_with("pin/"):
@@ -694,7 +693,8 @@ func action(id:String):
 			get_tree().quit()
 		"home","back":
 			if page=="pause":reset_craft()
-			navigate("bench" if id=="back" and page in ["rename","compare"] else "home")
+			if id=="back" and page=="delay":navigate("options")
+			else:navigate("bench" if id=="back" and page in ["rename","compare"] else "home")
 			saves.store()
 		"launch":launch()
 		"resume":resume()

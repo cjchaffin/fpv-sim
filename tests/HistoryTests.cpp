@@ -36,6 +36,29 @@ int main() {
         check(q.pose(120).position.x==-61.);
         check(q.command({0,0,0,0,true}).roll==0.);
     }
+    // The two queues model different paths. Safety edges are never delayed.
+    for(int radio: {0,1,4,35,120}) {
+        kiln::FlightHistory q;
+        flight::State s{};
+        q.configure(25,radio);
+        q.reset(s);
+        for(int i=1;i<=275;++i) {
+            auto sample=q.command({.9,0,0,.4,true});
+            s.position.y=i;
+            q.record(s);
+            check(sample.armed && sample.throttle==(i>radio?.4:0.));
+            check(q.camera().position.y==std::max(0,i-25));
+        }
+        q.interrupt();
+        check(q.camera().position.y==250);
+        for(int i=0;i<=radio;++i) {
+            auto sample=q.command({0,0,0,.1,true});
+            check(sample.roll==0 && sample.throttle==(i==radio?.1:0.));
+        }
+        auto idle=q.command({0,0,0,.86,false});
+        check(!idle.armed && idle.throttle==.86);
+        for(int i=0;i<=radio;++i)check(q.command({0,0,0,0,true}).throttle==0.);
+    }
     std::cout<<"History "<<checked<<" assertions, "<<failed<<" failed\n";
     return failed?1:0;
 }
