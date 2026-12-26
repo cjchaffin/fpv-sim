@@ -186,4 +186,4 @@ func hud(d):
 	d.label(status+"   ·   %d km/h"%roundi(sim.state.v.length()*3.6),x+width-21,y+63,16,d.MUTED,d.MONO,2)
 	d.tile(x,y+78,width,3,Color("ffffff33"))
 	d.tile(x,y+78,width*float(tick)/run.DURATION_MS,3,d.LIME)
-	d.label(keys,cx,y+98,14,d.MUTED,d.MONO,1)
+	d.label(keys+"      L  Delay",cx,y+98,14,d.MUTED,d.MONO,1,width-24)

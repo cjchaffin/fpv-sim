@@ -385,8 +385,8 @@ func pause():
 	var x=w*.5-214
 	marker(x,h*.5-186,"FREE FLIGHT     /     "+sim.site.meta.pads[sim.pad_index][1].to_upper())
 	label("Paused",x-4,h*.5-101,76,WHITE,HEAD)
-	for i in 4:button(x,h*.5-48+69*i,428,56,["resume","reset","radio","home"][i],["Resume    /    Esc","Reset    /    R","Radio setup","Return to hangar"][i],i==0)
-	label("Opening setup resets the flight.",w*.5,h*.5+257,18,MUTED,BODY,1)
+	for i in 5:button(x,h*.5-63+58*i,428,49,["resume","reset","delay/inspect","radio","home"][i],["Resume    /    Esc","Reset    /    R","Inspect delay    /    L","Radio setup","Return to hangar"][i],i==0)
+	label("Opening radio setup resets the flight.",w*.5,h*.5+257,18,MUTED,BODY,1)
 
 func flight():
 	var s=sim.state
@@ -445,6 +445,9 @@ func _draw():
 	w=size.x
 	h=size.y
 	targets.clear()
+	if sim.inspection:
+		sim.inspection.draw(self)
+		return
 	spring=glass.update(self)
 	if sim.page not in ["flight","demo","pause","rename"]:header()
 	match sim.page:

@@ -6,6 +6,7 @@ const World=preload("res://site/World.gd")
 const Boundary=preload("res://site/Boundary.gd")
 const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
+const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
 const BUILD="0.4.0"
 const VOLUMES=[0,15,30,45,60,75,90,100]
@@ -17,6 +18,7 @@ var tuning=preload("res://Tuning.gd").new()
 var workshop=preload("res://Workshop.gd").new()
 var map=preload("res://Map.gd").new()
 var demo=preload("res://FlightDemo.gd").new()
+var inspection
 var core=KilnCore.new()
 var site
 var camera
@@ -68,6 +70,11 @@ var flight_clock=0.
 
 func _ready():
 	headless=DisplayServer.get_name()=="headless"
+	var delay_test=preload("res://video/DelayTest.gd").new() if "--test-delay" in args else null
+	if delay_test and not delay_test.fresh(self):
+		print("KILN_DELAY Use tools/run.py with a fresh isolated profile and a graphics window.")
+		get_tree().quit(8)
+		return
 	auto_mode=out_dir!="" or headless
 	set_process(false)
 	var block=core.lock_profile(OS.get_user_data_dir())
@@ -146,7 +153,7 @@ func _ready():
 	_setup_audio()
 	if auto_mode:AudioServer.set_bus_mute(0,true)
 	apply_display()
-	refresh_radio()
+	if not delay_test:refresh_radio()
 	rebuild()
 	navigate("home")
 	if saves.warning!="":notify(saves.warning)
@@ -164,6 +171,8 @@ func _ready():
 		await preload("res://SetupTest.gd").new().write(self)
 	elif "--video" in args and auto_mode:
 		await preload("res://SetupTest.gd").new().video(self)
+	elif delay_test:
+		await delay_test.run(self)
 	elif "--test-lines" in args and auto_mode:
 		await preload("res://FlightReview.gd").new().test(self)
 	elif "--benchmark" in args and auto_mode:
@@ -557,6 +566,12 @@ func _notification(what):
 func _input(event):
 	if not deck or (not active_window and not auto_mode):return
 	if tuning.dialog and tuning.dialog.visible:return
+	if inspection:
+		inspection.input(event)
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_L and page in ["flight","pause","demo"]:
+		Delay.inspect(self)
+		return
 	if page=="demo":
 		demo.input(event)
 		return
@@ -650,6 +665,12 @@ func select_part(id,part_id):
 	saves.store()
 
 func action(id:String):
+	if inspection:
+		inspection.press(id)
+		return
+	if id=="delay/inspect":
+		Delay.inspect(self)
+		return
 	var dir=-1 if id.ends_with("-") else 1
 	if id.begins_with("pin/"):
 		if page=="map":map.here(id.substr(4).to_int())

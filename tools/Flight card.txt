@@ -50,6 +50,15 @@ Tower dive     Clear the striped rim, drop inside and catch before the basin.
 Dispatch roll  Enter D02 low, climb out through D05 and roll over the yard.
                Turn back through the empty D03 trailer toward the sorting hall.
 
+INSPECT DELAY
+
+Press L in flight, on pause or during a replay. The cyan quad is here
+now. The amber quad marks an earlier pose. Left/right compares simulated
+video delays. Use - or = for 1 ms steps. V cycles trail and FPV views.
+Tab extends the trail or switches between current and delayed FPV.
+Space steps a replay by one interval. Esc leaves you paused. Inspecting
+a delay never changes your free flight settings.
+
 YOUR AIRCRAFT
 
 Duplicate before trying a new pack or tune. The stock K5 is an estimated
