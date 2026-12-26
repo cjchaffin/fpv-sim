@@ -15,9 +15,8 @@ const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
 const Day=preload("res://site/Day.gd")
 const WindConfig=preload("res://world/WindConfig.gd")
-const ChasePaths=preload("res://world/ChasePaths.gd")
-const ChaseWorld=preload("res://world/ChaseWorld.gd")
 const UdpJoystick=preload("res://input/UdpJoystick.gd")
+const RemoteFleet=preload("res://mp/RemoteFleet.gd")
 const Match=preload("res://aircraft/Match.gd")
 const Modes=preload("res://aircraft/ModesView.gd")
 const StickMenu=preload("res://aircraft/StickMenu.gd")
@@ -40,7 +39,7 @@ var core=KilnCore.new()
 var site
 var camera
 var studio
-var chase_world
+var remote_fleet
 var deck
 var shade
 var feed
@@ -246,9 +245,9 @@ func _ready():
 		site_notice="Saved pad unavailable. Selected "+site.meta.pads[pad_index][1]+"."
 	studio=Studio.new()
 	add_child(studio)
-	chase_world=ChaseWorld.new()
-	add_child(chase_world)
-	chase_world.configure(location,int(pilot.get("chase",0)))
+	remote_fleet=RemoteFleet.new()
+	remote_fleet.name="RemoteFleet"
+	add_child(remote_fleet)
 	var hud=CanvasLayer.new()
 	add_child(hud)
 	feed=preload("res://video/LiveFeed.gd").new()
@@ -374,7 +373,6 @@ func rebuild():
 	spec.fov=aircraft.fov
 	studio.refresh(spec.duplicate(),aircraft.accent)
 	WindConfig.apply(pilot,location,spec)
-	if chase_world:chase_world.configure(location,int(pilot.get("chase",0)))
 	spec.max_dps=triple(aircraft.rates)*10
 	spec.center_dps=triple(aircraft.center)*10
 	spec.expo=triple(aircraft.expo)/100.
@@ -499,7 +497,6 @@ func reset_craft():
 	keys=Vector4.ZERO
 	trace.clear()
 	flight_clock=0.
-	if chase_world:chase_world.reset_clock()
 	last_us=Time.get_ticks_usec()
 	glyphs.texture=null
 	osd_clock=1.
@@ -740,6 +737,7 @@ func select_location(index:int):
 	last_pad[location]=pad_index
 	deck.targets.clear()
 	practice.clear_ghost()
+	if remote_fleet:remote_fleet.clear_all()
 	site.free()
 	site=next
 	add_child(site)
@@ -747,7 +745,6 @@ func select_location(index:int):
 	race.location_changed()
 	camera.far=World.sight_range(location)
 	WindConfig.apply(pilot,location,spec)
-	if chase_world:chase_world.configure(location,int(pilot.get("chase",0)))
 	pad_index=last_pad.get(index,0)
 	change_pad(0)
 	apply_display()
@@ -892,7 +889,7 @@ func render_flight(dt,bench,bench2):
 	pilot_view()
 	if page=="flight":
 		practice.project_ghost()
-		if chase_world:chase_world.step(dt)
+		if remote_fleet and remote_fleet.peer_count()>0:remote_fleet.step(float(state.get("tick",0)),dt)
 	feed.update_link(self,dt)
 	osd_clock+=dt
 	if fc.active and pilot.osd and osd_clock>=.0333 and (page=="demo" or state.get("tick",0)>=osd_first_tick):
@@ -1332,9 +1329,6 @@ func action(id:String):
 		"wind_gust-","wind_gust+":
 			pilot.wind_gust=posmod(int(pilot.get("wind_gust",0))+dir,WindConfig.GUST_COUNT)
 			rebuild()
-		"chase-","chase+":
-			pilot.chase=posmod(int(pilot.get("chase",0))+dir,ChasePaths.SPEED_COUNT)
-			if chase_world:chase_world.configure(location,pilot.chase)
 		"volume-","volume+":
 			pilot.volume=clampi(pilot.volume+dir*5,0,100)
 			apply_display()
