@@ -38,6 +38,12 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
 - **Network-Ready Snapshot Schema:** Compact ~30–60 Hz state packet (`position`, `quaternion`, `velocity`, `motors`, `timestamp`) plus one-file **Ghost + Course + Tune pack** export/import for asynchronous head-to-head racing between pilots.
 - **Versioned IDs:** Stable map, course, and aircraft-class identifiers for 2.0 lobby matching and rule verification.
 
+### 5. Wireless Wi-Fi UDP Joystick Input
+- **ELRS 3.4+ Wi-Fi UDP Joystick:** Receive stick and switch channels streamed over Wi-Fi UDP from ELRS 3.4+ transmitters and modules in Wi-Fi joystick mode, so pilots can fly the sim wirelessly on desktop without a USB cable.
+- **TBS Tango 2 / Crossfire / Tracer Wi-Fi UDP:** Support the TBS Wi-Fi UDP joystick stream from the Tango 2 and Crossfire / Tracer transmitters alongside ELRS, with the same channel mapping, calibration, and disconnect handling as existing radio input.
+- **Shared Platform-Agnostic UDP Input Backend:** Implement both protocols behind one UDP input backend in the input/game layer (`game/`), so the same code can be reused by a future iOS port.
+- **Flight Core Untouched:** UDP input only feeds normalized stick channels into the existing input path. The deterministic 1 kHz flight core (`src/flight/Flight.hpp`) stays unchanged, and baseline handling regressions must remain identical.
+
 ---
 
 ## Release 2.0 — Live Multiplayer
@@ -53,6 +59,11 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
   - Ducted horizontal drag and ground/ceiling-suction aero terms.
   - Per-craft collision bounce restitution and turtle-mode / non-fatal wall-contact behavior.
 - **Dedicated Indoor Maps:** Purpose-built tight-space house and warehouse maps designed around whoop scale.
+
+---
+
+## Future / Post-1.5 — iOS Port
+- A future iOS port is planned after 1.5. It reuses the 1.5 Wi-Fi UDP joystick input backend so pilots can fly wirelessly with ELRS and TBS controllers.
 
 ---
 
