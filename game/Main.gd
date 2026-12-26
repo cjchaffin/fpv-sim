@@ -72,6 +72,7 @@ func _ready():
 	headless=DisplayServer.get_name()=="headless"
 	var delay_test=preload("res://video/DelayTest.gd").new() if "--test-delay" in args else null
 	if delay_test and not delay_test.fresh(self):
+		set_process(false)
 		print("KILN_DELAY Use tools/run.py with a fresh isolated profile.")
 		get_tree().quit(8)
 		return
