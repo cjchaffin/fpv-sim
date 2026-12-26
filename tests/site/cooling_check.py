@@ -57,6 +57,8 @@ def main():
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--bin", type=Path, required=True)
     parser.add_argument("--godot", type=Path, required=True)
+    parser.add_argument("--flight-only", action="store_true", help="Use the full site without seed checks")
+    parser.add_argument("--hall-first", action="store_true", help="Fly the turbine line before the dive")
     args = parser.parse_args()
     scratch = args.scratch.resolve()
     if scratch.is_relative_to(ROOT):
@@ -70,16 +72,25 @@ def main():
         env[item] = str(project / item)
     (project / ".godot").mkdir()
     (project / "bin").mkdir()
+    (project / "catalog").mkdir()
+    (project / "lines").mkdir()
     (project / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="CoolingChecks"\n', encoding="ascii")
     (project / ".godot/extension_list.cfg").write_text("res://kiln.gdextension\n", encoding="ascii")
     for name in ("bf_flight.dll", "kiln.dll"):
         shutil.copy2(args.bin / name, project / "bin")
+        print(name, hashlib.sha256((project / "bin" / name).read_bytes()).hexdigest())
     shutil.copy2(ROOT / "game/kiln.gdextension", project)
+    for name in ("Catalog.gd", "PartsData.gd"):
+        shutil.copy2(ROOT / "game/catalog" / name, project / "catalog")
+    for name in ("CoolingDive.gd", "TurbineRun.gd", "StickTape.gd"):
+        shutil.copy2(ROOT / "game/lines" / name, project / "lines")
     shutil.copy2(Path(__file__).with_name("cooling_ccd.gd"), project)
-    samples = [district(project, seed) for seed in SEEDS]
-    assert samples[0] == district(project, SEEDS[0]), "seed replay varied"
-    assert len(set(digest for _, digest in samples)) == len(SEEDS)
+    samples = []
+    if not args.flight_only:
+        samples = [district(project, seed) for seed in SEEDS]
+        assert samples[0] == district(project, SEEDS[0]), "seed replay varied"
+        assert len(set(digest for _, digest in samples)) == len(SEEDS)
     full = generate.Northbank()
     full.create(SEEDS[0])
     assert any(pad[0] == "cooling" for pad in full.pads), "Northbank did not include cooling"
@@ -88,10 +99,12 @@ def main():
     run = subprocess.run([str(args.godot.resolve()), "--headless", "--path", str(project),
                           "--log-file", str(project / "test.log"), "--quit-after", "4",
                           "--script", "res://cooling_ccd.gd", "--",
-                          *(path.name for path, _ in samples), "combined.site"],
+                          *(path.name for path, _ in samples), "combined.site",
+                          *(["--hall-first"] if args.hall_first else [])],
                          cwd=project, env=env, capture_output=True, text=True, timeout=120)
     print(run.stdout, run.stderr)
-    if run.returncode or "COOLING PASS" not in run.stdout or "ERROR:" in run.stderr:
+    if (run.returncode or "COOLING PASS" not in run.stdout or run.stdout.count("NORTH FLIGHT ") != 3
+            or run.stdout.count("HALL FLIGHT ") != 3 or "ERROR:" in run.stderr):
         raise SystemExit("Cooling collision check failed")
 
 

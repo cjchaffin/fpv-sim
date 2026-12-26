@@ -1,8 +1,48 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.3.0
+## Current playable · Kiln FPV 0.4.0
+
+[Run Win64](Play/0.4.0/Kiln.exe) · [Pilot card](Play/0.4.0/Flight%20card.txt) · [Checksums](Play/0.4.0/Checksums.sha256) · [Launch guide](../docs/Northbank.md) · [Dashboard](Open%20Dashboard.cmd)
+
+### 2026-12-26 04:30 UTC · Third playable on Windows
+
+Delivered kiln-040-b as 0.4.0. The game pack SHA-256 begins `4c4c85043a822061`. Earlier Windows folders remain intact. Close older versions first because all three share the same pilot directory. The new build blocks a second writer. For a first route, open the launch map with M and watch Dispatch roll. Enter starts your own aircraft on the pad, disarmed.
+
+- Packaged Windows flight, WASAPI, pause, rearm, disconnect protection and reset passed. Reset took 49 ms in the windowed test. Zero skips during the timed lift and steady post-reset windows. Saving screenshots synchronously stalls the test loop and produced 161 generator skips outside the steady sample. The separate 126-check line test passed with no contacts or dropped steps on all three routes. Godot reported two retained objects at exit in this capture run. Investigate before final sign-off.
+- Packaged settings passed 41 checks and 65 more on restart. Twelve video checks passed. The complete menu tour ran at 1920×1080. A 32-file audit verified 25 notices, 186 packed resources, 412 companion members and the export record. A fresh clean-path firmware test in the delivered directory passed with a 48 ms reset. Test profiles were synthetic.
+- This is an intermediate Stage 5 build. Remaining work includes official browser App changes against the new package, verifying first-flight hints and vertical visibility, movies, repeated timings and a clean public checkout. No physical transmitter, real aircraft or measured glass-to-glass latency has been tested. The two remote dashboard changes were verified as tested. Public main at preflight was 85a678c.
+
+## Earlier playable · Kiln FPV 0.3.0
 
 [Run Win64](Play/0.3.0/Kiln.exe) · [Pilot card](Play/0.3.0/Flight%20card.txt) · [Checksums](Play/0.3.0/Checksums.sha256) · [Dashboard](Open%20Dashboard.cmd)
+
+### 2026-12-26 04:27 UTC · Packaged route benchmark and recovery
+
+0.3.0 remains current. The first 0.4.0 candidate passed 126 packaged route and map checks. At 1920×1080 High, uncapped on the RTX 4070 Ti, the three routes averaged 255.4, 292.1 and 265.2 fps. Worst frame 11.202 ms and worst 99th percentile 6.040 ms. No skips or dropped physics steps during the sampled windows. The earlier Dispatch stall did not recur. A repeat site generation matched the geometry, surface, canopy and lighting files byte for byte.
+
+- Fixed the loss of controller settings on failed duplication and protected missing tunes. 196 checks passed across save and import recovery, including a failed write followed by Back. The first combined radio and map runs passed 371 and 198 assertions. Multiple F presses in one simulation update now veto arming. [Handling comparisons](../docs/Validation.md) cover 280,500 scheduled ticks and 25,500 warm ticks. [Pilot routes](../docs/Northbank.md) cover all eleven starts with 1,020 static checks across three seeds.
+- Replaced the first candidate before delivery to include additional runtime notices, earlier audio shutdown on reset and explicit Save, Revert and Discard preview decisions. The local App test must now use the actual button and change three fields. The movie recorder now reads the motor state once per physics tick. These changes are in the second candidate, kiln-040-b.
+- Next verify that export in isolated Windows sessions, check three moving flights and native audio, repeat packaged timings and the official App restart, then promote a clean build. Complete the online contributor test from the public checkout. Both cross-checkout dashboard reports are tested. Main remained at 85a678c during review. No new remote work to merge.
+
+### 2026-12-26 04:09 UTC · Three flights and save recovery
+
+0.3.0 remains current. The 0.4.0 development host now has three pilot demonstrations. The third passes through D02, climbs out at D05, rolls and returns through a trailer. The 122 map and flight checks passed on the RTX 4070 Ti at 1920×1080 with the new 20DB87CB virtual controller. No contacts or dropped ticks. At handoff the 683 g test aircraft was disarmed at the selected pad and retained its settings. The site has 760,254 triangles with 425,480 solid. All 205 probes and 11 pad checks passed.
+
+- Early uncapped High 1080p test across those three flights had 99th percentile frame times of 5.889, 5.486 and 6.490 ms. Dispatch had one 66.06 ms frame and 13 audio buffer skips near 2.4 s. Repeat on the exported game with no other rendering jobs. Check the moving picture and sound separately.
+- A fault-injection audit found 26 failures among 139 assertions in a synthetic pilot folder. Blocking a new controller file could keep a failed duplicate selected. A missing saved tune could silently default to stock. Overlarge output and newer backups also need protection. Integrating copy staging, rollback, recovery warnings and retention checks before making the new build available.
+- Reviewed Workshop at four aspect ratios with the previous theme. The separate menu presentation changes now in progress need a fresh visual and packaged pass. Other work includes map edge guidance, distribution inventory and contributor bootstrap verification. Public access at 85a678c was confirmed with a signed-out client. The contributor pipe bridge exercise passed 12 sweeps with Python alone. Dashboard reports show both reporting changes tested. No new outside branches to integrate at this check.
+- Next rerun the failure fixtures, compare the regenerated site, inspect motion, recheck the updated menus, verify packaged radio, controller and App behavior, and make a new local release. Preserve previous packages.
+
+### 2026-12-26 03:52 UTC · 0.4.0 integration and community access
+
+0.3.0 remains the last verified local release. Stage 5 is active. The 0.4.0 features below are in development.
+
+- Integrated [the team dashboard](https://github.com/cjchaffin/fpv-sim/pull/1) at 708c340. The repository became public at the owner's request. GitHub reported public access and the new contributor instructions, issue templates and review guidance at 85a678c. Six local dashboard tests passed. Public sync covers reviewed project source and documentation. Playables, personal files, dashboard activity on this PC and the ideas inbox stay local.
+- An independent build from an archive of 268057c with pinned local dependencies reproduced all ten recorded smoke checks for 0.3.0. The generated DLLs, PCK and App ZIP differed at the byte level. See [building](../docs/Building.md). A fresh online download and the latest version still need separate verification.
+- Matched firmware 4113CCDA makes the stock demos repeat after both cold and warm starts. The 10 cm dive discrepancy is resolved in development. The map and stock flights passed 103 interactive GPU checks. Repeated with real virtual controller and synthetic input in a second headless fixture. All 139 transitions and 231 radio scenarios passed, including loss and restart. Physical stick travel and flight feel remain open.
+- Added the pump works, switchyard, Dispatch, an overhead map with 11 pads, equipment, roads, wooded margins, glass and baked sky visibility. The first woodland pass blocked the firebreak. The corrected generation passed 203 site probes and all 11 pads. Latest render had 736,222 triangles with 415,128 solid. Scenery regression and pilot review are active.
+- New sound synthesis passed 44 native checks. A 4 m/s test strike stopped the right front prop from approximately 10,800 RPM while leaving the other three unchanged. A level landing left all four unchanged. Test physical coefficients remain estimates. Investigating small resting vibrations. Four synthetic 12-way startup races each selected a single writer. Verify the actual package and refusal screen.
+- Initial uncapped, 1080p High route in the development host before these world changes had 99th percentile times of 6.343 ms for the turbine loop and 4.706 ms for the tower dive. No dropped ticks. Rerun with the final site in a packaged process. Next integrate the pilot controls review, verify both live lines and radio transitions again, inspect moving footage and package the next Windows build. See the board for assignments.
 
 ### 2026-12-26 03:26 UTC · 0.3.0 released locally
 
@@ -11,10 +51,14 @@ Stages 0–4 delivered on this PC. The first playable remains available below. S
 - Source inventory for candidate kiln-030-a includes the private main calibration merge 108c061, aperture and aircraft fit fixes, full-hangar recovery, duplicate validation, updated import diagnostics, the matching controller DLL beginning D957ADEE, cooling tower and nine pads. Verified all 28 files after promotion. The output executable passed the firmware check and the 1920×1080 Vulkan/WASAPI keyboard drive with an unrelated working directory and Windows-only PATH. Reset 37.9 ms. In the steady one-second interval, 165 frames, zero lost ticks and zero audio skips. Synchronous PNGs stall audio and are excluded from the planned benchmark.
 - The packaged official App edited a disposable SimITL controller. Saved 820°/s roll, 3.62 V warning and OSD battery visibility in profile 3. Closed the local link and reopened the same profile in a new process. All 13 checks passed in both staged and promoted executables. Roll command 819.999°/s, glyphs changed from 25.2 to 23.5 V with load. No serial access.
 - Staged settings test passed 27 GPU and 65 restart checks. A 710 g 1550 mAh copy, 670 g 1300 mAh source, camera memory and 760/710°/s commands stayed separate. Battery voltage stayed at HD column 38 row 6 and PAL column 12 row 10, zero-based. Invalid, truncated and future-version fixtures protected. Video passed 12 checks. Auto calibration passed 2,095,685 native assertions and 211 combined synthetic integration checks. A live six-axis USB interface was visible. Physical Tango 2 behavior and aircraft feel remain unverified.
-- The loadout study compares 229,500 fixed ticks with explicit input schedules and 25,500 repeat ticks. Recovery took 178 / 187 / 193 ms on the 670 / 710 / 720 g builds. See [validation](../docs/Validation.md). A longer tower dive shows a 10 cm endpoint difference on a fresh versus warm run. This is under investigation. No physical measurements claimed.
+- The loadout study compares 229,500 fixed ticks with explicit input schedules and 25,500 repeat ticks. From an identical controlled coast entry, recovery took 178 / 187 / 193 ms on the 670 / 710 / 720 g builds. In the separate flight with matching takeoff sticks and differing entry speeds the corresponding times were 213 / 233 / 245 ms. See [validation](../docs/Validation.md). A longer tower dive shows a 10 cm endpoint difference on a fresh versus warm run. This is under investigation. No physical measurements claimed.
 - Next integrate the southwest switchyard, central pump works and southeast dispatch hall. Build the map selector and two real controller demonstrations, improve surface wear and lighting, rerun collision and long-route GPU tests, rebuild independently and verify a fresh release. Specialist assignments are on the board. The lead handles integration and all GPU tests.
 
 **Agent dashboard · 2026-12-26 03:26 UTC** — With 0.3.0 current, checked the Windows Agents overview and expanded assignments against local reports and an independent clone posting to private dashboard-live. Simulated offline mode retained the last GitHub snapshot. No simulator changes or flight tests for this feature. The lead passes [reporting instructions](../docs/Team-Reporting.md) to each independent worker. Other computers require authenticated reporting for unpushed work. No private local feed or inbox uploaded.
+
+**Automatic agent reporting · 2026-12-26 03:34 UTC** — Current playable 0.3.0 unchanged. Lead integration action for the next checkpoint is [PR #1](https://github.com/cjchaffin/fpv-sim/pull/1) at 708c340. Matching dashboard sources are present in this checkout. Reconcile those named files before integrating, preserve concurrent simulator work and ensure the startup instructions reach main. Pass [the monitor guide](docs/Team-Reporting.md) to already-running agents, confirm assignments in Agents and follow up directly on missing updates. Older checkouts can use the private dashboard-live helper immediately. Never merge dashboard-live.
+
+Verified a separate clone automatically published one assigned documentation edit to the private feed. A subsequent Tested report superseded that monitor. The local scope test counted a tests edit and excluded a simultaneous docs edit. Five offline checks passed with `python -B tests/test_team.py`. GitHub polling found PR #1. No simulator or hardware runs. No remote monitoring of unpushed edits until that checkout runs the helper.
 
 ## First playable · Kiln FPV 0.2.0
 

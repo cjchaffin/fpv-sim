@@ -5,13 +5,26 @@ extends RefCounted
 static func session(sim):
 	var bad=[]
 	sim.open_menu("fc")
-	sim.action("t/app")
-	sim.action("t/plug")
+	# Click the rendered entry point. The isolated harness suppresses only
+	# the external browser process, so the operator can connect a test tab.
+	await sim.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	for target in sim.deck.targets:
+		if target[1]=="t/launch":
+			var click=InputEventMouseButton.new()
+			click.button_index=MOUSE_BUTTON_LEFT
+			click.position=target[0].get_center()
+			click.pressed=true
+			sim._input(click)
+			click.pressed=false
+			sim._input(click)
+			break
 	if not sim.fc.port or not sim.tuning.app or sim.tuning.app.url=="":
 		print("APP unavailable ",sim.fc," ",sim.tuning.last_error)
 		sim.get_tree().quit(3)
 		return
 	var last=sim.fc
+	var initial=[last.srate,last.vbat_pos,last.warn]
 	var seen=false
 	var up=Time.get_ticks_msec()
 	print("APP_READY ",sim.tuning.app.url,"  ",last.srate," ",last.vbat_pos," ",last.warn)
@@ -25,6 +38,7 @@ static func session(sim):
 			last=f
 	sim.action("t/rates")
 	if not seen or sim.fc.port!=0 or sim.tuning.app.url!="":bad.append("link lifecycle")
+	if last.srate==initial[0] or last.vbat_pos==initial[1] or last.warn==initial[2]:bad.append("incomplete edit set")
 	var capture=preload("res://Inspection.gd")
 	await capture.grab(sim,sim.out_dir,"rates")
 	sim.action("t/osd")

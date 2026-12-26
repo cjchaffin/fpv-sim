@@ -6,7 +6,7 @@
 struct BfImport {
     std::string script, report, error;
     int accepted = 0;
-    bool battery_valid = true;
+    int warning_cv = 0, critical_cv = 0;
 };
 
 // Parses the text of a copy. Never passes source lines to the Betaflight CLI.

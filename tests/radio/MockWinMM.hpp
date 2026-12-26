@@ -6,6 +6,7 @@ struct Joystick {
     int online = 1;
     float axes[6]{};
     unsigned buttons = 0;
+    int remaining = -1;
 };
 inline Joystick devices[2];
 
@@ -18,6 +19,9 @@ inline void update(int slot, const std::string& packet) {
     in >> d.online;
     for (float& axis : d.axes) in >> axis;
     in >> d.buttons;
+    // Optional successful poll count. Use this to lose a receiver between
+    // validation and sampling without racing a second thread.
+    if (!(in >> d.remaining)) d.remaining = -1;
 }
 
 inline MMRESULT caps(UINT_PTR slot, JOYCAPSW* c, UINT size) {
@@ -34,7 +38,12 @@ inline MMRESULT caps(UINT_PTR slot, JOYCAPSW* c, UINT size) {
 
 inline MMRESULT pos(UINT slot, JOYINFOEX* s) {
     if (slot > 1 || !devices[slot].online) return JOYERR_UNPLUGGED;
-    const auto& d = devices[slot];
+    auto& d = devices[slot];
+    if (d.remaining == 0) {
+        d.online = 0;
+        return JOYERR_UNPLUGGED;
+    }
+    if (d.remaining > 0) --d.remaining;
     auto axis = [&](int i) { return static_cast<DWORD>(std::round(1000 + 1000 * d.axes[i])); };
     s->dwXpos = axis(0);
     s->dwYpos = axis(1);

@@ -12,6 +12,7 @@
 #include "world/Collision.hpp"
 #include "Sound.hpp"
 #include "FlightHistory.hpp"
+#include "ProfileLock.hpp"
 #ifdef KILN_BF
 #include "bf_flight.h"
 #endif
@@ -26,6 +27,7 @@ static String text(const std::string& s){return String::utf8(s.c_str());}
 static std::string raw_text(const String& s){return s.utf8().get_data();}
 class KilnCore final : public RefCounted {
     GDCLASS(KilnCore, RefCounted)
+    kiln::ProfileLock profile_lock;
     flight::Model craft;
     kiln::World site;
     kiln::Rotors rotors;
@@ -52,7 +54,7 @@ protected:
         KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(tick); KILN_BIND(telemetry);
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
-        KILN_BIND(osd_delta); KILN_BIND(osd_cells);
+        KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
     }
 public:
     ~KilnCore(){
@@ -60,6 +62,7 @@ public:
         if(bf_active)bf_close();
         #endif
     }
+    String lock_profile(String path){return text(profile_lock.acquire(raw_text(path)));}
     void clear_site(){site.clear();}
     void surface(const PackedVector3Array& vertices,const PackedInt32Array& index,int n){
         const Vector3* p=vertices.ptr();const int32_t* idx=index.ptr();

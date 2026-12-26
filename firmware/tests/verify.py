@@ -231,6 +231,15 @@ def main():
     subprocess.run([str(args.dll.with_name('controller.exe')), str(run / 'native')], check=True, timeout=60)
     fc = Controller(args.dll, run / 'msp')
     try:
+        # The demonstration profile must never bind a virtual UART, even
+        # when a caller deliberately tries to enable a Configurator link.
+        fc.ok(fc.d.bf_open(b':demo:', 1))
+        assert fc.d.bf_configurator(5761) == -3
+        fc.step(40)
+        assert not local_listeners() and fc.d.bf_port() == 0 and not fc.o.clients
+        fc.ok(fc.d.bf_reset())
+        fc.d.bf_close()
+        assert not local_listeners()
         for hd in [0, 1]:
             fc.msp_session(hd)
         assert not local_listeners()

@@ -56,6 +56,18 @@ class Works(Site):
             self.railing(add(a,mul(Y,.15)),add(b,mul(Y,.15)))
     def window(self,p,width,height,side,rng,broken=True):
         axes=yaw(math.pi*.5) if side else (X,Y,Z)
+        # Local damage doesn't consume the district random sequence. Keep
+        # both faces and the 23 mm edge solid, including the sharp point.
+        wear=Random(sum(round(k*100)*j for k,j in zip(p,(7517,31,1087))))
+        def shard(points,tint):
+            near=[add(add(add(p,mul(axes[0],u)),mul(Y,v)),mul(axes[2],-.0115)) for u,v in points]
+            if dot(cross(sub(near[1],near[0]),sub(near[2],near[0])),axes[2])<0:
+                near.reverse()
+            far=[add(q,mul(axes[2],.023)) for q in near]
+            self.face(near[::-1],'glass',tint)
+            self.face(far,'glass',tint)
+            for k in range(3):
+                self.face([near[k-1],near[k],far[k],far[k-1]],'glass','d7e2c8')
         def slat(dx,dy,w,h,thickness,mat='iron',color=DARK,solid=True):
             q=add(add(p,mul(axes[0],dx)),mul(Y,dy))
             self.box(q,(w,h,thickness),mat,color,solid,axes)
@@ -72,8 +84,30 @@ class Works(Site):
                 slat(width*((i+.5)/cols-.5),height*(j/rows-.5),width/cols,.055,.09)
         for j in range(rows):
             for i in range(cols):
-                if (broken and j<=1 and i in (1,2)) or rng.random()<.39:continue
-                slat(width*((i+.5)/cols-.5),height*((j+.5)/rows-.5),width/cols-.045,height/rows-.044,.029,'glass',rng.choice(['8c9fa5','87938d','728b93','859090']))
+                w,h=width/cols,height/rows
+                u,v=width*((i+.5)/cols-.5),height*((j+.5)/rows-.5)
+                edge=-1 if i<2 else 1
+                if broken and j<=1 and i in (1,2):
+                    if wear.random()<.74:
+                        # Only the sill or lintel keeps teeth around a
+                        # deliberately broken two-column flight corridor.
+                        sign=2*j-1
+                        a,b=u+edge*(w*.5-.015),v+sign*(h*.5-.018)
+                        span=w*wear.uniform(.22,.76)
+                        tip=wear.uniform(.072,.203)*min(1.,h)
+                        shard([(a,b),(a-edge*span,b),(a-edge*span*.31,b-sign*tip)],'809898')
+                    continue
+                if rng.random()<.39:
+                    sign=wear.choice([-1,1])
+                    a,b=u+edge*(w*.5-.015),v+sign*(h*.5-.018)
+                    if wear.random()<.78:
+                        shard([(a,b),(a-edge*w*wear.uniform(.22,.93),b),
+                               (a,b-sign*h*wear.uniform(.26,.88))],'8c9fa5')
+                        if wear.random()<.56:
+                            x,y=u-edge*(w*.5-.015),v-sign*(h*.5-.018)
+                            shard([(x,y),(x+edge*w*.36,y),(x+edge*w*.1,y+sign*h*.21)],'667578')
+                    continue
+                slat(u,v,w-.045,h-.044,.029,'glass',rng.choice(['8c9fa5','87938d','728b93','859090']))
     def hall(self):
         rng=Random(628)
         # 36 x 64 m, 16 m eaves. Purposefully leave the main axis unobstructed.
@@ -159,6 +193,7 @@ class Works(Site):
         for x in [4.77,6.03]:
             self.tube((x,11.9,7.19),(x,6.5,7.19),.041,'iron',DARK,True,6)
         self.box((5.4,6.5,7.19),(1.72,.87,.68),'iron',SAFETY)
+        self.hoist()
         self.catwalk(-14.71,-2,6.08,3.5,49)
         for z in [-24,-16,-8,0,8,16]:
             self.beam((-16.9,3.3,z),(-13.2,5.82,z),.23,.21,'iron',OXIDE)
@@ -177,6 +212,40 @@ class Works(Site):
         self.test('roof sheet',(8,23,-12),(8,14,-12),.17,False)
         self.test('side transfer',(1,2.35,4),(35,2.35,4),.21)
         self.test('side pipe',(1,3.6,4),(35,3.6,4),.21,False)
+        self.views.extend([
+            ['broken_sash',5.9,10.86,40,-2,11.14,27,56],
+            ['generator_end',5.22,3.19,22,8.46,3.4,15,55],
+            ['crane_hook',2.9,5.34,14.86,5.4,7.29,7.2,66]])
+    def hoist(self):
+        for x in (4.77,6.03):
+            self.tube((x,6.54,6.82),(x,6.54,7.56),.255,'iron',DARK)
+            self.tube((x,6.54,6.77),(x,6.54,7.61),.11,'iron',STEEL)
+        self.tube((5.4,5.74,7.19),(5.4,6.14,7.19),.156,'iron',DARK)
+        self.tube((5.4,5.73,7.19),(5.4,5.84,7.19),.245,'iron',OXIDE)
+        path=[(5.4,5.76),(5.4,5.62),(5.17,5.43),(5.1,5.21),(5.2,5.01),
+              (5.4,4.92),(5.61,4.97),(5.73,5.12),(5.81,5.45)]
+        for k,(a,b) in enumerate(zip(path,path[1:])):
+            radius=.119 if k<6 else .096
+            self.tube((*a,7.19),(*b,7.19),radius,'iron',DARK,True,8,.037 if k==7 else radius)
+            if 0<k<7:
+                self.tube((*a,7.087),(*a,7.293),radius,'iron',DARK,True,8)
+        for s in [-1,1]:
+            # Brake housing and drum wheels at the trolley.
+            self.box((5.42+s*1.49,12.66,7.25),(.84,.71,2.43),'green',CREAM)
+            self.tube((5.4+s*.33,12.71,7.25),(5.4+s*1.4,12.71,7.25),.39,'iron',STEEL)
+            for h in (6.07,8.43):
+                self.tube((5.4+s*1.52,11.88,h-.112),(5.4+s*1.52,11.88,h+.112),.28,'iron',DARK)
+            for x in (-1.21,2.47):
+                self.box((x,11.29,7.23+s*1.22),(.1,.49,.38),'iron',DARK)
+            self.box((.62,11.29,7.23+s*1.41),(4.21,.7,.086),'paint','3c3930')
+            self.label((.62,11.29,7.23+s*1.462),'S W L    32 t',.476,0 if s>0 else 180)
+            for x in [-15.5,-10.2,-4.9,4.9,10.2,15.5]:
+                self.box((x,11.3,7.23+s*1.098),(.083,1.38,.55),'iron','d38a27')
+                for d in [-.51,0,.51]:
+                    self.tube((x,11.3+d,7.23+s*1.371),(x,11.3+d,7.23+s*1.41),
+                              .044,'iron',DARK,False,6)
+        self.test('hung hook',(5.4,4.93,6.),(5.4,4.93,8.),.125,False)
+        self.test('below hook',(5.4,4.2,5.4),(5.4,4.2,9.),.235)
     def turbine(self,x,z,side):
         self.box((x,.91,z),(4.25,1.72,8.48),'wall',WEATHER)
         self.box((x,1.85,z),(3.84,.43,8.11),'iron',DARK)
@@ -186,6 +255,44 @@ class Works(Site):
         for s in (-1,1):
             self.tube((x,3.22,z+s*3.4),(x,3.22,z+s*3.99),.85,'iron',OXIDE,True,16)
             self.tube((x,3.22,z+s*3.93),(x,3.22,z+s*4.07),.36,'iron',DARK)
+            # Vent slots, split casing and service covers lie within the
+            # swept body of the existing housings. The protruding shafts
+            # and lubrication pipe have real contact faces.
+            exposed=(z==-5. or side*s<0)
+            for i in range(20):
+                t=i*tau/20
+                ex,ey=x+sin(t)*1.132,3.22+cos(t)*1.132
+                axes=((cos(t),-sin(t),0),(sin(t),cos(t),0),Z)
+                self.box((ex,ey,z+s*3.596),(.138,.335,.021),'paint',DARK,False,axes)
+                self.tube((x+sin(t)*1.4,3.22+cos(t)*1.4,z+s*3.565),
+                          (x+sin(t)*1.4,3.22+cos(t)*1.4,z+s*3.633),.055,'iron',DARK,False,6)
+                if i%2==0:
+                    self.tube((x+sin(t)*.741,3.22+cos(t)*.741,z+s*3.98),
+                              (x+sin(t)*.741,3.22+cos(t)*.741,z+s*4.041),.064,'iron',STEEL,False,6)
+            self.tube((x,3.22,z+s*4.031),(x,3.22,z+s*4.16),.247,'iron',STEEL,True,14)
+            self.tube((x,3.22,z+s*4.137),(x,3.22,z+s*4.18),.131,'iron',DARK,True,12)
+            for sign in (-1,1):
+                self.box((x+sign*1.39,3.2,z+s*1.74),(.318,.162,3.43),'iron',STEEL)
+                self.box((x+sign*1.47,2.39,z+s*2.76),(.41,.76,.37),'iron',DARK)
+            if exposed:
+                self.box((x+side*.94,2.58,z+s*3.86),(.273,1.07,.321),'iron',TEAL)
+                self.tube((x+side*.96,3.094,z+s*3.83),(x+side*.48,3.094,z+s*3.83),.098,'iron',TEAL)
+            else:
+                for j in range(9):
+                    self.box((x-.636+j*.159,3.218,z+s*4.205),(.027,1.49,.032),'iron',SAFETY)
+                for dy in [-.754,.754]:
+                    self.box((x,3.22+dy,z+s*4.21),(1.40,.092,.067),'iron',SAFETY)
+                for sx in [-.664,.664]:
+                    self.box((x+sx,1.99,z+s*4.09),(.18,.46,.44),'iron',DARK)
+                    self.box((x+sx,2.98,z+s*4.2),(.065,2.01,.066),'iron',SAFETY)
+        for z0 in [-2.3,1.82]:
+            self.box((x-side*1.533,3.12,z+z0),(.214,.668,1.151),'iron','344944')
+            for k in range(6):
+                self.box((x-side*1.652,3.13,z+z0-.402+k*.162),(.04,.52,.036),'iron',STEEL,False)
+        for s0 in [-2.886,0.,2.886]:
+            self.box((x-side*2.13,.84,z+s0),(.107,1.58,.245),'iron','6f695d')
+            for height in [.26,1.46]:
+                self.box((x-side*2.21,height,z+s0),(.069,.12,.133),'iron',DARK,False)
         self.pipe((x,4.24,z),(x,5.7,z),.41,OXIDE,1)
         self.pipe((x,5.7,z),(x+side*3.51,5.7,z),.4,OXIDE,2)
         self.pipe((x+side*3.51,5.7,z),(x+side*3.51,.1,z),.4,OXIDE,3)

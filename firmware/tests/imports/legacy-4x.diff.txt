@@ -1,0 +1,85 @@
+# Synthetic Betaflight 4.x-style diff all example for the Kiln simulator.
+# Not a flight-ready configuration. Do not send to hardware.
+# version
+# Betaflight / EXAMPLE 4.5.1 MSP API 1.46
+batch start
+defaults nosave
+board_name SYNTHETIC_FOUR
+manufacturer_id TEST
+
+# resources, timer map and motor protocol
+resource MOTOR 1 A00
+resource MOTOR 2 A01
+timer A00 AF1
+dma pin A00 0
+mixer QUADX
+feature -RX_PPM
+feature RX_SERIAL
+serial 0 64 115200 57600 0 115200
+beeper -GYRO_CALIBRATED
+map TAER1234
+aux 0 0 0 1700 2100 0 0
+rxrange 0 988 2012
+vtxtable bands 6
+vtx 0 0 0 0 0 900 900
+
+# master
+set craft_name = SYNTHETIC_FOUR
+set gyro_1_align = CW90
+set motor_pwm_protocol = DSHOT600
+set yaw_motors_reversed = ON
+set vbat_max_cell_voltage = 435
+set vbat_min_cell_voltage = 325
+set vbat_warning_cell_voltage = 351
+set osd_displayport_device = MAX7456
+set osd_profile = 2
+set osd_vbat_pos = 18563
+set osd_avg_cell_voltage_pos = 2211
+set osd_warnings_pos = 2404
+set osd_tim_2_pos = 2485
+
+# profile 0
+profile 0
+set p_roll = 52
+set i_roll = 85
+set d_roll = 38
+set f_roll = 130
+set d_min_roll = 27
+
+profile 1
+set p_pitch = 54
+set i_pitch = 89
+set d_pitch = 42
+set f_pitch = 142
+profile 2
+profile 3
+
+# restore original profile selection
+profile 1
+
+# rateprofile 0
+rateprofile 0
+set rates_type = BETAFLIGHT
+set roll_rc_rate = 100
+set pitch_rc_rate = 98
+set yaw_rc_rate = 92
+set roll_srate = 70
+set pitch_srate = 69
+set yaw_srate = 61
+set roll_expo = 15
+set pitch_expo = 14
+set yaw_expo = 12
+set roll_rate_limit = 1250
+
+rateprofile 1
+set rates_type = ACTUAL
+set roll_rc_rate = 13
+set roll_srate = 81
+set roll_expo = 19
+rateprofile 2
+rateprofile 3
+
+# restore original rateprofile selection
+rateprofile 0
+save
+batch end

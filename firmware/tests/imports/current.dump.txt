@@ -1,0 +1,203 @@
+# Synthetic current-style Betaflight dump all example for the Kiln simulator.
+# Not a flight-ready configuration. Do not send to hardware.
+# version
+# Betaflight / EXAMPLE 2025.12.0 MSP API 1.47
+batch start
+board_name SYNTHETIC_NOW
+manufacturer_id TEST
+resource MOTOR 1 A00
+resource MOTOR 2 A01
+timer A00 AF1
+dma pin A00 0
+serial 0 1 115200 57600 0 115200
+feature OSD
+map AETR1234
+aux 0 0 1 1700 2100 0 0
+rxfail 0 a
+vtx 0 0 0 0 0 900 900
+
+# master
+set craft_name = SYNTHETIC_NOW
+set motor_pwm_protocol = DSHOT300
+set gyro_1_align = CW180
+set yaw_motors_reversed = OFF
+set vbat_max_cell_voltage = 430
+set vbat_min_cell_voltage = 329
+set vbat_warning_cell_voltage = 359
+set osd_displayport_device = MSP
+set vcd_video_system = HD
+set osd_profile = 1
+set osd_vbat_pos = 3301
+set osd_avg_cell_voltage_pos = 3333
+set osd_warnings_pos = 2436
+set osd_tim_1_pos = 0
+set osd_tim_2_pos = 3624
+set osd_flymode_pos = 2114
+set osd_current_pos = 2593
+set osd_mah_drawn_pos = 2625
+set osd_crosshairs_pos = 2361
+set osd_craft_name_pos = 2089
+
+# profile 0
+profile 0
+set profile_name = TEST0
+set p_roll = 47
+set p_pitch = 48
+set p_yaw = 49
+set i_roll = 77
+set i_pitch = 78
+set i_yaw = 79
+set d_roll = 23
+set d_pitch = 24
+set d_yaw = 0
+set f_roll = 118
+set f_pitch = 119
+set f_yaw = 120
+set d_max_roll = 41
+set d_max_pitch = 47
+set d_max_yaw = 0
+
+# profile 1
+profile 1
+set profile_name = TEST1
+set p_roll = 50
+set p_pitch = 51
+set p_yaw = 52
+set i_roll = 80
+set i_pitch = 81
+set i_yaw = 82
+set d_roll = 26
+set d_pitch = 27
+set d_yaw = 0
+set f_roll = 121
+set f_pitch = 122
+set f_yaw = 123
+set d_max_roll = 42
+set d_max_pitch = 48
+set d_max_yaw = 0
+
+# profile 2
+profile 2
+set profile_name = TEST2
+set p_roll = 53
+set p_pitch = 54
+set p_yaw = 55
+set i_roll = 83
+set i_pitch = 84
+set i_yaw = 85
+set d_roll = 29
+set d_pitch = 30
+set d_yaw = 0
+set f_roll = 124
+set f_pitch = 125
+set f_yaw = 126
+set d_max_roll = 43
+set d_max_pitch = 49
+set d_max_yaw = 0
+
+# profile 3
+profile 3
+set profile_name = TEST3
+set p_roll = 56
+set p_pitch = 57
+set p_yaw = 58
+set i_roll = 86
+set i_pitch = 87
+set i_yaw = 88
+set d_roll = 32
+set d_pitch = 33
+set d_yaw = 0
+set f_roll = 127
+set f_pitch = 128
+set f_yaw = 129
+set d_max_roll = 44
+set d_max_pitch = 50
+set d_max_yaw = 0
+
+# restore original profile selection
+profile 2
+
+# rateprofile 0
+rateprofile 0
+set rateprofile_name = DEMO0
+set rates_type = BETAFLIGHT
+set roll_rc_rate = 98
+set pitch_rc_rate = 99
+set yaw_rc_rate = 100
+set roll_expo = 18
+set pitch_expo = 19
+set yaw_expo = 20
+set roll_srate = 61
+set pitch_srate = 62
+set yaw_srate = 63
+set roll_rate_limit = 1290
+set pitch_rate_limit = 1291
+set yaw_rate_limit = 1292
+set thr_mid = 50
+set thr_expo = 0
+set throttle_limit_percent = 91
+
+# rateprofile 1
+rateprofile 1
+set rateprofile_name = DEMO1
+set rates_type = ACTUAL
+set roll_rc_rate = 15
+set pitch_rc_rate = 16
+set yaw_rc_rate = 17
+set roll_expo = 21
+set pitch_expo = 22
+set yaw_expo = 23
+set roll_srate = 75
+set pitch_srate = 76
+set yaw_srate = 77
+set roll_rate_limit = 1293
+set pitch_rate_limit = 1294
+set yaw_rate_limit = 1295
+set thr_mid = 50
+set thr_expo = 0
+set throttle_limit_percent = 91
+
+# rateprofile 2
+rateprofile 2
+set rateprofile_name = DEMO2
+set rates_type = BETAFLIGHT
+set roll_rc_rate = 104
+set pitch_rc_rate = 105
+set yaw_rc_rate = 106
+set roll_expo = 24
+set pitch_expo = 25
+set yaw_expo = 26
+set roll_srate = 67
+set pitch_srate = 68
+set yaw_srate = 69
+set roll_rate_limit = 1296
+set pitch_rate_limit = 1297
+set yaw_rate_limit = 1298
+set thr_mid = 50
+set thr_expo = 0
+set throttle_limit_percent = 91
+
+# rateprofile 3
+rateprofile 3
+set rateprofile_name = DEMO3
+set rates_type = ACTUAL
+set roll_rc_rate = 21
+set pitch_rc_rate = 22
+set yaw_rc_rate = 23
+set roll_expo = 27
+set pitch_expo = 28
+set yaw_expo = 29
+set roll_srate = 81
+set pitch_srate = 82
+set yaw_srate = 83
+set roll_rate_limit = 1299
+set pitch_rate_limit = 1300
+set yaw_rate_limit = 1301
+set thr_mid = 50
+set thr_expo = 0
+set throttle_limit_percent = 91
+
+# restore original rateprofile selection
+rateprofile 3
+save
+batch end

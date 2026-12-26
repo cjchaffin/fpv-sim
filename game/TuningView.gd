@@ -1,7 +1,7 @@
 extends RefCounted
 
 const AXIS=["Roll","Pitch","Yaw"]
-const TINT=[Color("d4fc54"),Color("61d9f4"),Color("ffac6d")]
+const TINT=[Color("fff0cf"),Color("dbbaff"),Color("ff995c")]
 
 static func draw(d):
 	var sim=d.sim
@@ -12,6 +12,8 @@ static func draw(d):
 	var wide=d.w-67-x
 	var pad=d.h-88
 	d.title("VIRTUAL AIRCRAFT    /    "+sim.aircraft.name.to_upper(),"FLIGHT CONTROLLER")
+	if fc.active and t.app and t.tab!="app":
+		d.button(d.w-365,143,300,56,"t/launch","Open Betaflight App  ↗",true)
 	d.label("ACTIVE CONTROLLER",66,y+2,15,d.MUTED,d.MONO)
 	d.label("Betaflight" if fc.active else ("Offline" if sim.aircraft.controller=="firmware" else "Independent Acro"),65,y+46,42,d.WHITE,d.TITLE)
 	d.label("2025.12   /   SimITL" if fc.active else ("Check this aircraft’s save." if sim.aircraft.controller=="firmware" else "Built-in Actual rates"),67,y+82,19,d.MUTED)
@@ -23,7 +25,8 @@ static func draw(d):
 		var top=y+216+i*56
 		var selected=t.tab==item
 		var hover=not disabled and d.hit(66,top,372,52,"t/"+item)
-		if selected or hover:d.tile(66,top,372,52,d.LIME if selected else Color("ffffff18"))
+		if selected:d.glass.focus_row(d,Rect2(66,top,372,52))
+		elif hover:d.tile(66,top,372,52,Color("ffffff18"))
 		d.label(["Rates","OSD & voltage","Import settings","Betaflight App"][i],83,top+34,22,Color("7c8b8b") if disabled else (d.INK if selected else d.WHITE),d.BOLD)
 		if not disabled:d.chevron(408,top+26,1,d.INK if selected else d.MUTED,6.)
 	d.line(473,247,473,d.h-68)
@@ -33,7 +36,10 @@ static func draw(d):
 	if sim.aircraft.controller=="firmware" and not fc.active:
 		d.label("Unable to open this virtual controller.",x,y+24,33,d.WHITE,d.TITLE)
 		d.label("Keep your existing files and try a copy with a fresh tune.",x,y+74,21,d.MUTED)
-		d.button(x,y+120,314,54,"t/clean","Create a clean copy",true)
+		var full=sim.saves.airframes.size()>=32
+		d.button(x,y+120,314,54,"t/clean","Create a clean copy",true,full or not sim.saves.allow_write)
+		var reason="Hangar full. Your 32 aircraft are still here." if full else t.last_error
+		if reason!="":d.label(reason,x,y+217,20,d.AMBER,d.BOLD,0,wide)
 		return
 	match t.tab:
 		"rates":rates(d,t,x,y,wide)
@@ -86,17 +92,31 @@ static func rates(d,t,x,y,wide):
 		d.line(ax,cy-135,ax,cy)
 		d.line(x,cy-135*i*.25,x+chart_width,cy-135*i*.25)
 		d.label(str(i*25)+"%",ax,cy+23,14,d.MUTED,d.MONO,1)
-	for i in [2,1,0]:
+	# Identical responses share one trace and one legend entry. Group the
+	# plotted samples, since per-axis firmware limits can split a pair.
+	var curves=[]
+	var names=[]
+	var axes=[]
+	for i in 3:
 		var points=PackedVector2Array()
 		for k in 73:
 			var u=k/72.
 			points.append(Vector2(x+u*chart_width,cy-rate(t,i,u)*135./top))
-		d.draw_polyline(points,TINT[i],2.6,true)
+		var same=curves.find(points)
+		if same>=0:
+			names[same]+=" + "+AXIS[i]
+		else:
+			curves.append(points)
+			names.append(AXIS[i])
+			axes.append(i)
+	for j in range(curves.size()-1,-1,-1):
+		d.draw_polyline(curves[j],TINT[axes[j]],2.6,true)
 	var xx=x+chart_width+40
 	d.label("MID STICK     /     FULL STICK",xx,y+341,15,d.MUTED,d.MONO)
-	for i in 3:
-		var yy=y+380+36*i
-		d.label(AXIS[i],xx,yy,20,TINT[i],d.BOLD)
+	for j in curves.size():
+		var i=axes[j]
+		var yy=y+380+36*j
+		d.label(names[j],xx,yy,20,TINT[i],d.BOLD,0,x+wide-xx-208)
 		d.label("%d     /     %d °/s"%[roundi(rate(t,i,.5)),roundi(rate(t,i,1.))],x+wide,yy,19,d.WHITE,d.MONO,2)
 
 static func osd(d,t,x,y,wide):
@@ -123,6 +143,7 @@ static func osd(d,t,x,y,wide):
 		var dest=corner+Vector2(t.draft_xy)*unit
 		d.draw_rect(Rect2(dest,unit*Vector2(7,1)),d.LIME,false,2.)
 	d.label("Pack voltage",xx,cy+26,28,d.WHITE,d.TITLE)
+	d.label("%.2f V"%t.pack_voltage if t.pack_voltage>0. else "— V",x+wide,cy+26,21,d.LIME,d.MONO,2)
 	d.button(xx,cy+48,remaining,43,"t/volts","Visible   /   Profile 1" if t.volts&2048 else "Hidden   /   Profile 1",bool(t.volts&2048))
 	d.label("Column %d    /    Row %d"%[t.draft_xy.x+1,t.draft_xy.y+1],xx,cy+130,19,d.MUTED,d.BODY,0,remaining)
 	d.line(xx,cy+164,x+wide,cy+164)
@@ -133,9 +154,13 @@ static func osd(d,t,x,y,wide):
 
 static func imports(d,t,x,y,wide):
 	d.marker(x,y+2,"PREVIEW    /    VIRTUAL SETTINGS ONLY")
-	d.button(x,y+27,208,49,"t/file","Choose a file",true)
-	d.button(x+222,y+27,212,49,"t/sample","Try example")
-	d.label("Or drop one CLI or diff text file   /   256 KiB max",x+462,y+58,18,d.MUTED,d.BODY,0,wide-462)
+	if t.allowed:
+		d.button(x,y+27,222,49,"t/discard","Discard preview")
+		d.label("Review the changes below. Apply creates a separate aircraft.",x+250,y+58,18,d.MUTED,d.BODY,0,wide-250)
+	else:
+		d.button(x,y+27,208,49,"t/file","Choose a file",true)
+		d.button(x+222,y+27,212,49,"t/sample","Try example")
+		d.label("Or drop one CLI or diff text file   /   256 KiB max",x+462,y+58,18,d.MUTED,d.BODY,0,wide-462)
 	if t.summary=="":
 		d.label("Bring over your tune",x,y+173,46,d.WHITE,d.TITLE)
 		for i in 4:
@@ -163,10 +188,10 @@ static func link(d,t,x,y,wide):
 	d.marker(x,y+2,"LOCAL CONFIGURATOR    /    VIRTUAL MSP")
 	d.label(("Connected" if fc.clients else "Listening") if online else "Link closed",x,y+87,63,d.LIME if online else d.WHITE,d.TITLE)
 	d.label("ws://127.0.0.1:5761",x,y+136,25,d.WHITE,d.MONO)
-	d.button(x,y+173,240,57,"t/plug","Close link" if online else "Start link",not online)
-	d.button(x+256,y+173,268,57,"t/launch","Open Betaflight App",online,not online or not t.app or t.last_error!="")
+	d.button(x+344,y+173,226,57,"t/plug","Close link" if online else "Start link")
+	d.button(x,y+173,326,57,"t/launch","Open Betaflight App  ↗",true,not t.app)
 	d.line(x,y+270,x+wide,y+270)
-	var rows=["Start the link, then open the App in your browser.","Select the manual network address shown above. Leave physical devices alone.","Save in the App, disconnect, then close the link to return to flight.","This aircraft uses a private virtual controller. Leaving this page closes the link."]
+	var rows=["Open the App to start the virtual link in a separate browser window.","If prompted, connect to the prefilled virtual address above.","Save in the App, disconnect, then close the link to return to flight.","This aircraft uses a private virtual controller. Leaving this page closes the link."]
 	for i in 4:
 		d.label("0"+str(i+1),x,y+320+44*i,18,d.LIME,d.MONO)
 		d.label(rows[i],x+51,y+320+44*i,21,d.WHITE if i<3 else d.MUTED,d.BODY,0,wide-56)

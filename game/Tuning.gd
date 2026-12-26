@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Only reports and whitelisted controller values leave the import preview.
-# The selected source is kept in memory until navigation or a successful apply.
+# A preview is single-use, including when the copy cannot be saved.
 const AXES=["roll","pitch","yaw"]
 const TYPES=["Betaflight","Raceflight","KISS","Actual","Quick"]
 const SAMPLE="""# Kiln FPV example, for the virtual controller only
@@ -30,6 +30,7 @@ var volts=2081
 var draft_xy=Vector2i.ZERO
 var preview_rect=Rect2()
 var texture
+var pack_voltage=0.
 var since_draw=0.
 var text_copy=""
 var report=[]
@@ -61,12 +62,24 @@ func snapshot():
 		warn=fc.warn
 		volts=fc.vbat_pos
 		draft_xy=Vector2i((volts&31)|((volts>>5)&32),(volts>>5)&31)
+	else:
+		warn=0
+		volts=0
+		draft_xy=Vector2i.ZERO
 	dirty=false
 	since_draw=1.
 
-func enter():
-	tab="rates"
+func _clear_controller_view():
+	discard()
+	sim.deck.targets.clear()
+	preview_rect=Rect2()
+	texture=null
+	pack_voltage=0.
 	last_error=""
+
+func enter():
+	_clear_controller_view()
+	tab="rates"
 	snapshot()
 
 func stop_link():
@@ -99,6 +112,7 @@ func poll(dt):
 	since_draw+=dt
 	if tab=="osd" and since_draw>.08:
 		since_draw=0.
+		pack_voltage=sim.core.telemetry().volts
 		var width=1280 if sim.spec.hd else 960
 		var pixels=sim.core.osd_delta(width,720,not texture or texture.get_width()!=width)
 		if not pixels.is_empty():
@@ -106,15 +120,30 @@ func poll(dt):
 			if not texture or texture.get_width()!=width:texture=ImageTexture.create_from_image(frame)
 			else:texture.update(frame)
 
-func change_tab(next):
+func can_leave() -> bool:
+	if dirty:
+		sim.notify("Save settings or Revert before leaving.")
+		return false
+	if allowed:
+		sim.notify("Apply to copy or discard the preview first.")
+		return false
+	return true
+
+func change_tab(next) -> bool:
 	if next!=tab:
+		if not can_leave():return false
+		sim.deck.targets.clear()
+		preview_rect=Rect2()
 		stop_link()
 		discard()
 		snapshot()
 		last_error=""
 		tab=next
+	return true
 
 func start_link():
+	if sim.page!="fc" or tab!="app":return
+	sim.deck.targets.clear()
 	if sim.fc.port>0:
 		stop_link()
 		return
@@ -123,6 +152,7 @@ func start_link():
 	sim.fc=sim.core.controller("connect","",1)
 	if not sim.fc.ok:
 		last_error=sim.fc.status
+		if "bind" in last_error:last_error="Local controller port 5761 is unavailable. Close the other session and retry."
 		return
 	if app:
 		var folder=OS.get_executable_path().get_base_dir()
@@ -134,6 +164,7 @@ func start_link():
 			last_error="App package does not match this build. Keep the original ZIP beside Kiln.exe."
 		elif not app.start(archive):
 			last_error=app.error
+		if not last_error.is_empty():stop_link()
 
 func choose():
 	if not dialog:
@@ -155,11 +186,12 @@ func drop(files):
 	if files.size()!=1:
 		sim.notify("Drop one CLI or diff text file at a time.")
 		return
-	change_tab("import")
+	if not can_leave() or not change_tab("import"):return
 	file_copy(files[0])
 
 func file_copy(path):
 	if sim.page!="fc" or tab!="import" or sim.fc.port or not sim.fc.active:return
+	if not can_leave():return
 	discard()
 	var f=FileAccess.open(path,FileAccess.READ)
 	if not f:
@@ -181,6 +213,7 @@ func file_copy(path):
 	preview(decoded,path.get_file().left(64))
 
 func preview(value:String,source:String):
+	if not can_leave():return
 	discard()
 	last_error=""
 	if sim.page!="fc" or tab!="import" or not sim.fc.active or sim.fc.port:return
@@ -189,6 +222,7 @@ func preview(value:String,source:String):
 	allowed=result.ok
 	if allowed:text_copy=value
 	else:last_error=result.status
+	sim.deck.targets.clear()
 	show_report(result.report)
 
 func show_report(lines):
@@ -197,26 +231,50 @@ func show_report(lines):
 	report_index=0
 
 func apply_copy():
-	if not allowed or not sim.fc.active or sim.fc.port or text_copy=="":return
-	# Make a verified clone first. Never execute a text file against the original.
-	var before=sim.saves.index
-	sim.core.controller("close","",0)
-	var copied=sim.saves.duplicate_active()
-	sim.rebuild()
-	if not copied or sim.saves.index==before or not sim.fc.active:
-		last_error="Could not create an independent aircraft. Original preserved."
+	if sim.page!="fc" or tab!="import" or not allowed or text_copy=="":return
+	if not sim.fc.active or sim.fc.port:return
+	_copy_controller(false)
+
+func _copy_failed(reason:String):
+	# Main has already restored the original selection and reopened its controller.
+	snapshot()
+	last_error=reason if not reason.is_empty() else "Could not save the new aircraft."
+	sim.notify("Copy failed. Original retained.")
+
+func _copy_controller(fresh:bool):
+	var original=sim.aircraft.id
+	var contents=text_copy
+	var source=filename
+	var receipt=""
+	_clear_controller_view()
+	if not sim.begin_copy(fresh):
+		_copy_failed(sim.copy_error)
 		return
-	var result=sim.core.controller("apply",text_copy,0)
-	show_report(result.report)
-	text_copy=""
-	allowed=false
-	if not result.ok:
-		last_error=result.status
+	if sim.aircraft.id==original or not sim.fc.active:
+		sim.abort_copy()
+		_copy_failed("Could not open a separate virtual controller.")
 		return
-	last_error=""
-	sim.fc=result
+	if not fresh:
+		var result=sim.core.controller("apply",contents,0)
+		if not result.ok or not result.active:
+			sim.abort_copy()
+			_copy_failed(result.status)
+			return
+		sim.fc=result
+		receipt=result.report
+	# Only publish the new aircraft and report once its settings have persisted.
+	if not sim.commit_copy():
+		_copy_failed(sim.copy_error)
+		return
+	if fresh:
+		tab="rates"
+		snapshot()
+		sim.notify("Fresh virtual controller on a new copy.")
+		return
 	sim.reset_craft()
 	snapshot()
+	filename=source
+	show_report(receipt)
 	sim.notify("Imported into "+sim.aircraft.name+". Original preserved.")
 
 func tune_script():
@@ -278,11 +336,16 @@ func press(id):
 		"save":save()
 		"undo":snapshot()
 		"plug":start_link()
-		"launch":
-			if app and sim.fc.port and app.url!="" and last_error=="":
-				if OS.shell_open(app.url)!=OK:sim.notify("Could not open the default browser.")
+		"launch":sim.deck.glass.open_window(sim)
+		"discard":
+			if tab!="import":return
+			discard()
+			last_error=""
+			sim.deck.targets.clear()
+			sim.note=""
 		"sample":preview(SAMPLE,"Kiln example   /   6S Actual")
-		"file":choose()
+		"file":
+			if can_leave():choose()
 		"prev","next":
 			report_index=clampi(report_index+(-1 if id=="prev" else 1),0,maxi(0,ceili(float(report.size())/PER_PAGE)-1))
 		"importcopy":apply_copy()
@@ -294,9 +357,5 @@ func press(id):
 			warn=clampi(warn+(-1 if id.ends_with("-") else 1),maxi(100,sim.fc.critical),500)
 			dirty=true
 		"clean":
-			sim.core.controller("close","",0)
-			var copied=sim.saves.duplicate_active(true)
-			if copied:sim.saves.active().controller="firmware"
-			sim.rebuild()
-			enter()
-			sim.notify("Fresh virtual controller on a new copy." if copied else "Could not create another aircraft.")
+			if sim.page!="fc" or sim.fc.port or (app and not app.url.is_empty()):return
+			_copy_controller(true)

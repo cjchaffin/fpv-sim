@@ -65,6 +65,10 @@ BF_API const char *bf_arm_reason(void); // empty when no inhibit flags
 
 // Open an isolated profile directory (absolute UTF-8), or switch while disarmed.
 // hd=0 for analog, hd=1 for HD. Each profile stores both layouts and a shared tune.
+// Use the exact token ":demo:" for a fresh memory-only stock controller.
+// A demo never writes an EEPROM or layout, accepts no settings imports, and
+// cannot start Configurator. bf_close discards it. Re-open the normal profile
+// to restore pilot settings. bf_reset keeps the active profile mode.
 // All int functions return BF_OK on success unless documented otherwise.
 BF_API int bf_open(const char *profile_dir, int hd);
 BF_API void bf_close(void);

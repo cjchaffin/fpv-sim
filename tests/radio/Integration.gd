@@ -8,6 +8,12 @@ var failed=[]
 func _initialize() -> void:
 	call_deferred("exercise")
 
+func isolated():
+	var path=OS.get_user_data_dir().replace("\\","/")
+	var fixture=OS.get_environment("KILN_RADIO_ROOT").replace("\\","/")
+	if path!=fixture or path.get_file()!="RadioQAFixture" or DisplayServer.get_name()!="headless":return false
+	return not DirAccess.dir_exists_absolute("user://aircraft") and not FileAccess.file_exists(Profiles.FILE) and not FileAccess.file_exists(Profiles.FILE+".bak")
+
 func expect(ok,label):
 	if ok:passed+=1
 	else:failed.append(label);print("QA_FAIL ",label)
@@ -24,10 +30,20 @@ func tap(k):
 	key(k,true)
 	key(k,false)
 
+# Deliberate presses queued between the same two flight samples. These are
+# separate key-down/up events, distinct from a key held through OS repeat.
+func burst(count):
+	for i in count:tap(KEY_F)
+
 # Synthetic packet layout is X Y Z R U V and a button mask. The scenario uses
 # inverted Z throttle, R yaw, inverted Y pitch, X roll and U as an arm switch.
 func sample(data, slot=0, online=1):
 	g.rx=g.core.receiver("fixture",str(online)+" "+data,slot)
+
+func unplug_after(reads):
+	# The packet injection itself performs one native read. Leave the UI's
+	# cached status alone so only the next actual device poll can see loss.
+	g.core.receiver("fixture","1 0 0 1 0 1 0 0 "+str(reads+1),0)
 
 func hold(data, slot=0):
 	sample(data,slot)
@@ -92,6 +108,10 @@ func keyboard():
 	tap(KEY_ENTER)
 	frames(70)
 	expect(g.page=="flight" and g.sampled.ready,"keyboard centered")
+	for count in [2,3]:
+		burst(count)
+		frames(24)
+		expect(not g.sampled.armed and not g.state.armed and g.sampled.ready,"ignore "+str(count)+" queued arm presses")
 	key(KEY_SPACE,true)
 	tap(KEY_F)
 	frames(22)
@@ -125,15 +145,20 @@ func keyboard():
 	frames(10)
 	expect(g.state.tick>frozen and g.state.armed,"keyboard rearm")
 	expect(g.player.playing and g.audio_frames>sent,"audio restarts after rearm")
-	tap(KEY_F)
+	burst(2)
 	frames(12)
-	expect(not g.state.armed and g.sampled.sticks.w==0,"keyboard power off")
+	expect(not g.state.armed and g.sampled.sticks.w==0,"multiple presses while armed still cut keyboard power")
 	tap(KEY_R)
 	expect(not g.state.armed and g.state.rpm==Vector4.ZERO and g.state.tick==0,"keyboard reset")
 	frames(65)
 	tap(KEY_F)
+	var repeated=InputEventKey.new()
+	repeated.pressed=true
+	repeated.keycode=KEY_F
+	repeated.echo=true
+	g._input(repeated)
 	frames(1)
-	expect(g.sampled.armed,"first F edge arms")
+	expect(g.sampled.armed,"one F edge with OS echo arms")
 	tap(KEY_F)
 	frames(12)
 	expect(not g.sampled.armed and not g.state.armed,"next-sample F edge disarms")
@@ -141,7 +166,7 @@ func keyboard():
 	g.action("back")
 	print("QA_KEYBOARD ",g.aircraft.controller," ",passed)
 
-func click_radio_button(id):
+func click_button(id):
 	# Use the actual hit boxes drawn for this step, including after an automatic capture.
 	g.deck.queue_redraw()
 	await process_frame
@@ -181,12 +206,12 @@ func calibrate():
 	sample(steps[0])
 	polls(230)
 	expect(not g.rx.calibrating and g.rx.step==0,"preview does not start on its own")
-	await click_radio_button("calibrate")
+	await click_button("calibrate")
 	polls(210)
 	sample(steps[1])
 	polls(150)
 	expect(g.rx.step==1 and g.rx.held>1.4,"partial hold before reset")
-	await click_radio_button("calibrate")
+	await click_button("calibrate")
 	expect(g.rx.calibrating and g.rx.step==0 and g.rx.held==0,"mouse reset clears draft and timer")
 	# An extra centered auxiliary channel can mask low throttle on an unknown radio.
 	sample(steps[2])
@@ -244,10 +269,10 @@ func calibrate():
 	expect(g.rx.step==1 and g.rx.held==0,"partial travel waits")
 	tap(KEY_ENTER)
 	expect(g.rx.step==2,"manual short travel fallback")
-	await click_radio_button("cancel")
+	await click_button("cancel")
 	expect(g.rx.calibrated and g.rx.preset==saved and g.rx.bound and g.radio_active,"transactional mouse cancel")
 	sample(steps[2])
-	await click_radio_button("calibrate")
+	await click_button("calibrate")
 	expect(not g.rx.calibrated and not g.radio_active and g.rx.calibrating,"saved profile suspended during center")
 	polls(220)
 	expect(g.rx.step==0 and g.rx.held==0,"known throttle at low stop cannot count as center")
@@ -289,6 +314,23 @@ func radio_flight():
 	sample("0 0 1 0 -1 0 0")
 	frames(33)
 	expect(g.sampled.ready,"switch low ready")
+	tap(KEY_F)
+	frames(25)
+	expect(g.sampled.ready and not g.sampled.armed and not g.state.armed,"F cannot arm a bound receiver")
+	for count in [1,2,3]:
+		sample("0 0 1 0 -1 0 0")
+		frames(26)
+		sample("0 0 1 0 1 0 0")
+		burst(count)
+		frames(12)
+		expect(not g.sampled.armed and not g.state.armed,"switch veto with "+str(count)+" F presses")
+	sample("0 0 1 0 0 0 0")
+	frames(28)
+	sample("0 0 1 0 1 0 0")
+	frames(12)
+	expect(not g.sampled.armed and not g.sampled.ready,"middle switch position does not satisfy OFF")
+	sample("0 0 1 0 -1 0 0")
+	frames(30)
 	sample("0 0 1 0 1 0 0")
 	frames(12)
 	expect(g.state.armed,"switch rising edge arms")
@@ -308,9 +350,9 @@ func radio_flight():
 	sample("0 0 1 0 1 0 0")
 	frames(8)
 	expect(g.state.armed and g.state.tick>frozen,"radio resumes only on rising edge")
-	tap(KEY_F)
+	burst(2)
 	frames(8)
-	expect(not g.state.armed,"F disarms bound radio")
+	expect(not g.state.armed,"multiple F presses disarm bound radio")
 	frames(35)
 	expect(not g.state.armed,"switch stuck on after emergency disarm")
 	sample("0 0 1 0 -1 0 0")
@@ -340,8 +382,62 @@ func radio_flight():
 	g.action("back")
 	print("QA_RADIO_FLIGHT ",passed)
 
+func reconnect():
+	sample("0 0 1 0 -1 0 0")
+	g.action("radio")
+	g.action("scan")
+	expect(g.radio_active and g.rx.connected and g.rx.bound and g.rx.preset==g.pilot.radio,"explicit rescan restores saved receiver")
+	g.action("back")
+
+func transition_loss():
+	for command in [KEY_ENTER,KEY_ESCAPE,KEY_R,"reset","resume"]:
+		for reads in [0,1]:
+			sample("0 0 1 0 -1 0 0")
+			tap(KEY_ENTER)
+			frames(45)
+			sample("0 0 1 0 1 0 0")
+			frames(20)
+			expect(g.page=="flight" and g.state.armed,"armed before disconnect")
+			tap(KEY_ESCAPE)
+			var label=str(command)+" after "+str(reads)+" valid polls"
+			var tick=g.state.tick
+			var pose=g.state.p
+			unplug_after(reads)
+			if command is String:await click_button(command)
+			else:tap(command)
+			expect(g.page=="pause" and not g.radio_active and "reconnect" in g.note.to_lower(),"block "+label)
+			expect(g.pending_hold and not g.player.playing and g.state.tick==tick and g.state.p==pose,"preserve frozen flight "+label)
+			if reads==1:expect(not g.sampled.ok,"loss after fresh status "+label)
+			sample("0 0 1 0 -1 0 0")
+			tap(KEY_ENTER)
+			tap(KEY_R)
+			expect(g.page=="pause" and g.state.tick==tick and not g.radio_active,"replug needs rescan "+label)
+			reconnect()
+	for reads in [0,1,2]:
+		var count=g.pilot.launches
+		unplug_after(reads)
+		tap(KEY_ENTER)
+		expect(g.page=="radio" and g.pilot.launches==count and not g.player.playing,"failed launch poll "+str(reads))
+		reconnect()
+	# Reset from active flight can also precede the next normal frame.
+	tap(KEY_ENTER)
+	frames(30)
+	var frozen=g.state.tick
+	unplug_after(0)
+	tap(KEY_R)
+	expect(g.page=="pause" and g.state.tick==frozen and not g.radio_active,"freeze on loss during live reset")
+	reconnect()
+	print("QA_TRANSITION_LOSS ",g.aircraft.controller," ",passed)
+
+func switch_controller():
+	var previous=g.aircraft.controller
+	g.action("fc")
+	g.action("controller")
+	expect(g.page=="fc" and g.aircraft.controller!=previous,"switch via the controller page")
+	g.action("back")
+
 func exercise():
-	if OS.get_user_data_dir().get_file() != "RadioQAFixture" or DisplayServer.get_name() != "headless":
+	if not isolated():
 		push_error("Run only through the isolated radio integration harness.")
 		quit(1)
 		return
@@ -349,7 +445,7 @@ func exercise():
 	print("QA_USER ",OS.get_user_data_dir())
 	launch_pads()
 	keyboard()
-	g.action("controller")
+	switch_controller()
 	launch_pads()
 	keyboard()
 	var profile=await calibrate()
@@ -366,8 +462,10 @@ func exercise():
 	g.action("scan")
 	g.action("back")
 	radio_flight()
-	g.action("controller")
+	await transition_loss()
+	switch_controller()
 	radio_flight()
+	await transition_loss()
 	await close()
 	print("QA_RESULT ",passed," passed, defects ",failed)
 	quit(0 if failed.is_empty() else 1)

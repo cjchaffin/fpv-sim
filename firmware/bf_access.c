@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "platform.h"
+#include "common/filter.h"
 #include "config/config.h"
 #include "config/config_eeprom.h"
 #include "drivers/osd.h"
@@ -50,6 +51,11 @@ void sim_read_settings(bf_settings *out)
     out->hd = vcdProfile()->video_system == VIDEO_SYSTEM_HD;
 }
 
+int sim_max_cell_voltage(void)
+{
+    return batteryConfig()->vbatmaxcellvoltage;
+}
+
 void sim_read_telemetry(bf_output *out)
 {
     for (int n = 0; n != 3; ++n) {
@@ -58,6 +64,12 @@ void sim_read_telemetry(bf_output *out)
         out->gyro_dps[n] = sign * gyro.gyroADCf[n];
     }
     out->battery_state = getVoltageState();
+}
+
+void sim_reset_throttle_filter(void)
+{
+    pt3Filter_t *filter = &getRcSmoothingData()->filterSetpoint[THROTTLE];
+    pt3FilterInit(filter, filter->k);
 }
 
 void sim_disarm(void)

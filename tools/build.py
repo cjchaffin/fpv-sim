@@ -1,13 +1,65 @@
 """Stage an isolated Windows build. No editor or compiler intermediates enter the project."""
 import argparse
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SITE = ('Northbank.site','Northbank-canopy.png','Northbank-ground.site','Northbank-light.site')
+GAME_TYPES = {'.gd','.gdshader','.gdextension','.godot','.tscn','.tres','.res','.ttf',
+              '.jpg','.hdr','.png','.svg','.glb','.webp','.ogg','.wav','.json','.csv'}
+
+def checksum(path):
+    h=hashlib.sha256()
+    with path.open('rb') as file:
+        for chunk in iter(lambda:file.read(1<<20),b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+def inventory(folder):
+    return {p.relative_to(folder).as_posix():checksum(p)
+            for p in sorted(folder.rglob('*')) if p.is_file()}
+
+def native_id(work,project,firmware):
+    files={'sources':inventory(ROOT/'src'),'bindings':checksum(ROOT/'tools/bindings.json'),
+           'module':checksum(project/'bin/kiln.dll')}
+    if firmware:
+        files['controller']={name:checksum(work/'firmware/b'/name)
+                             for name in ('bf_flight.dll','bf_flight.lib')}
+        files['api']=checksum(ROOT/'firmware/bf_flight.h')
+        if checksum(project/'bin/bf_flight.dll')!=files['controller']['bf_flight.dll']:
+            raise ValueError('Mismatched virtual controller. Rebuild without --no-compile.')
+    return files
+
+def export_project(work,project,build_id,firmware):
+    # Development imports are incremental. Build each export in a clean tree
+    # so removed assets, test scripts and local files cannot survive a sync.
+    clean=work/'out'/build_id
+    clean.mkdir(parents=True,exist_ok=False)
+    source=ROOT/'game'
+    for p in source.rglob('*'):
+        name=p.relative_to(source)
+        if p.is_symlink() or not p.resolve().is_relative_to(source.resolve()):
+            raise ValueError(f'Link in project source: {name}')
+        if not p.is_file() or any(s.startswith('.') for s in name.parts):
+            continue
+        if p.suffix.lower() not in GAME_TYPES:
+            raise ValueError(f'Unexpected file in game source: {name}')
+        dst=clean/name
+        dst.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(p,dst)
+    for name in (*SITE,'BuildInfo.gd','export_presets.cfg','bin/kiln.dll'):
+        dst=clean/name
+        dst.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(project/name,dst)
+    if firmware:
+        shutil.copy2(project/'bin/bf_flight.dll',clean/'bin')
+    return clean
 
 def prepare(work):
     if not work.is_absolute() or ROOT in work.parents or work.name != 'work':
@@ -63,6 +115,15 @@ def compile_native(work,project,firmware):
     out=run(['cmd.exe','/D','/C','build.cmd'],work/'native.log',target)
     print(out[-700:],flush=True)
 
+def bake_light(work):
+    source=ROOT/'tools/site/Skylight.cpp'
+    tool=work/'sky.exe'
+    if not tool.is_file() or tool.stat().st_mtime_ns<source.stat().st_mtime_ns:
+        command = f'@call "{msvc()}" >nul || exit /b 1\n@cl /nologo /EHsc /O2 /std:c++17 /MT /W4 /utf-8 "{source}" /Fe:sky.exe\n'
+        (work/'sky.cmd').write_text(command,encoding='utf8')
+        run(['cmd.exe','/D','/C','sky.cmd'],work/'sky-build.log',work)
+    print(run([tool,'Northbank.site','Northbank-light.site'],work/'sky.log',work).strip())
+
 def sync(src,dst):
     for file in src.rglob('*'):
         if file.is_file():
@@ -80,8 +141,12 @@ def main():
     ap.add_argument('--no-import',action='store_true')
     ap.add_argument('--world',action='store_true')
     options=ap.parse_args()
+    if options.export is not None and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*',options.export):
+        ap.error("Use a simple, new build name.")
     work=options.work.resolve()
     prepare(work)
+    if options.export and any((work/d/options.export).exists() for d in ('stage','out')):
+        raise FileExistsError('Choose a new candidate ID. Previous builds are retained.')
     engine=work/'engine'
     exe=engine/'Godot_v4.8-stable_win64_console.exe'
     project=work/('sim-bf' if options.firmware else 'sim')
@@ -90,12 +155,17 @@ def main():
     companion=work/'bf-app/Betaflight-App.zip'
     digest=hashlib.sha256(companion.read_bytes()).hexdigest() if options.firmware and companion.is_file() else ''
     (project/'BuildInfo.gd').write_text('extends RefCounted\nconst COMPANION="'+digest+'"\n',encoding='utf8')
+    receipt=work/('native-bf.json' if options.firmware else 'native.json')
     if not options.no_compile:
         compile_native(work,project,options.firmware)
-    if options.world:
+        receipt.write_text(json.dumps(native_id(work,project,options.firmware),indent=2),encoding='utf8')
+    elif options.export and (not receipt.is_file() or json.loads(receipt.read_text(encoding='utf8'))!=native_id(work,project,options.firmware)):
+        raise ValueError('Native source or module changed. Rebuild without --no-compile.')
+    if options.world or options.export:
         run([sys.executable,'-B',ROOT/'tools/site/generate.py',work/'Northbank.site'],work/'site.log')
         print((work/'site.log').read_text()[-600:])
-    for asset in ('Northbank.site','Northbank-canopy.png'):
+        bake_light(work)
+    for asset in SITE:
         if (work/asset).is_file():
             shutil.copy2(work/asset,project)
     cfg=(ROOT/'tools/export.cfg').read_text().replace('@TEMPLATES@',(engine/'templates').as_posix())
@@ -104,7 +174,9 @@ def main():
         run([exe,'--headless','--path',project,'--import'],work/'import.log',timeout=480)
     print("Ready",project,flush=True)
     if options.export:
-        if not all(c.isalnum() or c in '.-_' for c in options.export) or options.export in ('.','..'):raise ValueError("Bad version")
+        project=export_project(work,project,options.export,options.firmware)
+        source=inventory(project)
+        run([exe,'--headless','--path',project,'--import'],work/'clean-import.log',timeout=480)
         stage=work/'stage'/options.export
         stage.mkdir(exist_ok=False,parents=True)
         run([exe,'--headless','--path',project,'--export-release','Windows Desktop',stage/'Kiln.exe'],work/'export.log')
@@ -116,6 +188,8 @@ def main():
                     raise RuntimeError("Companion changed during export")
         if (ROOT/'licenses').is_dir(): sync(ROOT/'licenses',stage/'Licenses')
         if options.firmware: sync(ROOT/'firmware/licenses',stage/'Licenses/Firmware')
+        evidence={'build':options.export,'inputs':source,'outputs':inventory(stage)}
+        (work/'out'/(options.export+'.json')).write_text(json.dumps(evidence,indent=2),encoding='utf8')
         print('Exported',stage,[(p.name,p.stat().st_size) for p in stage.iterdir()])
 
 if __name__=='__main__':main()

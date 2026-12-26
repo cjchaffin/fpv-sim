@@ -26,12 +26,55 @@ var solids:int
 var failures:Array=[]
 var batches:int
 var tri_count:int
+var sky_field:ImageTexture3D
+var sky_floor:ImageTexture
+var occlusion:ImageTexture
+
+func read_floor_layer(f:FileAccess,n:int):
+	var source=Image.create_from_data(n,n,false,Image.FORMAT_R8,f.get_buffer(n*n))
+	source.generate_mipmaps()
+	return ImageTexture.create_from_image(source)
+
+func read_lighting():
+	var f=FileAccess.open("res://Northbank-light.site",FileAccess.READ)
+	if not f or f.get_buffer(4).get_string_from_ascii()!="KL02":return false
+	var n=f.get_32()
+	var count=f.get_32()
+	var apron=f.get_32()
+	if n!=512 or count!=40 or apron!=2048 or f.get_length()!=16+n*n*count+apron*apron*2:
+		return false
+	var images:Array[Image]=[]
+	for i in count:images.append(Image.create_from_data(n,n,false,Image.FORMAT_R8,f.get_buffer(n*n)))
+	sky_field=ImageTexture3D.new()
+	if sky_field.create(Image.FORMAT_R8,n,n,count,false,images)!=OK:return false
+	sky_floor=read_floor_layer(f,apron)
+	occlusion=read_floor_layer(f,apron)
+	return true
 
 func material(key:String):
 	if mats.has(key):
 		return mats[key]
 	var m
-	if key=="canopy":
+	if key=="yard":
+		m=ShaderMaterial.new()
+		m.shader=preload("res://site/Ground.gdshader")
+		var file=FileAccess.open("res://Northbank-ground.site",FileAccess.READ)
+		if not file or file.get_buffer(4).get_string_from_ascii()!="KG01":
+			push_error("Rebuild Northbank with the service-road layer.")
+			return StandardMaterial3D.new()
+		var n=file.get_32()
+		if n not in [1024,2048,4096] or file.get_length()!=8+4*n*n:
+			push_error("Invalid ground weights.")
+			return StandardMaterial3D.new()
+		var sheet=Image.create_from_data(n,n,false,Image.FORMAT_RGBA8,file.get_buffer(4*n*n))
+		sheet.generate_mipmaps()
+		m.set_shader_parameter("grade",ImageTexture.create_from_image(sheet))
+		var names=["worn_asphalt","damaged_concrete_floor_02","leafy_grass","cracked_concrete"]
+		var ids=["asphalt","slab","meadow","split"]
+		for j in names.size():
+			for channel in ["diff","nor_gl"]:
+				m.set_shader_parameter(ids[j]+"_"+channel,load("res://surface/"+names[j]+"_"+channel+"_1k.jpg"))
+	elif key=="canopy":
 		m=ShaderMaterial.new()
 		m.shader=load("res://site/Canopy.gdshader")
 		m.set_shader_parameter("leaves",load("res://Northbank-canopy.png"))
@@ -42,17 +85,18 @@ func material(key:String):
 		m.set_shader_parameter("leaves",load("res://surface/"+file+"_diff_1k.jpg"))
 		m.set_shader_parameter("cutout",load("res://surface/"+file+"_alpha_1k.jpg"))
 		m.set_shader_parameter("light_level",2.3 if key=="tuft" else (1.65 if key=="ivy" else 1.55))
-	elif key in ["lamp","glass","bark"]:
+	elif key=="glass":
+		m=ShaderMaterial.new()
+		m.shader=preload("res://site/Glass.gdshader")
+		m.set_shader_parameter("frost",preload("res://surface/concrete_wall_006_diff_1k.jpg"))
+		m.set_shader_parameter("ripples",preload("res://surface/metal_plate_nor_gl_1k.jpg"))
+	elif key in ["lamp","bark"]:
 		m=StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo=true
 		if key=="lamp":
 			m.emission_enabled=true
 			m.emission=Color("ffbf76")
 			m.emission_energy_multiplier=3.3
-		if key=="glass":
-			m.metallic=.54
-			m.roughness=.25
-			m.albedo_color=Color(.58,.71,.8)
 		if key=="bark":
 			m.albedo_texture=preload("res://surface/pine_tree_01_bark_diff_1k.jpg")
 			m.roughness=.92
@@ -73,6 +117,11 @@ func material(key:String):
 		m.set_shader_parameter("age",a[5])
 		m.set_shader_parameter("tint_mix",a[6])
 		m.set_shader_parameter("kind",1 if key in ["floor","crack","asphalt"] else 0)
+	if key=="yard" or MATERIALS.has(key):
+		m.set_shader_parameter("sky_floor",sky_floor)
+		m.set_shader_parameter("contact",occlusion)
+	if MATERIALS.has(key):
+		m.set_shader_parameter("sky_field",sky_field)
 	mats[key]=m
 	return m
 
@@ -83,6 +132,9 @@ func build(core,render=true):
 		push_error("Site file is missing or incompatible.")
 		return false
 	meta=JSON.parse_string(f.get_buffer(f.get_32()).get_string_from_utf8())
+	if render and not read_lighting():
+		push_error("Rebake the static Northbank light field.")
+		return false
 	core.clear_site()
 	batches=f.get_32()
 	for i in batches:
@@ -164,23 +216,23 @@ func lighting():
 	env.sky_rotation.y=deg_to_rad(45.)
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color=Color("adbdc9")
-	env.ambient_light_energy=.70
+	env.ambient_light_energy=.66
 	env.ambient_light_sky_contribution=.60
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure=1.0
-	env.tonemap_white=4.8
+	env.tonemap_exposure=.93
+	env.tonemap_white=6.4
 	env.fog_enabled=true
-	env.fog_density=.00185
-	env.fog_aerial_perspective=.36
-	env.fog_light_color=Color("bbc4c9")
-	env.fog_light_energy=.81
+	env.fog_density=.00107
+	env.fog_aerial_perspective=.44
+	env.fog_light_color=Color("a6bac6")
+	env.fog_light_energy=.72
 	env.fog_sky_affect=.16
-	env.fog_sun_scatter=.12
+	env.fog_sun_scatter=.09
 	env.ssao_enabled=true
-	env.ssao_radius=1.87
-	env.ssao_intensity=2.63
-	env.ssao_detail=.58
-	env.ssao_light_affect=.34
+	env.ssao_radius=1.21
+	env.ssao_intensity=3.18
+	env.ssao_detail=1.04
+	env.ssao_light_affect=.43
 	env.glow_enabled=true
 	env.glow_intensity=.32
 	env.glow_strength=.72
@@ -189,8 +241,8 @@ func lighting():
 	add_child(world)
 	sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-23,-42,0)
-	sun.light_color=Color("ffdfb0")
-	sun.light_energy=3.45
+	sun.light_color=Color("ffdfb5")
+	sun.light_energy=3.89
 	sun.shadow_enabled=true
 	sun.shadow_bias=.043
 	sun.shadow_normal_bias=.66
@@ -201,3 +253,19 @@ func lighting():
 	sun.directional_shadow_blend_splits=true
 	sun.light_angular_distance=.42
 	add_child(sun)
+	# Surviving sodium work lights pick out columns on either side of the
+	# aisle. The fixtures themselves are already part of the structure.
+	for z in [-24,-8,0,16,24]:
+		for s in [-1,1]:
+			if (s==1 and z==-8) or (s==-1 and z==16):continue
+			var spot=SpotLight3D.new()
+			spot.position=Vector3(s*9,13.49,z)
+			spot.rotation_degrees.x=-90
+			spot.spot_angle=44
+			spot.spot_angle_attenuation=.74
+			spot.spot_range=16.
+			spot.spot_attenuation=.95
+			spot.light_color=Color("ffbf79")
+			spot.light_energy=.98
+			spot.light_specular=.58
+			add_child(spot)

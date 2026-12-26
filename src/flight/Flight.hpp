@@ -183,6 +183,47 @@ public:
         state.specificForce += state.attitude.inverseRotate(deltaVelocityWorld / dt);
     }
 
+    // After the normal impulse, before rigid sliding friction. The host passes
+    // one shared friction budget in N s and applies at most the remainder.
+    // worldNormal is the unit contact normal pointing away from the obstacle.
+    double rotorContact(int motor, Vec3 worldNormal, double frictionBudgetNs) {
+        State& s = state;
+        const Config& c = config;
+        if (motor < 0 || motor >= 4 || s.rpm[motor] <= 0 || frictionBudgetNs <= 0)
+            return frictionBudgetNs;
+
+        // The collision proxy is a sphere. Only its equator can hit a blade.
+        // The catalog's largest 5-inch prop envelope is 7 mm thick.
+        const Vec3 rim = s.attitude.inverseRotate(worldNormal) * (-0.0127*c.propInches);
+        constexpr double halfThicknessM = 0.0035;
+        const double overlap = 1 - sq(rim.y/halfThicknessM);
+        if (overlap <= 0) return frictionBudgetNs;
+        const Vec3 tangent = Vec3{0,1,0}.cross(rim);
+        const double radius = tangent.length();
+        if (radius <= 0) return frictionBudgetNs;
+        const Vec3 direction = tangent * (spin(motor)/radius);
+
+        // The hub transmits force and bending moment to the frame. The part
+        // of the rim moment about the spindle slows the rotor.
+        const Vec3 hub = motorLocation(motor) - c.cg;
+        Vec3 moment = (hub + rim).cross(direction);
+        moment.y = hub.cross(direction).y;
+        Vec3 angular;
+        for (int j = 0; j < 3; ++j) angular[j] = moment[j]/c.inertia[j];
+        const double omega = s.rpm[motor]*(2*pi/60);
+        const double slip = s.attitude.inverseRotate(s.velocity).dot(direction)
+                          + s.omega.dot(moment) + radius*omega;
+        if (slip <= 0) return frictionBudgetNs;
+
+        const double inverseMass = 1/c.massKg + moment.dot(angular) + sq(radius)/c.rotorInertia;
+        const double stop = omega*c.rotorInertia/radius;
+        const double impulse = (std::min)({frictionBudgetNs*overlap, slip/inverseMass, stop});
+        s.velocity -= s.attitude.rotate(direction)*(impulse/c.massKg);
+        s.omega -= angular*impulse;
+        s.rpm[motor] *= (std::max)(0.0, 1 - impulse/stop);
+        return frictionBudgetNs - impulse;
+    }
+
     double hoverThrottle() const {
         const Prop p(config);
         const double n = std::sqrt(config.massKg * gravity / (4*p.kT));
@@ -241,7 +282,8 @@ public:
             const Vec3 arm = motorLocation(i) - c.cg;
             const Vec3 inflow = air + s.omega.cross(arm);
             const double n0 = s.rpm[i] / 60.0;
-            const double advance = bounded(inflow.y / (n0*p.diameter + 1.0), -0.55, 1.1);
+            const double advance = bounded(inflow.y /
+                (n0*(inflow.y > 0 ? p.axialLength : p.diameter) + 1.0), -0.55, 1.1);
             const double load = p.load(n0)*(1 - 0.46*advance) + friction(n0);
             const double drive = p.ktMotor*s.phaseA[i];
             const double n1 = (std::max)(0.0, n0 + dt*(drive - load)/(2*pi*c.rotorInertia));
@@ -251,7 +293,7 @@ public:
             const double disturbed = s.wash > 0 ? 1 - s.wash*(0.095 + 0.075*std::sin(
                 (86.0 + i*13.0)*dt*static_cast<double>(s.tick) + i*2.23)) : 1;
             s.thrustN[i] = p.kT*n*n*lift*disturbed*s.groundGain;
-            const double h = -0.000045*n;
+            const double h = -p.lateral*n;
             const Vec3 rotorForce{h*inflow.x, s.thrustN[i], h*inflow.z};
             force += rotorForce;
             torque += arm.cross(rotorForce);
@@ -326,13 +368,20 @@ private:
         }
     };
     struct Prop {
-        double diameter, kT, kQ, ktMotor;
+        double diameter, axialLength, lateral, kT, kQ, ktMotor;
         bool fitted;
         explicit Prop(const Config& c) {
             diameter = 0.0254*c.propInches;
             fitted = c.xing5140Fit;
             const double ratio = (c.pitchInches/c.propInches) / (4.3/5.1);
             const double solidity = 1 + 0.21*(c.blades - 3);
+            // Relative positive-advance trend from the UIUC APC Sport data
+            // in docs/Flight.md. Keep the reference prop and descent unchanged.
+            axialLength = diameter * (1 + 0.65*(ratio - 1));
+            // First-order crossflow force scales with air density, blade area,
+            // tip speed and transverse airspeed. Retain the stock coefficient.
+            const double size = c.propInches/5.1;
+            lateral = 0.000045*(c.airDensity/1.225)*solidity*size*size*size;
             const double scale = solidity*c.airDensity*sq(diameter*diameter);
             kT = scale * (fitted ? Bench5140::ct : 0.147*(0.48 + 0.52*ratio));
             kQ = scale * diameter / (2*pi) * (fitted ? 1.0 : 0.082*(0.15 + 0.85*ratio));
@@ -462,15 +511,18 @@ private:
             bus = next <= low || next >= high ? (low+high)*0.5 : next;
         }
         for (int i = 0; i < 4; ++i) {
-            if (s.phaseA[i] >= limit[i]) s.saturated = true;
+            if (s.phaseA[i] >= limit[i] || s.phaseA[i] <= -0.55*limit[i]) s.saturated = true;
             const double loss = sq(s.phaseA[i])/conductance[i];
             s.motorC[i] += dt*(loss - (0.42 + s.rpm[i]*0.000029)*(s.motorC[i]-25))/13.0;
         }
         s.voltage = bus;
         s.current = s.soc > 0 ? amps : 0;
         s.polarization += (0.18*c.resistanceOhm*s.current - s.polarization)*dt/0.18;
-        s.usedMah = (std::min)(c.capacityMah*unit(c.initialSoc), s.usedMah + s.current*dt/3.6);
-        s.soc = unit(unit(c.initialSoc) - s.usedMah/c.capacityMah);
+        const double availableMah = c.capacityMah*unit(c.initialSoc);
+        s.usedMah = (std::min)(availableMah, s.usedMah + s.current*dt/3.6);
+        // A rounded divide can otherwise leave the last fraction of a charge
+        // positive indefinitely once the mAh counter reaches its ceiling.
+        s.soc = s.usedMah >= availableMah ? 0 : unit(unit(c.initialSoc) - s.usedMah/c.capacityMah);
     }
 };
 

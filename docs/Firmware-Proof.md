@@ -22,7 +22,7 @@ One virtual controller per process. The main simulation thread serializes calls.
 
 ## Configurator
 
-The current [Betaflight App](https://github.com/betaflight/betaflight-app#installation) supports a browser-based workflow. The intended pilot path is the [official app](https://app.betaflight.com/) and its WebSocket transport at *ws://127.0.0.1:5761*. Confirm that the target is **SimITL** before editing. Save inside the app, disconnect, then close the simulator's Configurator session. Stay on the virtual WebSocket transport. The simulator does not enumerate physical flight controllers or open a hardware serial port.
+The [Betaflight App](https://github.com/betaflight/betaflight-app#installation) supports a browser-based workflow. In the packaged simulator, use Controller → Open Betaflight App to open the [bundled local build](Companion.md) and its WebSocket transport at *ws://127.0.0.1:5761*. Confirm that the target is **SimITL** before editing. Save inside the App, disconnect, then close the simulator's link. Stay on the virtual WebSocket transport. Kiln does not enumerate physical flight controllers or open a hardware serial port. See [virtual controller boundaries](Virtual-Controller.md).
 
 The endpoint defaults to off. It binds one IPv4 loopback UART only while enabled and effectively disarmed. The simulator continues *bf_step* during configuration, forces neutral sticks and inhibits arm. The origin filter accepts the official web app, local Tauri origins, HTTP localhost and 127.0.0.1, and native WebSocket clients that omit Origin. The newest connection receives replies, which allows overlapping browser reconnects. An occupied port returns BF_PORT_BUSY. The host joins the service thread before closing or resetting. The listener has **no client authentication**. Other software on the local PC can connect while enabled. Close it after use.
 
@@ -50,7 +50,7 @@ The build script hashes the portable MinGW GCC 16.2.0, CMake 3.31.10 and Ninja 1
 
 Full verification needs permission to inspect Windows TCP listener ownership. It fails closed if that call is blocked. The network test chooses a temporary high port, checks process ID and loopback address before starting the client, and finishes with no listener. It contacts no external endpoint. The [standalone suite](../firmware/Build-Firmware.ps1), [MSVC test](../firmware/tests/controller.cpp), [network harness](../firmware/tests/verify.py) and [MSP client](../firmware/tests/msp.mjs) are retained with source.
 
-## Results and limitations
+## 0.3 results and limitations
 
 | Check | Result |
 |---|---|
@@ -64,7 +64,7 @@ Full verification needs permission to inspect Windows TCP listener ownership. It
 
 The original no-overlay libfpv target lacked a stub constructor. Its in-process standalone server also retained a previous armed session on shutdown, allowing postflight stats to cover the next OSD test. The isolated test passed, while *live_save* followed by *osd_profiles* reproduced the failure. The CMake glue supplies the missing constructor and injects a disarm into test-server shutdown. The game bridge disarms explicitly. Tests and assertions remain unchanged upstream.
 
-## Virtual power cycles
+### 0.3 virtual power cycles
 
 The matching Godot 4.8 host completed 20 controller cycles with alternating analog and HD layouts, preview, apply, reset, OSD and close. SimITL retains its private RC timestamp across reboot. Two initial neutral samples now align the 250 Hz receiver phase. The first response repeated across eight 5,251 ms runs.
 
@@ -77,4 +77,22 @@ Two [native regressions](../firmware/tests/controller.cpp) each failed on the pr
 
 A separate headless Godot check ran the [stock flight trace](../tests/flight/sticks.csv) at 1 kHz. Before the fix a 5.5 s coast repeated after the power maneuver ended 119.51 mm from its first endpoint. Both warm repetitions now matched the first at all 5,500 sampled states, including body rates, position and motor output. This result covers the tested profile and trace. A longer tower dive still showed a first-versus-second difference of about 10 cm after nearly 15 s on build 3D5DDD4F. The virtual clock and other upstream state still exist across reboots, so use fresh processes for independent reference captures.
 
-The current development DLL has SHA-256 *D957ADEE02CA828DC1016B70F2FECE03B138DE0FA274A27B28ECD14EBF1960B5*. A second checkout repeated the complete build and suite with SHA-256 *B049A0BE72199F97674EE67781F2ACC7EA6EDB0BE63B4E1862EBC95FC78B90E6*. Revision and behavior reproducibility were checked. PE bytes can vary between builds. The pinned dependency builds produce warnings, including in fmt when optimized by GCC 16.2. No test depends on a physical controller. The bridge targets personal Win64 development and retains one instance per process.
+The 0.3 DLL has SHA-256 *D957ADEE02CA828DC1016B70F2FECE03B138DE0FA274A27B28ECD14EBF1960B5*. A second checkout repeated the complete build and suite with SHA-256 *B049A0BE72199F97674EE67781F2ACC7EA6EDB0BE63B4E1862EBC95FC78B90E6*. Revision and behavior reproducibility were checked. PE bytes can vary between builds. The pinned dependency builds produce warnings, including in fmt when optimized by GCC 16.2. No test depends on a physical controller. The bridge targets personal Win64 development and retains one instance per process.
+
+## 0.4 development. Stock demonstrations and repeatable restarts
+
+The public ABI remains version 1. [bf_open](../firmware/bf_flight.h) now accepts the exact token `:demo:` in place of a directory. Pass 1 for the stock HD tune or 0 for analog. The demo uses a fresh in-memory 32,768-byte EEPROM and the same settings, OSD defaults and boot sequence as a newly created controller. It does not inspect or create a profile directory or issue any EEPROM or layout file writes. A caller should first close its regular profile and remember which profile and layout to reopen.
+
+1. Disarm, close Configurator and close the regular controller. In the host, open the stock craft with `core.controller("open", ":demo:", 1)` and check *ok*, *active* and *port == 0*.
+2. Reset the aircraft at the prescribed pad. A controller reset retains demo mode. During a demo, preview, apply and opening a Configurator port return BF_BUSY. The listener stays off. Physical inputs, camera behavior and restored aircraft selection remain host responsibilities.
+3. Close the demo after the run, including any early exit. Its private image is discarded. Reopen the pilot's remembered absolute directory and layout. Check for startup failure before offering flight.
+
+**Residual drift.** The 0.3 controller could diverge by roughly 10 cm on a 14.75 s cooling tower dive and 28 cm on a 15.2 s turbine hall pass. A disarmed prelude with 5.1% stick throttle reproduced the warm path. At 5.0% the path matched a cold start. The [RC input](https://github.com/AJ92/betaflight/blob/7bd98d801061575fa24cdb1fb1e468a0294eceda/src/main/fc/rc.c#L732-L744) clamps throttle to *mincheck* before scaling. The [RC smoothing path](https://github.com/AJ92/betaflight/blob/7bd98d801061575fa24cdb1fb1e468a0294eceda/src/main/fc/rc.c#L408-L433) uses a third-order low-pass filter. On in-process restart, [updating its cutoff](https://github.com/AJ92/betaflight/blob/7bd98d801061575fa24cdb1fb1e468a0294eceda/src/main/common/filter.c#L141-L161) preserves the three state values. With finite precision, those states can approach idle from opposite directions and remain slightly different. An early reset of the low-throttle attenuation flag alone failed the long pass.
+
+[The bridge](../firmware/bf_access.c) now calls the firmware's own *pt3FilterInit* on only the throttle setpoint filter with its current gain. It does so after 64 ms of neutral warmup, before the remainder of the same 4.4 s simulated boot. This removes stale samples without changing flight-time smoothing, rates or stored settings.
+
+**Checks on the development candidate.** Both independent builds passed 15 standalone tests with 329 checks, 436 MSVC checks over 26,014 simulated milliseconds and the complete virtual MSP regression. [verifyDemo](../firmware/tests/controller.cpp) compared 4,400 motor commands on each of six demo launches to a regular fresh profile. A tuned controller, both OSD layouts and file timestamps remained intact. The [Windows listener check](../firmware/tests/verify.py) verified that a demo could not open the UART.
+
+An isolated headless copy of the [combined route fixture](../tests/site/cooling_ccd.gd) selected `:demo:` for both routes. Each route ran first in a fresh process and again after the other route. Repeated physical ticks matched and maximum position differences were 0 m at 30, 60, 120, 144 Hz and an irregular frame schedule. The test directories contained no EEPROM or OSD files. These checks cover the two recorded demonstrations with the stock settings.
+
+Development DLL SHA-256 was *4113CCDA4C46E277D576E0C1B9DB865C66C29C30EAC3E192B041E02297AE6457*. The independent build was *1DDCD9D9F1564F6FE5EC35A0D300DA8E07174FE4D6E46F9E6996ECB9BF02CAC3*. The 0.3 package remains separate.

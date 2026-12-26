@@ -50,6 +50,19 @@ class _Field:
         d = dx * (x - 1) + dz * (z - 1)
         return ((a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v) * 1.46
 
+    def woodland(self, x, z, ny):
+        """Broad stands broken into smaller clearings, shared with the tree bake."""
+        broad = self.noise(x/156+11.1,z/153-9.4)
+        wash = self.noise(x/64+1.3,z/48+29.)
+        gaps = self.noise(x/24-17.,z/26+51.)
+        # The first belt masks the lip of the level flying field. Thinner,
+        # patchy stands break over the shoulders and fade out on the scree.
+        edge = max(abs(x),abs(z))
+        cover = .72 + .64*broad + .45*wash + .26*gaps
+        cover += .27*(1.-_ramp((edge-265.)/93.))
+        grade = .20+.80*_ramp((ny-.65)/.29)
+        return _ramp(cover) * grade * (1.-_ramp((edge-408.)/340.))
+
     def ground(self, x, z, radius):
         n = self.noise
         dx, dz = abs(x) - 256.0, abs(z) - 256.0
@@ -168,8 +181,10 @@ def ridge(site, seed):
         grove = .95 + tint[i]*.42 - min(.26, math.log(runoff[i])*.066)
         # The site file expects linear colors. Let shoulders dry to warm stone,
         # while ravines remain cooler and darker beneath the distant haze.
-        colors.append(((.34 + .36*stone)*grove, (.438 + .19*stone)*grove,
-                       (.298 + .23*stone)*grove, 1.0))
+        canopy = field.woodland(x[i],z[i],ny*inv) if max(abs(x[i]),abs(z[i])) < 748 else 0.
+        colors.append(((.34 + .36*stone)*grove*(1.-.47*canopy),
+                       (.438 + .19*stone)*grove*(1.-.33*canopy),
+                       (.298 + .23*stone)*grove*(1.-.34*canopy), 1.0))
 
     # Share vertices inside each culling patch. Adjacent sectors reuse the same
     # height, normal, UV and tint samples at every border, including the wrap.

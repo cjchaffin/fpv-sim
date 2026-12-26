@@ -1,15 +1,17 @@
 KILN FPV     /     NORTHBANK WORKS                            @BUILD@
-Private Windows x64 build
+Local Windows x64 build
 
 Start Kiln.exe in this folder. Keep the DLLs, Kiln.pck, Betaflight-App.zip
 and Licenses together. No editor or install needed. Close earlier versions
-first. All versions on this PC share %APPDATA%\KilnFPV.
+first. All versions on this PC share %APPDATA%\KilnFPV. Builds from 0.4
+onward block a second writer. Older versions cannot check for one.
 
 FLY NOW
 
-Free flight → Turbine apron → Enter. Center the sticks, throttle low.
-Wait for Ready, then F to arm or use your bound switch. F also disarms.
-Tap Space to lift on keyboard. A transmitter gives direct throttle.
+Free flight → Turbine apron → Enter. Hold roll, pitch and yaw centered
+with throttle low. When ready, press F to arm. If you bound an arm switch,
+use OFF → ON instead. F can always disarm. Tap Space to lift on keyboard.
+On a transmitter, slowly raise the throttle yourself.
 R resets at the selected pad with a fresh pack. Esc pauses or resumes.
 After a pause, rearm from low throttle. After signal loss, rescan in Radio.
 Acro holds your bank. Use opposite stick to level.
@@ -18,7 +20,8 @@ Keyboard   W/S pitch, A/D roll, Q/E yaw. Shift reduces sensitivity.
            Space climbs, Ctrl descends, X cuts throttle. After lifting,
            released throttle returns near estimated hover.
 View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
-Hangar     Left/right changes launch point. B opens Workbench. R opens Radio.
+Hangar     Left/right changes pad. M map, B Workbench, R Radio.
+Limits     Turn back at an edge warning. Crossing resets you at your pad.
 
 RADIO
 
@@ -32,29 +35,47 @@ If travel is short, hold that end and press Enter to capture it manually.
 Check all directions. For an optional arm switch, Record off, move the
 switch on, Bind on, then switch off before flying.
 
-TWO LINES TO TRY
+FIND A LINE
 
-Stay low down the middle of the turbine hall. Clear the hook and climb
-through a roof opening. Turn back above the trusses. Or start at Cooling
-tower, climb above the striped rim, dive down the center and catch the quad
-before the basin. Look for daylight between the concrete supports.
+Press M from Free flight. Choose one of 11 pins or use the arrows.
+The scout view shows the approach. Enter starts on the ground.
+
+Watch a line plays a stock K5 through the flight controller and physics.
+Space pauses or resumes, Tab halves speed, R restarts, V hides the guide,
+H toggles the OSD and I toggles sticks. Esc returns to the map. Enter
+puts your own aircraft on that pad, disarmed, ready for a fresh attempt.
+
+Turbine loop   Fly under the crane, then loop the pipes behind the hall.
+Tower dive     Clear the striped rim, drop inside and catch before the basin.
+Dispatch roll  Enter D02 low, climb out through D05 and roll over the yard.
+               Turn back through the empty D03 trailer toward the sorting hall.
 
 YOUR AIRCRAFT
 
-Workbench saves changes locally. Duplicate before trying a new pack or tune.
-Compare displays estimates. The stock K5 is an estimated 670 g 6S build.
+Duplicate before trying a new pack or tune. The stock K5 is an estimated
+670 g 6S build. Workbench saves locally. Compare shows model estimates.
+
+Workbench  Up/down slot, left/right part, PgUp/PgDn aircraft. Shift+arrows
+           or drag on the model to orbit. A accent, Ctrl+D duplicate,
+           F2 rename, C compare, Enter fly, Esc home.
+Rename     Enter saves. Esc cancels. Tab stays in the name field.
+Compare    Left/right reference, Tab estimates or parts, Esc back.
+
 Controller → Rates or OSD & voltage → Save settings. Click or drag battery
 voltage on the grid. Settings switches HD or analog and optional delay.
 Controller → Import settings → Try example, or drop a copy of a text diff.
 Read the report. Apply to copy creates another aircraft. Unsupported and
 hardware settings are skipped. Never use simulator settings to fly a real quad.
 
-Controller → Betaflight App → Start link → Open Betaflight App. Use ONLY
-the prefilled simulator address ws://127.0.0.1:5761 and confirm SIMULATOR
+Controller → Open Betaflight App starts a local link. Use ONLY the prefilled
+simulator address ws://127.0.0.1:5761 and confirm SIMULATOR
 and SimITL. Leave all real flight controllers disconnected. Never choose
 a serial port or flash firmware. Save, disconnect in the App, then Close
 link in Kiln. The App is optional. The game works without the browser.
 
-This is a private development build. The flight model, signal effects and
+If a saved tune is missing or damaged, Controller → Create a clean copy
+keeps the original aircraft and makes a new one with stock settings.
+
+This is a development build. The flight model, signal effects and
 component data include estimates. Real transmitter travel, end-to-end
 latency and flight feel still need pilot testing. See Licenses for credits.

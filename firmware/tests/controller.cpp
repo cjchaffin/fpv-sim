@@ -241,6 +241,75 @@ void verifyRxPhase() {
     }
     CHECK(bf_reset() == BF_OK);
 }
+void verifyDemo(const fs::path &root) {
+    const auto source = root / "regular";
+    const auto path = source.u8string();
+    auto trace = []() {
+        auto in = rest();
+        run(in, 300);
+        in.arm = 1;
+        CHECK(run(in, 100).armed);
+        std::vector<float> samples;
+        for (int k = 0; k < 1100; ++k) {
+            in.throttle = k < 590 ? .91f : 0.f;
+            in.pitch = k >= 100 && k < 188 ? .45f : 0.f;
+            const auto o = run(in, 1);
+            if (!o.armed) failed("demo flight disarmed", __LINE__);
+            for (float m : o.motor) samples.push_back(m);
+            in.gyro_dps[1] = o.setpoint_dps[1];
+        }
+        return samples;
+    };
+    CHECK(bf_open(path.c_str(), 1) == BF_OK);
+    const auto reference = settings();
+    const auto stock = trace();
+    CHECK(bf_open(":demo:", 1) == BF_BUSY);
+    CHECK(bf_reset() == BF_OK);
+    CHECK(bf_apply("set roll_srate = 91\nset p_pitch = 51\nset osd_vbat_pos = 3621", nullptr, 0) == BF_OK);
+    CHECK(bf_open(path.c_str(), 0) == BF_OK);
+    CHECK(bf_apply("set osd_vbat_pos = 2149", nullptr, 0) == BF_OK);
+    bf_close();
+
+    const auto config = source / "controller.eeprom";
+    const auto layout = source / "hd.osd";
+    const auto before = fileBytes(config), positions = fileBytes(layout);
+    const auto first = fs::last_write_time(config), second = fs::last_write_time(layout);
+    const auto cwd = fs::current_path();
+    const auto empty = root / "no-demo-storage";
+    CHECK(fs::create_directory(empty));
+    fs::current_path(empty);
+    CHECK(bf_open(":demo:other", 1) == BF_INVALID);
+    for (int mode : {1, 0, 1}) {
+        CHECK(bf_open(":demo:", mode) == BF_OK);
+        const auto current = settings();
+        if (mode) CHECK(std::memcmp(&reference, &current, sizeof current) == 0);
+        CHECK(current.hd == mode && current.srate[0] == 70 && current.vbat_pos == 2081);
+        CHECK(!glyphs(mode != 0).empty());
+        CHECK(bf_port() == 0 && bf_configurator(5761) == BF_BUSY && bf_port() == 0);
+        CHECK(bf_configurator(0) == BF_OK);
+        char report[256]{};
+        CHECK(bf_preview("set roll_srate = 85", report, sizeof report) == BF_BUSY && !*report);
+        CHECK(bf_apply("set roll_srate = 85", nullptr, 0) == BF_BUSY);
+        CHECK(trace() == stock);
+        CHECK(bf_reset() == BF_OK && settings().srate[0] == 70);
+        CHECK(trace() == stock);
+        bf_close();
+        CHECK(bf_reset() == BF_OFFLINE && bf_port() == 0);
+    }
+    fs::current_path(cwd);
+    CHECK(fs::is_empty(empty));
+    CHECK(fileBytes(config) == before && fileBytes(layout) == positions);
+    CHECK(fs::last_write_time(config) == first && fs::last_write_time(layout) == second);
+    CHECK(bf_open(path.c_str(), 0) == BF_OK);
+    CHECK(settings().srate[0] == 91 && settings().vbat_pos == 2149);
+    CHECK(bf_open(":demo:", 1) == BF_OK && settings().srate[0] == 70);
+    CHECK(bf_open(path.c_str(), 1) == BF_OK);
+    CHECK(settings().srate[0] == 91 && settings().p[1] == 51 && settings().vbat_pos == 3621);
+    CHECK(bf_apply("set roll_srate = 86", nullptr, 0) == BF_OK && settings().srate[0] == 86);
+    bf_close();
+    std::cout << "Memory-only demos matched 4400 stock motor commands on each launch and restored both layouts\n";
+}
+
 void verifyPreviewSafety(const fs::path &dir) {
     const auto path = dir.u8string();
     const auto image = dir / "controller.eeprom";
@@ -415,6 +484,7 @@ int wmain(int argc, wchar_t **argv) {
     CHECK(bf_reset() == BF_OK);
     verifyProfiles(profile);
     verifyPreviewSafety(profile.parent_path() / "import");
+    verifyDemo(profile.parent_path());
     bf_close();
     CHECK(bf_reset() == BF_OFFLINE);
     std::cout << checks << " MSVC checks, " << ticks << " 1 ms controller ticks passed\n";

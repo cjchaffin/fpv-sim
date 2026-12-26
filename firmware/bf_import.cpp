@@ -152,11 +152,12 @@ BfImport bf_parse_copy(const std::string &text, const bf_settings &current,
             if (command == "profile") pidProfile = valid;
             else profile = valid ? value : -1;
             if (valid) output(command + " " + std::to_string(value), false);
-            else skip("profile outside 0–3");
+            else skip(command + " outside 0–3");
             continue;
         }
         if (command != "set") {
-            if (hardware(command)) { ++device; note("hardware", "device command omitted"); }
+            if (command == "defaults") skip("defaults ignored. Unlisted fields keep their saved values.");
+            else if (hardware(command)) { ++device; note("hardware", "device command omitted"); }
             else skip("only supported virtual settings and profile selection are accepted");
             continue;
         }
@@ -165,6 +166,21 @@ BfImport bf_parse_copy(const std::string &text, const bf_settings &current,
         const std::string key = trim(rest.substr(0, eq)), raw = trim(rest.substr(eq + 1));
         std::string name = key, value;
         int lo = 0, hi = -1;
+        if (key == "osd_profile") {
+            skip("osd_profile omitted. Use the App to select OSD profile 1, 2 or 3.");
+            continue;
+        }
+        if (key == "vbat_max_cell_voltage") {
+            skip("vbat_max_cell_voltage omitted. The saved cell maximum stays in effect.");
+            continue;
+        }
+        // D boost and base D have different meanings across firmware versions.
+        // Do not treat an old D-min command as current D-max or rewrite base D.
+        if (key == "d_min_roll" || key == "d_min_pitch" || key == "d_min_yaw" ||
+            key == "d_max_roll" || key == "d_max_pitch" || key == "d_max_yaw") {
+            skip(key + " omitted. Review D and D Max in the Betaflight App.");
+            continue;
+        }
         if (key == "rates_type") {
             if (profile < 0) { skip("unavailable rate profile"); continue; }
             if (raw == "actual" || raw == "3") { value = "ACTUAL"; family[profile] = BF_RATE_ACTUAL; }
@@ -223,8 +239,16 @@ BfImport bf_parse_copy(const std::string &text, const bf_settings &current,
         if (!integer(raw, v, lo, hi)) { skip(name + " outside " + std::to_string(lo) + "–" + std::to_string(hi)); continue; }
         if (osd) {
             const int x = (v & 31) | ((v & 1024) >> 5), y = (v >> 5) & 31;
-            if (x >= (current.hd ? 53 : 30) || y >= (current.hd ? 20 : 16)) {
+            const int cols = current.hd ? 53 : 30;
+            if (x >= cols || y >= (current.hd ? 20 : 16)) {
                 skip(name + " outside active OSD canvas");
+                continue;
+            }
+            // Both voltage strings occupy six cells with the icon and unit.
+            // Bits 11–13 are independent visibility flags for OSD profiles 1–3.
+            if ((key == "osd_vbat_pos" || key == "osd_avg_cell_voltage_pos") &&
+                (v & 0x3800) && x + 6 > cols) {
+                skip(name + " needs 6 cells. Use X 0–" + std::to_string(cols - 6) + ".");
                 continue;
             }
         }
@@ -250,7 +274,8 @@ BfImport bf_parse_copy(const std::string &text, const bf_settings &current,
             }
         }
     }
-    plan.battery_valid = warning >= critical;
+    plan.warning_cv = warning;
+    plan.critical_cv = critical;
     const auto summary = std::to_string(plan.accepted - translated) + (preview ? " to apply, " : " applied, ")
         + std::to_string(translated) + (preview ? " to translate, " : " translated, ")
         + std::to_string(skipped) + " skipped, " + std::to_string(device)

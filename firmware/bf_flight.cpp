@@ -29,9 +29,11 @@ extern "C" {
 void sim_read_settings(bf_settings *);
 void sim_read_telemetry(bf_output *);
 void sim_read_rates(unsigned index, bf_settings *);
+int sim_max_cell_voltage(void);
 void sim_disarm(void);
 void sim_reset_tpa_fade(void);
 void sim_reset_takeoff_guard(void);
+void sim_reset_throttle_filter(void);
 int sim_layout_size(void);
 void sim_get_layout(void *);
 void sim_put_layout(const void *);
@@ -47,6 +49,7 @@ using Bytes = std::vector<uint8_t>;
 
 struct Controller {
     bool active = false;
+    bool demo = false;
     int listener = 0;
     std::atomic<bool> servicing{false};
     std::unique_ptr<std::thread> sockets;
@@ -114,7 +117,7 @@ bool validImage(const Bytes &image) {
 int flush() {
     auto &c = controller();
     if (!c.pending) return BF_OK;
-    if (!validImage(c.image) || !saveBytes(c.dir / "controller.eeprom", c.image))
+    if (!validImage(c.image) || (!c.demo && !saveBytes(c.dir / "controller.eeprom", c.image)))
         return fail(BF_IO, "Could not commit the virtual controller image. Previous file preserved.");
     c.pending = false;
     return BF_OK;
@@ -161,18 +164,19 @@ bool switchLayout(bool hd, bool fresh) {
     sim_read_settings(&current);
     if (!fresh && current.hd == int(hd)) return true;
     Bytes positions(sim_layout_size());
+    bool found = false;
     if (!fresh) {
         sim_get_layout(positions.data());
         if (!saveBytes(layoutPath(current.hd != 0), positions)) {
             controller().error = "Could not save previous OSD layout.";
             return false;
         }
-    }
-    const auto file = layoutPath(hd);
-    bool found = !fresh && fs::exists(file);
-    if (found && !readBytes(file, positions, sim_layout_size())) {
-        controller().error = "Stored OSD layout is damaged. Left unchanged.";
-        return false;
+        const auto file = layoutPath(hd);
+        found = fs::exists(file);
+        if (found && !readBytes(file, positions, sim_layout_size())) {
+            controller().error = "Stored OSD layout is damaged. Left unchanged.";
+            return false;
+        }
     }
     if (!found) std::fill(positions.begin(), positions.end(), 0);
     sim_put_layout(positions.data());
@@ -248,6 +252,11 @@ void settle() {
     simulate(rest);
     hw::setRcPacketRate(250);
     int k = 2;
+    // Let stale RX samples drain before a cold throttle filter start. A PT3
+    // approaching 1000 from above can otherwise settle a fraction of a PWM
+    // count above the cold value, changing rounding during long replays.
+    for (; k < 64; ++k) simulate(rest);
+    sim_reset_throttle_filter();
     for (; k < 10000 && (k < 4400 || bfb_settling()); ++k) simulate(rest);
     for (; k % 4; ++k) simulate(rest);
     if (bfb_is_armed()) sim_disarm();
@@ -307,19 +316,26 @@ int bf_open(const char *profile, int hd) try {
     auto &c = controller();
     c.error.clear();
     if (!profile || !*profile || (hd != 0 && hd != 1)) return fail(BF_INVALID, "Profile path or layout invalid.");
-    auto dir = fs::u8path(profile);
-    if (!dir.is_absolute() || dir.native().rfind(L"\\\\", 0) == 0)
-        return fail(BF_INVALID, "A local absolute profile directory is required.");
+    const bool demo = std::strcmp(profile, ":demo:") == 0;
     if (c.active && (bfb_is_armed() || c.listener)) return fail(BF_BUSY, "Disarm and close Configurator before switching.");
+    if (demo && c.active && c.pending) return fail(BF_BUSY, "Close the current controller before a demo.");
     if (c.active && flush() != BF_OK) return BF_IO;
-    fs::create_directories(dir);
-    const auto file = dir / "controller.eeprom";
-    const bool fresh = !fs::exists(file);
+    fs::path dir;
+    bool fresh = true;
     Bytes image(sim_eeprom_size(), 0);
-    if (!fresh && (!readBytes(file, image, sim_eeprom_size()) || !validImage(image)))
-        return fail(BF_IO, "Virtual controller file is invalid. It has not been overwritten.");
+    if (!demo) {
+        dir = fs::u8path(profile);
+        if (!dir.is_absolute() || dir.native().rfind(L"\\\\", 0) == 0)
+            return fail(BF_INVALID, "A local absolute profile directory is required.");
+        fs::create_directories(dir);
+        const auto file = dir / "controller.eeprom";
+        fresh = !fs::exists(file);
+        if (!fresh && (!readBytes(file, image, sim_eeprom_size()) || !validImage(image)))
+            return fail(BF_IO, "Virtual controller file is invalid. It has not been overwritten.");
+    }
     if (c.active) sim_disarm();
     c.active = false;
+    c.demo = demo;
     c.dir = std::move(dir);
     c.image = std::move(image);
     c.pending = false;
@@ -351,6 +367,10 @@ void bf_close() {
     sim_disarm();
     flush();
     c.active = false;
+    if (c.demo) {
+        c.image.clear();
+        c.pending = c.demo = false;
+    }
 }
 
 int bf_reset() {
@@ -419,6 +439,7 @@ static int planImport(const char *text, char *report, uint32_t capacity, BfImpor
     c.error.clear();
     reportTo(report, capacity, "");
     if (!c.active) return fail(BF_OFFLINE, "No open virtual controller.");
+    if (c.demo) return fail(BF_BUSY, "The demonstration controller uses a read-only stock tune.");
     if (c.listener || bfb_is_armed()) return fail(BF_BUSY, "Disarm and close Configurator before importing settings.");
     if (!text || std::strlen(text) > 1024 * 1024) return fail(BF_INVALID, "A settings copy up to 1 MiB is required.");
     bf_settings current{};
@@ -435,7 +456,16 @@ static int planImport(const char *text, char *report, uint32_t capacity, BfImpor
     }
     reportTo(report, capacity, plan.report);
     if (!plan.accepted) return fail(BF_REJECTED, "No supported commands in copy.");
-    if (!plan.battery_valid) {
+    // Betaflight resets both endpoints to factory defaults when the minimum
+    // meets or exceeds the active maximum. A copied maximum is not imported.
+    const int maximum = sim_max_cell_voltage();
+    if (plan.critical_cv >= maximum) {
+        const auto reason = "Critical voltage must be below the saved cell maximum (" +
+            std::to_string(maximum) + " cV).";
+        reportTo(report, capacity, "Import blocked. " + reason);
+        return fail(BF_REJECTED, reason.c_str());
+    }
+    if (plan.warning_cv < plan.critical_cv) {
         const char *reason = "Battery warning must be at or above critical voltage.";
         reportTo(report, capacity, std::string(preview ? "Import blocked. " : "Import rolled back. ") + reason);
         return fail(BF_REJECTED, reason);
@@ -457,8 +487,8 @@ int bf_apply(const char *text, char *report, uint32_t capacity) try {
     bool ok = runCli(plan.script + "save noreboot");
     bf_settings after{};
     sim_read_settings(&after);
-    if (after.warning_cv < after.critical_cv) {
-        c.error = "Battery warning must be at or above critical voltage.";
+    if (ok && (after.warning_cv != plan.warning_cv || after.critical_cv != plan.critical_cv)) {
+        c.error = "Controller could not retain the requested battery thresholds.";
         ok = false;
     }
     const auto result = ok && validImage(c.image) ? flush() : BF_REJECTED;
@@ -481,6 +511,7 @@ int bf_configurator(int port) try {
     auto &c = controller();
     c.error.clear();
     if (!c.active) return fail(BF_OFFLINE, "No open virtual controller.");
+    if (c.demo && port) return fail(BF_BUSY, "Configurator is disabled during demonstrations.");
     if (port && (port < 1024 || port > 65535)) return fail(BF_INVALID, "Invalid virtual UART port.");
     if (c.listener == port) return BF_OK;
     if (c.listener) {

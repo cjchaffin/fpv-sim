@@ -5,11 +5,17 @@ static func capture(root,site,cam):
 	if folder=="":
 		return
 	DirAccess.make_dir_recursive_absolute(folder)
+	var take=PackedStringArray()
+	for arg in root.args:
+		if arg.begins_with("--views="):
+			take=arg.trim_prefix("--views=").split(",",false)
 	for mark in site.meta.views:
+		if not take.is_empty() and mark[0] not in take:continue
 		cam.global_position=site.point(mark,1)
 		cam.look_at(site.point(mark,4))
 		cam.fov=mark[7]
 		await grab(root,folder,mark[0])
+	if not take.is_empty() and "quad" not in take:return
 	var quad=preload("res://aircraft/Quad.gd").new()
 	root.add_child(quad)
 	quad.build({})
@@ -41,6 +47,12 @@ static func models(root,site,cam):
 static func grab(root,folder,tag):
 	for i in 6:
 		await root.get_tree().process_frame
+	# A menu can have a half-second spring transition. Capture its resting
+	# layout regardless of desktop refresh, keeping flight telemetry live.
+	if root.deck and root.page not in ["flight","demo","boot"]:
+		while Time.get_ticks_msec()-root.deck.glass.start<525:
+			root.deck.queue_redraw()
+			await root.get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var image=root.get_viewport().get_texture().get_image()
 	var code=image.save_png(folder.path_join(tag+".png"))

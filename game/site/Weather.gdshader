@@ -4,6 +4,9 @@ uniform sampler2D patina : source_color, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D packed_arm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D erosion : filter_linear_mipmap, repeat_enable;
+uniform sampler3D sky_field : filter_linear, repeat_disable;
+uniform sampler2D sky_floor : filter_linear_mipmap, repeat_disable;
+uniform sampler2D contact : filter_linear_mipmap, repeat_disable;
 uniform float tile = 2.0;
 uniform float brightness = 1.;
 uniform float metal = 0.;
@@ -24,20 +27,37 @@ void fragment(){
     vec3 orm=texture(packed_arm,st).rgb;
     float up=clamp(facet.y,0.,1.);
     vec2 world_uv=vec2(place.x*.71+place.z,place.y+place.z*.72-place.x*.32);
-    float broad=texture(erosion,world_uv*.034).r;
-    float streak=texture(erosion,vec2(world_uv.x*.24,place.y*.018)).r;
+    // This concrete scan has a mean linear channel of 0.36 without sRGB
+    // decoding. Stretch its narrower tonal range for runoff and dirt.
+    float broad=texture(erosion,world_uv*.052).r;
+    float streak=texture(erosion,vec2(world_uv.x*.27,place.y*.021)).r;
     float mid=texture(erosion,world_uv*.183).r;
-    float stain=clamp(1.+age*((broad-.5)*1.1+(mid-.5)*.71+(streak-.5)*.8*(1.-up)),.31,1.36);
-    float foot=clamp((1.-place.y*.82)*(1.-up),0.,1.);
-    float damp=smoothstep(.53,.72,broad*.64+mid*.36)*up*float(kind==1);
+    float desc=texture(erosion,vec2(world_uv.x*.89,place.y*.056)).r;
+    float stain=clamp(.79+age*((broad-.36)*2.41+(mid-.36)*1.47+((streak-.36)*3.05+(desc-.36)*1.28)*(1.-up)),.28,1.32);
+    float foot=clamp((1.33-place.y*.87+(broad-.36)*4.5)*(1.-up),0.,1.);
+    float damp=smoothstep(.352,.42,broad*.57+mid*.43)*up*float(kind==1);
+    vec3 sample_at=place+facet*.89;
+    vec2 uv_top=place.xz/512.+.5;
+    float c_sky=texture(sky_field,vec3(sample_at.xz/512.+.5,sample_at.y/40.)).r;
+    c_sky=mix(c_sky,1.,smoothstep(34.,41.,place.y));
+    float low=up*(1.-smoothstep(.15,.34,place.y));
+    float coverage=1.-smoothstep(240.,254.,max(abs(place.x),abs(place.z)));
+    float sky=mix(1.,mix(c_sky,texture(sky_floor,uv_top).r,low),coverage);
+    float body=mix(1.,texture(contact,uv_top).r,low*coverage);
+    float shelter=.36+.64*smoothstep(0.,.68,sky);
     vec3 base=mix(tex,vec3(dot(tex,vec3(.25,.63,.12))),tint_mix);
     vec3 c=base*COLOR.rgb*brightness*stain;
-    c*=mix(vec3(1.),vec3(.47,.54,.34),foot*(.48+mid));
+    c*=mix(vec3(1.),vec3(.38,.47,.29),foot*min(1.,.56+mid));
     c*=mix(vec3(1.),vec3(.53,.59,.62),damp);
+    c*=mix(.44,1.,body);
     ALBEDO=clamp(c,vec3(.003),vec3(.94));
-    AO=mix(1.,orm.r,.8);
-    AO_LIGHT_AFFECT=.22;
-    ROUGHNESS=mix(clamp(orm.g*.9+.12,.29,1.),.23,damp);
+    AO=mix(1.,orm.r,.8)*shelter*mix(.4,1.,body);
+    AO_LIGHT_AFFECT=.16;
+    // Reflections inside the building are broad. Unoccluded sky on the
+    // environment cube should never look like a hole in the floor.
+    float film=damp*mix(.65,1.,shelter)*body;
+    ROUGHNESS=mix(clamp(orm.g*.9+.12,.29,1.),.21,film);
+    SPECULAR=.48*mix(.37,1.,shelter)*mix(.55,1.,body);
     METALLIC=max(metal,orm.b*.33);
     // Derivative basis accommodates scaled and sloping surfaces without per-tile
     // tangent seams. The offline geometry retains the metre UVs.

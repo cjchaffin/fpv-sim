@@ -15,7 +15,8 @@ import subprocess
 SOURCE = Path(__file__).resolve().parent
 REPO = SOURCE.parents[1]
 CASES = ("stock", "ballast", "pack")
-SCHEDULES = (30, 60, 120, 144)
+SCHEDULES = (30, 60, 120, 144, 0)
+IRREGULAR_MS = (3, 7, 17, 5, 33, 13, 15, 41, 11, 54, 4, 9)
 TRACES = {"coast": 5500, "power": 3000}
 
 
@@ -45,6 +46,8 @@ def stage(args):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest)
         print(name, hashlib.sha256(dest.read_bytes()).hexdigest(), flush=True)
+    for fps in SCHEDULES:
+        write_held_trace(home / "tests/flight", fps)
     (home / ".godot").mkdir()
     (home / ".godot/extension_list.cfg").write_text("res://kiln.gdextension\n", encoding="ascii")
     (home / "project.godot").write_text(
@@ -59,6 +62,7 @@ def execute(argv, home, data, stem):
         dest = data / key
         dest.mkdir(parents=True, exist_ok=True)
         env[key] = str(dest)
+    env["KILN_REPLAY_ROOT"] = str(data / "APPDATA/Replay")
     proc = subprocess.run([str(v) for v in argv], cwd=home, env=env, timeout=120,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                           text=True, encoding="utf-8", errors="replace",
@@ -89,6 +93,61 @@ def verify_record(path):
             check(times == TRACES and next(rows, None) is None, "Recording length")
 
 
+def frame_ticks(fps, duration):
+    """Expected 1 ms tick at each frame end, including the clipped last frame."""
+    frame = tick = 0
+    while tick < duration:
+        if fps:
+            tick = min(duration, (frame+1)*1000//fps)
+        else:
+            tick = min(duration, tick+IRREGULAR_MS[frame % len(IRREGULAR_MS)])
+        frame += 1
+        yield tick
+
+
+def write_held_trace(folder, fps):
+    """Independently time the input edges that a frame-start sampler can see."""
+    with (folder / "sticks.csv").open(encoding="ascii", newline="") as src:
+        reader = csv.DictReader(src)
+        rows = list(reader)
+        fields = reader.fieldnames
+    for name, ms in TRACES.items():
+        ticks = list(frame_ticks(fps, ms))
+        ideal = accepted = 0
+        for row in rows:
+            if row["trace"] != name:
+                continue
+            ideal += int(row["duration_ms"])
+            edge = next(t for t in ticks if t >= ideal)
+            check(edge > accepted, "Schedule skipped an entire input")
+            row["duration_ms"] = str(edge - accepted)
+            accepted = edge
+        check(ideal == accepted == ms, "Held trace length")
+    with (folder / f"held-{fps}.csv").open("w", encoding="ascii", newline="") as out:
+        writer = csv.DictWriter(out, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def verify_frames(home, case, fps, reference=None):
+    """Compare each simulated frame end with the matching 1 kHz host tick."""
+    path = home / f"{case}-{fps}-exact" / "APPDATA/Replay/frames.ndjson"
+    snapshots = {}
+    with path.open(encoding="utf-8") as frames:
+        for name, ms in TRACES.items():
+            for tick in frame_ticks(fps, ms):
+                label, row = json.loads(next(frames))
+                key = name, tick
+                check(label == name and row["tick"] == tick and row["drops"] == 0,
+                      f"Frame time mismatch for {case}/{fps} {name} at {tick} ms")
+                if reference is not None:
+                    check(row == reference[key],
+                          f"Frame state mismatch for {case}/{fps} {name} at {tick} ms")
+                snapshots[key] = row
+        check(next(frames, None) is None, "Extra recorded frame")
+    return snapshots
+
+
 def replay(args, case, fps, mode):
     run = args.scratch / f"{case}-{fps}-{mode}"
     output = execute([args.godot.resolve(), "--headless", "--path", args.scratch,
@@ -102,8 +161,10 @@ def replay(args, case, fps, mode):
           and result["mode"] == mode and "Betaflight" in result["fc"], "Firmware setup")
     for name, ms in TRACES.items():
         end = result[name]["final"]
-        check(result[name]["frames"] == fps * ms // 1000, "Render schedule count")
+        check(result[name]["frames"] == sum(1 for _ in frame_ticks(fps, ms)), "Render schedule count")
         check(end["drops"] == 0 and end["tick"] == ms and end["armed"], "Final ticks or arm")
+        if mode == "held":
+            check(result[name]["frames"] == result[name]["held_checks"], "Incomplete held replay")
     if fps == 1000:
         verify_record(run / "APPDATA/Replay/samples.csv")
         check(result["warm_ticks"] == sum(TRACES.values()), "Short warm replay")
@@ -135,6 +196,7 @@ def compare(reference, actual):
         b = baseline["final"]
         errors[name] = round(math.dist(a["p"], b["p"]), 6)
         if actual["mode"] == "exact":
+            check(data["inputs"] == baseline["inputs"], f"{name}: different exact input timestamps")
             check(data["phases"] == baseline["phases"] and a == b,
                   f"{name}: fixed inputs diverged at {actual['fps']} Hz, {errors[name]} m")
     return errors
@@ -165,18 +227,24 @@ def report(args):
     stage(args)
     all_results = []
     summaries = {}
+    fixed = {}
+    frame_checks = 0
     for case in CASES:
         base = replay(args, case, 1000, "exact")
+        reference = verify_frames(args.scratch, case, 1000)
         all_results.append(base)
         summaries[case] = metrics(base)
         print(case, summaries[case], flush=True)
         if "direct" in base:
+            fixed[case] = base["direct"]
             print("Equal speed", base["direct"], flush=True)
         for fps in SCHEDULES:
             for mode in ("exact", "held"):
                 r = replay(args, case, fps, mode)
                 all_results.append(r)
-                print(case, fps, mode, "drift_m", compare(base, r), flush=True)
+                if mode == "exact":
+                    frame_checks += len(verify_frames(args.scratch, case, fps, reference))
+                print(case, fps or "irregular", mode, "drift_m", compare(base, r), flush=True)
     stock, weight, pack = (summaries[name] for name in CASES)
     for candidate in (weight, pack):
         check(candidate["hover_pct"] > stock["hover_pct"], "Heavier hover")
@@ -184,8 +252,18 @@ def report(args):
         check(candidate["arrest_ms"] > stock["arrest_ms"], "Heavy recovery")
     check(pack["sag_v"] < stock["sag_v"], "Lower-resistance pack")
     check(abs(weight["reverse_ms"] - stock["reverse_ms"]) <= 5, "Ballast roll inertia")
+    if args.native:
+        check(len({r["entry_rpm"] for r in fixed.values()}) == 1, "Unequal initial RPM")
+        check(fixed["ballast"]["coast_m"] > fixed["stock"]["coast_m"], "Equal-speed coast")
+        for case in ("ballast", "pack"):
+            check(fixed[case]["arrest_ms"] > fixed["stock"]["arrest_ms"]
+                  and fixed[case]["total_loss_m"] > fixed["stock"]["total_loss_m"],
+                  f"Equal-speed recovery for {case}")
     (args.scratch / "results.json").write_text(json.dumps(all_results, indent=2), encoding="utf-8")
     print("Max reset ms", max(r["reset_ms"] for r in all_results))
+    print("Matched exact frame states", frame_checks)
+    print("Matched held frame states", sum(r[name].get("held_checks", 0)
+          for r in all_results for name in TRACES))
     print("Matched warm reset ticks", sum(r.get("warm_ticks", 0) for r in all_results))
     print("PASS", len(all_results), "processes", sum(
         r[name]["final"]["tick"] for name in TRACES for r in all_results), "scheduled flight ticks")

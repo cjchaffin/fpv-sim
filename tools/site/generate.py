@@ -9,17 +9,18 @@ import rail
 import botany
 import east
 import cooling
+import switchyard
+import processing
+import dispatch
+import grounds
+import reclamation
 
 class Northbank(Works):
     def terrain(self,seed):
-        rng=Random(seed+9)
         for ix in range(-13,13):
             for iz in range(-13,13):
                 x,z=ix*20+10,iz*20+10
-                m='asphalt'
-                if max(abs(x),abs(z))>=230 or (x>90 and z>85) or z>166:m='grass'
-                if abs(x)<65 and abs(z)<65:m='crack' if rng.random()<.2 else 'floor'
-                self.face([(x-10,0,z+10),(x+10,0,z+10),(x+10,0,z-10),(x-10,0,z-10)],m,rng.choice(['ededeb','f8f6e9','ffffff']))
+                self.face([(x-10,0,z+10),(x+10,0,z+10),(x+10,0,z-10),(x-10,0,z-10)],'yard')
         # Apron markings and broken expansion joints.
         for x in [-5.12,5.12]:
             for z in range(35,150,6):
@@ -124,6 +125,11 @@ class Northbank(Works):
         rail.build(self,seed)
         east.build(self,seed)
         cooling.build(self,seed)
+        switchyard.build(self,seed)
+        processing.build(self,seed)
+        dispatch.build(self,seed)
+        reclamation.build(self,seed)
+        grounds.details(self,seed)
         botany.grow(self,seed)
 
 if __name__=='__main__':
@@ -135,5 +141,6 @@ if __name__=='__main__':
     district=Northbank()
     district.create(args.seed)
     district.save(args.output,args.seed)
+    grounds.bake(district,args.output.with_name('Northbank-ground.site'))
     botany.bake_canopy(args.output.with_name('Northbank-canopy.png'))
     print(f'{time.monotonic()-start:.3f}s')

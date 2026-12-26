@@ -8,7 +8,7 @@ const PAD := "cooling"
 const DURATION_MS := 14750
 const EVENTS := [
     [0, Vector4.ZERO],
-    [400, Vector4(0, 0, 0, .91)],
+    [400, Vector4(0, 0, .03, .91)],
     [500, Vector4(0, .45, 0, .91)],
     [588, Vector4(0, 0, 0, .91)],
     [3600, Vector4(0, -.45, 0, .91)],

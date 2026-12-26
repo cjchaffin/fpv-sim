@@ -1,0 +1,63 @@
+KILN FPV  /  OPTIONAL BETAFLIGHT APP 2026.12.2
+
+Static web companion in Betaflight-App.zip
+Copyright 2018 The Betaflight open source project
+https://github.com/betaflight/betaflight-app/tree/9ed9a74d7091c3e2293f3f89437ae9cf1c62e28a
+This revision identifies the package as GPL-3.0. See LICENSE at the root
+of the ZIP. The App build uses upstream browser resources. Kiln adds a
+local server, checks the archive digest and withholds the service worker,
+Workbox worker bundle and hosting redirects. Runtime restrictions do not
+change the contents of the ZIP.
+
+Browser dependencies
+
+See App/Dependencies.txt for notices from the installed packages. The
+upstream package-lock.json identifies exact sources. This includes
+Leaflet.MultiOptionsPolyline from hgoebl at commit
+ebd929f3f3c9f0eca9ef13d46ff04533aa1d3116. The Workbox packages in the
+lock and installed manifests are 7.4.1. Their own version markers in the
+JavaScript report 7.4.0. Worker files remain in the archive.
+
+Open Sans webfonts
+
+The App embeds Open Sans 1.10 from src/css/opensans_webfontkit, in WOFF
+and WOFF2 formats. Name tables in all twelve files identify Apache 2.0.
+Regular, light, italic, bold and bold italic
+Digitized data copyright © 2010-2011, Google Corporation.
+Semibold
+Digitized data copyright © 2011, Google Corporation.
+See Firmware/Open-Location-Code.txt for the Apache License, Version 2.0
+in this package or https://www.apache.org/licenses/LICENSE-2.0
+
+Graphics and models
+
+Lucide icons via @iconify-json/lucide 1.2.132. See App/Dependencies.txt
+for Lucide and Feather notices and https://lucide.dev/license for the
+upstream list of Feather-derived designs.
+
+Flight instruments in the App use the jQuery Flight Indicators styles
+by Sébastien Matton. The upstream libraries/flightindicators.css header
+identifies GPLv3. See the ZIP's LICENSE and
+https://github.com/sebmatton/jQuery-Flight-Indicators
+
+The ZIP retains the two upstream attribution files in resources/models.
+Both credits concern the App's model previews.
+
+Low-Poly Biplane by lord_syrup, CC BY 4.0
+https://sketchfab.com/3d-models/low-poly-biplane-755175daea384176813e7dc90b2245a5
+https://sketchfab.com/lord_syrup
+See airplane.license.txt beside airplane.gltf.
+
+Low Poly Mazda RX-7 by kulonee, CC BY 4.0
+https://sketchfab.com/3d-models/low-poly-mazda-rx-7-3bf32b1d66bd4b6c8613cef75e2e2c01
+https://sketchfab.com/ynesolefru
+See car.license.txt beside car.gltf.
+
+Both models are packaged as supplied by the pinned App project.
+https://creativecommons.org/licenses/by/4.0/
+
+The App also includes its own OSD font sets, nine further model files,
+images, sponsor marks and branding from the upstream distribution.
+The inventory records their source without granting rights to any marks.
+This notice covers the companion only. For the separate simulated flight
+controller and on-screen glyphs, see Firmware/NOTICE.txt.

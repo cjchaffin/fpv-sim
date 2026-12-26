@@ -166,15 +166,22 @@ public:
             Hit best;
             Vec3 offset;
             double radius=0;
+            int motor=-1;
             for(int j=0;j<5;j++) {
                 const Vec3 local=centers[j]-craft.config.cg;
                 const Vec3 a=before.rotate(local), b=s.attitude.rotate(local);
                 auto hit=cast(start+a,desired+b,j?prop:0.073);
-                if(hit.t<best.t || (hit.t==best.t && hit.depth>best.depth)) {best=hit;offset=b;radius=j?prop:.073;}
+                if(hit.t<best.t || (hit.t==best.t && hit.depth>best.depth)) {
+                    best=hit;offset=b;radius=j?prop:.073;motor=j-1;
+                }
             }
             if(!best.valid()){start=desired;break;}
             const Vec3 n=best.normal;
-            start+=(desired-start)*best.t+n*(best.depth+0.000015);
+            // At rest gravity moves the craft only a few micrometres per
+            // millisecond. A larger gap made supports unload every other
+            // step, creating fictitious gyro impulses on a flat apron.
+            const double separation=n.y>.82&&std::abs(s.velocity.dot(n))<.85?1.e-6:15.e-6;
+            start+=(desired-start)*best.t+n*(best.depth+separation);
             remaining*=1-best.t;
             // Effective mass along a unit contact direction. The same impulse
             // must change translation and rotation, including a pure tip strike.
@@ -195,9 +202,13 @@ public:
                 impact=std::max(impact,incoming);
                 const double restitution=incoming>0.85?0.16:0;
                 const double normalImpulse=push(n,incoming*(1.+restitution),1e5);
+                // A blade and the frame share one friction limit. A normal
+                // landing touches the bottom of the proxy, away from the rim.
+                double friction=normalImpulse*.48;
+                if(motor>=0)friction=craft.rotorContact(motor,n,friction);
                 const Vec3 v=velocity();
                 const Vec3 tangent=v-n*v.dot(n);
-                if(tangent.lengthSq()>1e-15) push(-tangent.normalized(),tangent.length(),normalImpulse*.48);
+                if(tangent.lengthSq()>1e-15)push(-tangent.normalized(),tangent.length(),friction);
             }
             // Rotation has already been integrated. Settle any new overlap on
             // the next contact pass instead of advancing attitude a second time.

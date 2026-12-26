@@ -1,19 +1,21 @@
 extends Control
 # The deck is drawn in logical pixels, leaving the flight render at native resolution.
-const HEAD=preload("res://fonts/BarlowCondensed-ExtraBoldItalic.ttf")
-const TITLE=preload("res://fonts/BarlowCondensed-Bold.ttf")
+const HEAD=preload("res://fonts/Barlow-SemiBold.ttf")
+const TITLE=preload("res://fonts/Barlow-SemiBold.ttf")
 const BODY=preload("res://fonts/Barlow-Medium.ttf")
 const BOLD=preload("res://fonts/Barlow-SemiBold.ttf")
 const MONO=preload("res://fonts/IBMPlexMono-Medium.ttf")
 const Parts=preload("res://catalog/Catalog.gd")
-const WHITE=Color("f5f6f2")
-const MUTED=Color("b8c4c3")
-const LIME=Color("d4fc54")
-const INK=Color("121917")
-const DARK=Color("101719dc")
-const LINE=Color("dae4dc35")
+const WHITE=Color("fffaf6")
+const MUTED=Color("e4dbd6")
+const LIME=Color("fff1dd")
+const INK=Color("241911")
+const DARK=Color("251c19c9")
+const LINE=Color("fff5ec38")
 const AMBER=Color("ffb567")
 var sim
+var glass=preload("res://Afterglow.gd").new()
+var spring=1.
 var pointer=Vector2(-1,-1)
 var targets=[]
 var w:float
@@ -33,8 +35,20 @@ func label(value,x,y,px=21,color=WHITE,font=BODY,align=0,limit=0.):
 func line(x,y,ex,ey,c=LINE,width=1.):
 	draw_line(Vector2(x,y),Vector2(ex,ey),c,width,true)
 
+func surface(rect,c,radius):
+	var style=StyleBoxFlat.new()
+	style.bg_color=c
+	style.set_corner_radius_all(int(radius))
+	style.set_border_width_all(1)
+	style.border_color=Color("ffffff42")
+	style.border_blend=false
+	draw_style_box(style,rect)
+
 func tile(x,y,wi,he,c=DARK):
-	draw_rect(Rect2(x,y,wi,he),c)
+	var rect=Rect2(x,y,wi,he)
+	if minf(wi,he)>=28 and he<=115 and sim.page not in ["flight","demo"]:
+		surface(rect,c,minf(16.,he*.42))
+	else:draw_rect(rect,c)
 
 func hit(x,y,wi,he,id):
 	var rect=Rect2(x,y,wi,he)
@@ -58,12 +72,14 @@ func arrow(x,y,c=INK):
 func button(x,y,wi,he,id,text,em=false,disabled=false):
 	var hover=false
 	if not disabled:hover=hit(x,y,wi,he,id)
-	var bg=(WHITE if hover else LIME) if em else (Color("43504df5") if hover else Color("2a3637e3"))
+	var glow=glass.feedback(id,hover)
+	var bg=LIME.lerp(Color.WHITE,glow) if em else Color("ffffff19").lerp(Color("ffffff45"),glow)
 	var fg=INK if em else WHITE
 	if disabled:
-		bg=Color("303b3a9a")
-		fg=Color("82908e")
-	tile(x,y,wi,he,bg)
+		bg=Color("100e0c28")
+		fg=Color("bdaea6")
+	var push=-2. if hover and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else glow*1.8
+	surface(Rect2(x,y,wi,he).grow(push),bg,minf(17.,he*.45))
 	label(text,x+wi*.5,y+he*.5+7,21,fg,BOLD,1,wi-20)
 
 func marker(x,y,text,color=LIME):
@@ -74,25 +90,29 @@ func stepper(x,y,wi,id,value):
 	for d in [-1,1]:
 		var cx=x+21 if d<0 else x+wi-21
 		var over=hit(cx-21,y-21,42,42,id+("-" if d<0 else "+"))
-		tile(cx-20,y-20,40,40,LIME if over else Color("ffffff10"))
-		chevron(cx,y,d,INK if over else WHITE,6.5)
+		var glow=glass.feedback(id+str(d),over)
+		var press=over and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		surface(Rect2(cx-20,y-20,40,40).grow(-2. if press else glow*2.),Color("ffffff10").lerp(LIME,glow),22)
+		chevron(cx,y,d,WHITE.lerp(INK,glow),6.5)
 	label(value,x+wi*.5,y+7,21,WHITE,BOLD,1,wi-95)
 
 func logo(x,y):
-	for j in 3:
-		var u=x+13*j
-		draw_colored_polygon(PackedVector2Array([Vector2(u,y+30),Vector2(u+10,y+30),Vector2(u+24,y),Vector2(u+14,y)]),LIME)
-	label("KILN",x+58,y+30,43,WHITE,HEAD)
-	label("FPV",x+137,y+29,18,LIME,MONO)
+	var points=PackedVector2Array()
+	for p in [Vector2(0,0),Vector2(9,0),Vector2(9,13),Vector2(24,0),Vector2(37,0),Vector2(20,15),Vector2(38,30),Vector2(24,30),Vector2(13,21),Vector2(0,30)]:
+		points.append(p+Vector2(x,y))
+	draw_colored_polygon(points,WHITE)
+	label("Kiln FPV",x+49,y+27,33,WHITE,HEAD)
 
 func nav(id,text,x,wi):
-	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare"])
+	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare"]) or (id=="home" and sim.page=="map")
 	var hot=hit(x,23,wi,56,id)
-	if on or hot:tile(x+12,82,wi-24,3,LIME)
+	if on:glass.select_tab(self,Rect2(x,27,wi,48))
+	elif hot:surface(Rect2(x,27,wi,48),Color("ffffff17"),24)
 	label(text,x+wi*.5,60,21,LIME if on or hot else WHITE,BOLD,1)
 
 func header():
 	logo(64,34)
+	surface(Rect2(w-198 if sim.page!="home" else w-156,26,148 if sim.page!="home" else 106,50),Color("23191470"),25)
 	if hit(57,21,203,60,"home"):line(63,75,244,75,LIME,2)
 	nav("home","Free flight",w*.5-399,130)
 	nav("bench","Workbench",w*.5-257,146)
@@ -102,50 +122,63 @@ func header():
 	nav("help","Controls",w*.5+272,114)
 	if sim.page=="home":
 		var hot=hit(w-146,31,92,40,"quit")
-		label("Quit",w-62,59,20,LIME if hot else WHITE,BOLD,2)
+		label("Quit",w-66,59,20,LIME if hot else WHITE,BOLD,2)
 		var c=LIME if hot else WHITE
 		draw_arc(Vector2(w-123,51),9,-1.02,4.16,30,c,1.9,true)
 		line(w-123,39,w-123,50,c,2)
 	else:
 		var hot=hit(w-188,31,126,40,"back")
-		label("Back  /  Esc",w-62,58,18,LIME if hot else MUTED,BOLD,2)
-	line(64,86,w-64,86)
+		label("Back  /  Esc",w-76,58,18,LIME if hot else MUTED,BOLD,2)
+
 
 func title(kicker,heading):
 	marker(66,135,kicker)
-	label(heading,63,209,76,WHITE,TITLE)
+	label(heading.capitalize(),63,207,62,WHITE,TITLE)
 
 func metric(x,y,title_,value,subtitle="",max_width=290):
-	label(title_,x,y,15,MUTED,MONO)
+	label(title_.capitalize(),x,y,19,MUTED,BODY)
 	label(value,x,y+37,32,WHITE,TITLE,0,max_width)
 	if subtitle!="":label(subtitle,x,y+64,18,MUTED,BODY,0,max_width)
 
 func preview(x,y,width):
 	studio_rect=Rect2(x,y,width,width*880./1360.)
-	draw_texture_rect(sim.studio.get_texture(),studio_rect,false)
+	draw_texture_rect(sim.studio.get_texture(),studio_rect,false,Color("ffe7ce") if sim.page=="home" else Color.WHITE)
 
 func home():
 	var a=sim.aircraft
 	var spec=sim.spec
 	var g=sim.pilot
 	var pad=sim.site.meta.pads[sim.pad_index]
-	var cx=w*.695
-	var size_x=minf(w*.55,938)
-	preview(cx-size_x*.5,h*.443-size_x*.3235,size_x)
+	var cx=w*.722
+	var size_x=minf(w*.53,938)
+	var cy=h*.568
+	draw_set_transform(Vector2(cx,cy+size_x*.14),0.,Vector2(1.,.18))
+	for i in 15:draw_circle(Vector2.ZERO,size_x*(.21+.012*i),Color("190f0a0c"))
+	draw_set_transform(Vector2.ZERO)
+	preview(cx-size_x*.5,cy-size_x*.3235,size_x)
 	var y=h*.50-224
-	marker(69,y,"FREE FLIGHT     /     INDUSTRIAL     /     500 M × 500 M")
-	label("NORTHBANK",58,y+121,132,WHITE,HEAD)
-	label("WORKS",58,y+223,132,WHITE,HEAD)
-	var row=y+270
-	label("LAUNCH POINT",70,row,15,MUTED,MONO)
-	tile(67,row+17,431,54,Color("0b1315bc"))
-	stepper(74,row+44,417,"pad",pad[1])
-	var hot=hit(67,row+88,431,73,"launch")
-	tile(67,row+88,431,73,WHITE if hot else LIME)
-	label("FLY ACRO",91,row+137,39,INK,TITLE)
-	draw_rect(Rect2(343,row+110,71,30),Color("1c311c99"),false,1.25)
-	label("ENTER",379,row+131,16,INK,MONO,1)
-	arrow(463,row+125)
+	label("Northbank",87,y+47,87,WHITE,HEAD,0,431)
+	label("Works",87,y+125,87,WHITE,HEAD)
+	var row=y+187
+	label("Launch point",91,row,21,WHITE,BOLD)
+	surface(Rect2(89,row+17,295,54),Color("ffffff17"),17)
+	stepper(95,row+44,283,"pad",pad[1])
+	var more=hit(391,row+17,129,54,"map")
+	surface(Rect2(391,row+17,129,54),WHITE if more else Color("ffffff17"),17)
+	var color=INK if more else WHITE
+	draw_set_transform(Vector2(22,0))
+	var path=PackedVector2Array([Vector2(386,row+35),Vector2(394,row+32),Vector2(402,row+35),Vector2(410,row+32),Vector2(410,row+52),Vector2(402,row+55),Vector2(394,row+52),Vector2(386,row+55),Vector2(386,row+35)])
+	draw_polyline(path,color,1.75,true)
+	line(394,row+32,394,row+52,color,1.4)
+	line(402,row+35,402,row+55,color,1.4)
+	label("Map",422,row+50,21,color,BOLD)
+	label("M",476,row+50,15,color,MONO)
+	draw_set_transform(Vector2.ZERO)
+	button(89,row+101,431,74,"launch","",true)
+	label("Fly Acro",281,row+149,35,INK,TITLE,1)
+	line(374,row+131,374,row+141,INK,2.5)
+	line(374,row+141,353,row+141,INK,2.5)
+	chevron(357,row+141,-1,INK,6)
 	var flybot=h-158
 	var mx=68.
 	line(64,flybot,w-64,flybot)
@@ -160,9 +193,13 @@ func home():
 			0:metric(xx,flybot+34,"AIRCRAFT",a.name,"%d g    /    %.1f″ props    /    %d KV"%[roundi(spec.grams),spec.prop_inches,spec.kv],width-14)
 			1:metric(xx,flybot+34,"FLIGHT PACK","%dS   %d mAh"%[spec.cells,spec.capacity_mah],"%s    /    %d° camera"%["HD" if spec.hd else "Analog",a.tilt],width-14)
 			2:metric(xx,flybot+34,"INPUT",("USB radio" if sim.radio_active else "Radio offline") if g.input=="radio" else "Keyboard","Open radio setup" if not sim.radio_active else str(sim.rx.name),width-14)
-			3:metric(xx,flybot+34,"FLIGHT CONTROLLER","Betaflight" if sim.fc.active else "Acro","2025.12  /  SimITL" if sim.fc.active else "Independent rates",width-14)
-	label("KILN   /   "+sim.BUILD+"     •     DEVELOPMENT BUILD",67,h-24,14,Color("96a5a5"),MONO)
-	label("←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
+			3:
+				var offline=a.controller=="firmware" and sim.fc.available and not sim.fc.active
+				var title_text="Offline" if offline else ("Betaflight" if sim.fc.active else "Acro")
+				var info="Open Controller to recover" if offline else ("2025.12  /  SimITL" if sim.fc.active else "Independent rates")
+				metric(xx,flybot+34,"FLIGHT CONTROLLER",title_text,info,width-14)
+	label("KILN   /   "+sim.BUILD+"     •     DEVELOPMENT BUILD",67,h-24,14,Color("d7c8bc"),MONO)
+	label("M    Launch map & demos       /       ←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
 
 func bench():
 	var a=sim.aircraft
@@ -170,18 +207,19 @@ func bench():
 	var which=Parts.slots()[sim.slot]
 	var item=Parts.part(which,a.parts[which])
 	var width=minf(627,w*.403)
-	label("AIRCRAFT   %02d / %02d    •    AUTO-SAVE"%[sim.saves.index+1,sim.saves.airframes.size()],67,125,15,LIME,MONO)
-	stepper(65,165,width*.56,"bike",a.name)
-	button(65+width*.58,143,width*.19,44,"rename","Rename")
-	button(65+width*.78,143,width*.22,44,"copy","Duplicate",false,sim.saves.airframes.size()>=32)
+	var status="AUTO-SAVE" if sim.saves.allow_write else "READ ONLY"
+	label("AIRCRAFT   %02d / %02d    •    %s"%[sim.saves.index+1,sim.saves.airframes.size(),status],67,125,15,LIME if sim.saves.allow_write else AMBER,MONO)
+	stepper(65,165,width*.59,"bike",a.name)
+	button(65+width*.61,143,width*.17,44,"rename","Rename")
+	button(65+width*.79,143,width*.21,44,"copy","Duplicate",false,not sim.workshop.can_copy())
 	var row=199.
-	var spacing=minf(35.2,(h-317)/Parts.slots().size())
+	var spacing=minf(54.,(h-row-138.)/Parts.slots().size())
 	for i in Parts.slots().size():
 		var key=Parts.slots()[i]
 		var part=Parts.part(key,a.parts[key])
 		var yy=row+i*spacing
 		var hot=hit(65,yy,width,spacing,"slot"+str(i))
-		if i==sim.slot:tile(65,yy,width,spacing,LIME)
+		if i==sim.slot:glass.focus_row(self,Rect2(65,yy,width,spacing))
 		elif hot:tile(65,yy,width,spacing,Color("ffffff16"))
 		else:line(65,yy+spacing,65+width,yy+spacing)
 		label(Parts.label(key),76,yy+spacing*.5+6,18,INK if i==sim.slot else MUTED,BODY,0,165)
@@ -196,10 +234,10 @@ func bench():
 	label("ALL-UP WEIGHT",x+186,185,15,MUTED,MONO)
 	button(w-242,128,176,44,"accent","Accent color")
 	button(w-406,128,153,44,"compare","Compare")
-	var size_x=min(ww*.98,794)
-	preview(x+(ww-size_x)*.5,389-size_x*.3235,size_x)
+	var size_x=minf(ww*.98,(h-386.)*1360./880.)
+	preview(x+(ww-size_x)*.5,h*.5-61-size_x*.3235,size_x)
 	var y=h-229
-	label("Drag to orbit",w-67,y-8,17,MUTED,BODY,2)
+	label("Orbit   /   Drag or Shift + arrows",w-67,y-8,17,MUTED,BODY,2)
 	line(x,y, x+ww,y)
 	label(Parts.label(which).to_upper()+"    /    "+item.source.to_upper(),x,y+33,15,LIME,MONO)
 	label(item.label,x,y+72,34,WHITE,TITLE,0,ww-159)
@@ -207,6 +245,8 @@ func bench():
 	label(item.details,x,y+102,19,MUTED,BODY,0,ww)
 	label(("Estimated build   /   %.0f mm   /   %d mAh"%[s.wheelbase_m*1000,s.capacity_mah]) if s.warnings.is_empty() else s.warnings[0],x,y+169,19,MUTED if s.warnings.is_empty() else AMBER,BODY,0,ww-230)
 	button(w-262,y+135,195,56,"launch","Fly build",true,not s.compatible)
+	label("↑ ↓  Slot    /    ← →  Part    /    PgUp PgDn  Build",65,h-15,15,MUTED,MONO)
+	label("F2  Rename     Ctrl+D  Duplicate     C  Compare     A  Accent     Enter  Fly",w-65,h-15,15,MUTED,MONO,2,ww)
 
 func radio():
 	title("INPUT   /   USB JOYSTICK","RADIO SETUP")
@@ -216,7 +256,7 @@ func radio():
 	var span=right-131
 	button(x,250,span*.45,51,"keys","Use keyboard",sim.pilot.input=="keys")
 	button(x+span*.47,250,span*.53,51,"use","Use radio",sim.radio_active,not r.calibrated)
-	metric(x,353,"USB DEVICE",r.name if r.connected else "No radio detected","Tango 2   /   Select USB joystick mode on the radio",span)
+	metric(x,353,"USB DEVICE",r.name if r.connected else "No radio detected","Select USB joystick mode on your transmitter.",span)
 	button(x,445,200,45,"scan","Rescan")
 	button(x+212,445,200,45,"cycle","Next device",false,r.count<2)
 	if r.calibrating:
@@ -233,8 +273,8 @@ func radio():
 		label("Enter   /   Capture manually",x,787,17,MUTED,MONO,0,span)
 	else:
 		marker(x,548,"CALIBRATION    /    "+("SAVED" if r.calibrated else "SETUP"))
-		var prompt="Check the live channels." if r.calibrated else "Hold center, then each end stop for %d seconds."%r.hold_time
-		var hint="Sticks are captured automatically. Leave the arm switch off."
+		var prompt="Check the live channels." if r.calibrated else "Center all four axes, including throttle."
+		var hint="Hold center, then each end stop for %d seconds. Leave the arm switch off."%r.hold_time
 		if r.calibrated:hint="Lower throttle and center the other sticks before arming."
 		label(prompt if r.connected else "Connect a USB transmitter and rescan.",x,598,29,WHITE,BOLD,0,span)
 		label((r.status if r.status!="" else hint) if r.connected else "You can fly now with the keyboard.",x,639,20,MUTED,BODY,0,span)
@@ -257,13 +297,18 @@ func radio():
 	if r.calibrated:
 		var v=r.sticks
 		label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[v.x,v.y,v.z,roundi(100*v.w)],right,529,16,LIME,MONO,0,len_x)
-	label("Deadband",right,569,22)
-	stepper(right+len_x-287,554,287,"dead","%.1f %%"%(r.deadband*100))
-	label("Arm switch",right,627,22)
-	label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,627,21,LIME,BOLD,2)
-	label("Record off, then hold the switch on and bind.",right,669,19,MUTED,BODY,0,len_x)
+	label("Deadband",right,569,22,WHITE if r.calibrated else MUTED)
+	if r.calibrated:stepper(right+len_x-287,554,287,"dead","%.1f %%"%(r.deadband*100))
+	else:label("Available after calibration",right+len_x,569,19,MUTED,BODY,2)
+	label("Arm switch",right,627,22,WHITE if r.calibrated else MUTED)
+	if r.calibrated:
+		label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,627,21,LIME,BOLD,2)
+	label("Record off, then hold the switch on and bind." if r.calibrated else "You can assign an arm switch after calibration.",right,669,19,MUTED,BODY,0,len_x)
 	for i in 3:button(right+i*len_x/3,697,len_x/3-9,48,["off","bind","unbind"][i],["Record off","Bind on","Clear"][i],false,not r.calibrated)
-	label("Centered sticks and low throttle are required before arming.",right,789,18,MUTED,BODY,0,len_x)
+	var guidance="Calibrate to enable radio input." if r.connected else "Connect your radio before calibration."
+	if r.calibrating:guidance="Keep the arm switch off during calibration."
+	elif r.calibrated:guidance="To arm, lower throttle and center roll, pitch and yaw."
+	label(guidance,right,789,18,MUTED,BODY,0,len_x)
 
 func options():
 	title("PILOT VIEW    /    DISPLAY","SETTINGS")
@@ -285,34 +330,61 @@ func options():
 		label(["Video system","Lens distortion","Signal effects","Simulated delay","On-screen display","Live sticks","Frame counter","Fullscreen"][i],right,y+8,22)
 		if i==0:
 			button(w-294,y-22,229,44,key,"HD   /   16∶9" if sim.spec.hd else "Analog   /   4∶3")
-		else:button(w-227,y-22,162,44,key,"On" if g[key] else "Off",g[key])
+		else:
+			var over=hit(w-227,y-22,162,44,key)
+			var amount=glass.feedback("toggle/"+key,g[key])
+			surface(Rect2(w-144,y-19,78,38),Color("ffffff40").lerp(Color("ed924d"),amount),19)
+			draw_circle(Vector2(w-125+40*amount,y),17 if over else 15,WHITE)
+			label("On" if g[key] else "Off",w-161,y+7,19,MUTED,BODY,2)
 		line(right,y+30,w-65,y+30)
 	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,758,15,LIME,MONO)
 	label("Changing video system matches the camera, VTX and goggles.",left,793,20,MUTED,BODY,0,wide)
-	label("Optional delay   /   %d ms video   +   %d ms input   /   Estimated"%[sim.spec.video_latency_ms,sim.spec.radio_latency_ms],left,829,19,MUTED,BODY,0,wide)
+	var delay="Delay on   /   Estimated" if g.latency else "Delay off   /   Enabling adds an estimated"
+	label("%s %d ms video + %d ms input"%[delay,sim.spec.video_latency_ms,sim.spec.radio_latency_ms],left,829,19,MUTED,BODY,0,wide)
+	label("SIGNAL EFFECTS",right,758,15,LIME,MONO)
+	label("Simulate breakup from distance and obstacles.",right,793,19,MUTED,BODY,0,w-right-324)
+	label("This affects video only.",right,829,19,MUTED,BODY,0,w-right-324)
 	button(w-297,h-113,232,53,"back","Done",true)
 
 func controller():
 	preload("res://TuningView.gd").draw(self)
 
 func help():
-	title("ACRO    /    PILOT REFERENCE","FLIGHT CONTROLS")
-	var rows=[["Arm or disarm","F  /  switch"],["Pitch forward or back","W  /  S"],["Roll left or right","A  /  D"],["Yaw left or right","Q  /  E"],["Climb or descend","Space  /  Ctrl"],["Throttle cut","X"],["Fine keyboard control","Shift"],["Instant reset","R"],["Pause or resume","Esc"],["Camera tilt","[    ]"],["Horizontal FOV","−   +"],["Live sticks","I"],["OSD","H"],["Fullscreen","F11"]]
+	var radio_selected=sim.pilot.input=="radio"
+	title("ACRO    /    "+("USB RADIO" if radio_selected else "KEYBOARD"),"FLIGHT CONTROLS")
+	var start="Release the flight keys. Press F to arm, then tap Space to lift off. Throttle returns near hover."
+	if radio_selected:
+		if sim.radio_active:
+			var bound=sim.rx.bound
+			help_column(66,w*.46,[["Arm","Switch ON" if bound else "F"],["Disarm","Switch OFF or F" if bound else "F"],["Pitch, roll and yaw","Center to arm"],["Direct throttle","Low to arm"]])
+			marker(66,557,"CALIBRATED CHANNELS")
+			label(sim.rx.mapping,66,597,19,WHITE,MONO,0,w*.46-66)
+			start="Lower throttle and center the other axes. "
+			start+=("Move the arm switch from OFF to ON" if bound else "Press F to arm")+", then raise throttle slowly."
+		else:
+			marker(66,278,"RADIO UNAVAILABLE",AMBER)
+			label("Reconnect the transmitter or select keyboard input.",66,326,22,WHITE,BODY,0,w*.46-66)
+			start="Open Radio setup and check the live channels before launching."
+		button(66,633,242,52,"radio","Radio setup")
+	else:
+		help_column(66,w*.46,[["Arm or disarm","F"],["Pitch forward or back","W  /  S"],["Roll left or right","A  /  D"],["Yaw left or right","Q  /  E"],["Raise or lower throttle","Space  /  Ctrl"],["Hold throttle at zero","X"],["Fine keyboard control","Shift"]])
+	help_column(w*.54,w-66,[["Instant reset","R"],["Pause or resume","Esc"],["Camera tilt","[    ]"],["Horizontal FOV","−   ="],["Live sticks","I"],["OSD","H"],["Fullscreen","F11"]])
+	label(start,67,h-106,23,WHITE,BOLD,0,w-370)
+	var view="Camera level." if sim.aircraft.tilt==0 else "Camera tilted up %d°. Pitch forward to bring the horizon toward center."%sim.aircraft.tilt
+	label("Acro does not self-level. "+view,67,h-66,20,MUTED,BODY,0,w-370)
+	button(w-276,h-113,211,53,"back","Done",true)
+
+func help_column(x,end,rows):
 	for i in rows.size():
-		var x=66 if i<7 else w*.54
-		var y=278+(i%7)*63
-		var end=w*.46 if i<7 else w-66
+		var y=278+i*63
 		label(rows[i][0],x,y,22,WHITE)
 		label(rows[i][1],end,y,21,LIME,MONO,2)
 		line(x,y+23,end,y+23)
-	label("Start with low throttle and centered sticks. Press F to arm, then tap Space to rise.",67,h-106,23,WHITE,BOLD)
-	label("Keyboard throttle returns near hover after lift-off. A radio gives you direct throttle. Acro does not self-level.",67,h-66,20,MUTED)
-	button(w-276,h-113,211,53,"back","Done",true)
 
 func pause():
 	var x=w*.5-214
 	marker(x,h*.5-186,"FREE FLIGHT     /     "+sim.site.meta.pads[sim.pad_index][1].to_upper())
-	label("PAUSED",x-4,h*.5-91,98,WHITE,HEAD)
+	label("Paused",x-4,h*.5-101,76,WHITE,HEAD)
 	for i in 4:button(x,h*.5-48+69*i,428,56,["resume","reset","radio","home"][i],["Resume    /    Esc","Reset    /    R","Radio setup","Return to hangar"][i],i==0)
 	label("Opening setup resets the flight.",w*.5,h*.5+257,18,MUTED,BODY,1)
 
@@ -320,6 +392,7 @@ func flight():
 	var s=sim.state
 	var g=sim.pilot
 	var live=sim.sampled
+	if sim.page=="demo" and sim.demo.clean and not sim.demo.paused and not sim.demo.frozen:return
 	if g.fps:
 		tile(w-168,24,142,32,Color("070b0cd1"))
 		label("%d FPS"%Engine.get_frames_per_second(),w-40,47,17,LIME,MONO,2)
@@ -327,6 +400,12 @@ func flight():
 		tile(43,35,155,44,Color("0a111397"))
 		label("%.2f V"%s.volts,58,65,24,WHITE if s.volts>21. else AMBER,MONO)
 		label("ACRO",w-47,65,24,WHITE,MONO,2)
+	if sim.page=="flight" and s.armed and not sim.pending_hold:
+		var warning=sim.Boundary.cue(s.p,s.v)
+		if warning!="":
+			var top=96 if sim.note!="" else 42
+			tile(w*.5-221,top,442,40,Color("0a1113e3"))
+			label(warning,w*.5,top+27,18,AMBER,MONO,1,420)
 	if g.sticks:
 		var v=live.sticks
 		for i in 2:
@@ -340,9 +419,12 @@ func flight():
 			var d=Vector2(v.z,1-2*v.w) if i==0 else Vector2(v.x,-v.y)
 			draw_circle(p+d*45,7,Color("111612"))
 			draw_circle(p+d*45,5,LIME)
+	if sim.page=="demo":
+		sim.demo.hud(self)
+		return
 	if not s.armed or sim.pending_hold:
 		var x=w*.5-345
-		var y=h-148
+		var y=h-(148 if sim.spec.hd or not g.osd else 231)
 		tile(x,y,690,94,Color("0a1113e8"))
 		tile(x,y,4,94,LIME)
 		var heading=live.status
@@ -363,10 +445,12 @@ func _draw():
 	w=size.x
 	h=size.y
 	targets.clear()
-	if sim.page not in ["flight","pause","rename"]:header()
+	spring=glass.update(self)
+	if sim.page not in ["flight","demo","pause","rename"]:header()
 	match sim.page:
 		"home":home()
-		"flight":flight()
+		"map":sim.map.draw(self)
+		"flight","demo":flight()
 		"bench":bench()
 		"rename":sim.workshop.rename_view(self)
 		"compare":sim.workshop.comparison(self)
@@ -377,8 +461,24 @@ func _draw():
 		"fc":controller()
 	if sim.note!="":
 		var y=32 if sim.page=="flight" else h-94
-		tile(w*.5-345,y,690,49,Color("111a1cf5"))
-		label(sim.note,w*.5,y+31,19,LIME,BOLD,1,664)
+		var center=w*.5
+		var width=690
+		if sim.page in ["options","help"]:
+			y=116
+			center=w-410
+		elif sim.page=="bench":
+			y=h-137
+			width=627
+			center=65+width*.5
+		elif sim.page=="compare":
+			y=137
+			width=560
+		elif sim.page=="fc":
+			# Keep status away from Save, Revert and the import pager.
+			y=196
+			center=65+width*.5
+		tile(center-width*.5,y,width,49,Color("291f1af5"))
+		label(sim.note,center,y+31,19,LIME,BOLD,1,width-26)
 	var over=false
 	for target in targets:
 		if target[0].has_point(pointer):over=true

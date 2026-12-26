@@ -154,6 +154,120 @@ void plantTest() {
     check(m.state.velocity.x>0.05, "wind adds drift");
 }
 
+void envelopeTest() {
+    for (double capacity : {1300.0,1550.0}) {
+        Config c;
+        c.initialSoc=0.053;
+        c.capacityMah=capacity;
+        Model m(c);
+        m.state.usedMah=c.initialSoc*capacity-1e-7;
+        m.step(level(1));
+        check(m.state.soc==0 && m.state.usedMah==capacity*c.initialSoc, "exact partial pack cutoff");
+        m.step(level(1));
+        check(m.state.current==0 && m.state.motor[0]==0, "empty fractional pack stays cut");
+    }
+    Model brake;
+    brake.state.rpm.fill(30000);
+    const Motors off{};
+    brake.step(level(0),{},&off);
+    check(brake.state.saturated && near(brake.state.phaseA[0],-0.55*brake.config.escAmps),
+          "brake current reports saturation");
+    check(brake.state.rpm[0]<30000 && brake.state.current>0 && brake.state.current<1,
+          "braking slows rotors without fictitious pack recharge");
+
+    // Remove airframe drag. Divide out midpoint rotor speed to isolate the
+    // propeller terms from load-induced changes in RPM during the step.
+    const auto crossflow=[](Config c) {
+        c.dragArea={};
+        Model m(c);
+        m.state.velocity={12,0,0};
+        m.state.rpm.fill(18000);
+        m.step({});
+        const double n=(18000+m.state.rpm[0])/120;
+        return -m.state.specificForce.x*c.massKg/(4*n*12);
+    };
+    Config c;
+    const double ref=crossflow(c);
+    check(near(ref,0.000045,1e-14),"baseline lateral rotor resistance");
+    c.blades=2;
+    check(near(crossflow(c)/ref,0.79),"two blade lateral resistance follows solidity");
+    c.propInches=5.0;
+    check(near(crossflow(c)/ref,0.79*std::pow(5.0/5.1,3)),"lateral force diameter scaling");
+    c.airDensity=1;
+    check(near(crossflow(c)/ref,0.79*std::pow(5.0/5.1,3)/1.225),"density scales lateral force");
+    const auto normalized=[](double pitch, double climb) {
+        Config spec;
+        spec.pitchInches=pitch;
+        Model m(spec);
+        m.state.velocity.y=climb;
+        m.state.rpm.fill(18000);
+        m.step({});
+        const double n=(18000+m.state.rpm[0])/120;
+        return m.state.thrustN[0]/(n*n);
+    };
+    const auto inflow=[&](double pitch, double climb){return normalized(pitch,climb)/normalized(pitch,0);};
+    check(near(inflow(4.3,20),1-0.94*20/(300*5.1*0.0254+1)),"stock forward inflow");
+    check(inflow(3.5,20)<inflow(4.3,20) && inflow(4.3,20)<inflow(4.66,20),
+          "positive advance unloads low pitch earlier");
+    check(near(inflow(3.5,-8),inflow(4.3,-8)),"descent retains common wake law");
+}
+
+void strikeTest() {
+    for (bool reversed : {false,true}) for (int j=0; j<4; ++j) {
+        Config c;
+        c.cg={.002,.005,-.004};
+        c.propsOut=reversed;
+        Model m(c);
+        m.primeHover();
+        State& s=m.state;
+        const double sign=((j==1 || j==2)!=reversed)?1.:-1.;
+        const double radius=c.propInches*.0127;
+        const auto velocity=[&](){return s.attitude.inverseRotate(s.velocity);};
+        const auto momentum=[&](){
+            return Vec3{c.inertia.x*s.omega.x,c.inertia.y*s.omega.y+
+                        sign*c.rotorInertia*s.rpm[j]*2*pi/60,c.inertia.z*s.omega.z};
+        };
+        const auto energy=[&](){
+            return .5*(c.massKg*s.velocity.lengthSq() + c.inertia.x*sq(s.omega.x) +
+                       c.inertia.y*sq(s.omega.y) + c.inertia.z*sq(s.omega.z) +
+                       c.rotorInertia*sq(s.rpm[j]*2*pi/60));
+        };
+        s.attitude=Quat::axisAngle(Vec3{1,-2,3}.normalized(),1.4);
+        s.velocity={1,-2,3};
+        s.omega={-1,2,3};
+        const Motors rpm=s.rpm;
+        const Vec3 P=c.massKg*velocity(), L=momentum();
+        const double E=energy();
+        const Vec3 n=Vec3{1,.02,.03}.normalized();
+        check(m.rotorContact(j,s.attitude.rotate({0,1,0}),.3)==.3 && s.rpm==rpm,
+              "level floor is outside the blade band");
+        check(m.rotorContact(j,s.attitude.rotate({0,-1,0}),.3)==.3 && s.rpm==rpm,
+              "ceiling is outside the blade band");
+        const double remaining=m.rotorContact(j,s.attitude.rotate(n),.03);
+        const Vec3 impulse=c.massKg*velocity()-P;
+        const Vec3 arm=m.motorLocation(j)-c.cg-radius*n;
+        check(remaining>=0 && remaining<.03 && near(remaining+impulse.length(),.03),
+              "one shared friction budget");
+        check(std::abs(n.dot(impulse))<1e-10 && energy()<E,"blade impulse is tangential and dissipative");
+        check((momentum()-L-arm.cross(impulse)).length()<1e-10,"angular impulse shared by frame and rotor");
+        check(s.rpm[j]>0 && s.rpm[j]<rpm[j],"glancing strike slows selected rotor");
+        for (int i=0;i<4;++i) if (i!=j) check(s.rpm[i]==rpm[i],"other rotors unaffected");
+        check(s.motor[0]>0,"strike preserves drive request");
+        const double hit=s.rpm[j];
+        const Motors drives=s.motor;
+        for (int t=0;t<100;++t) m.step(level(0),{},&drives);
+        check(s.rpm[j]>hit && s.rpm[j]>.9*rpm[j],"powered rotor spools after release");
+        m.reset();
+        check(s.rpm[j]==0 && m.rotorContact(j,n,.03)==.03,"stopped blade cannot add spin");
+        m.primeHover();
+        s.velocity={0,0,-100*sign};
+        check(m.rotorContact(j,{1,0,0},.3)==.3 && s.rpm==rpm,"reverse slip cannot create energy");
+        s.velocity={};
+        const double unused=m.rotorContact(j,{1,0,0},100);
+        check(unused>99 && s.rpm[j]>=0 && s.rpm[j]<.02*rpm[j],"hard strike capped by slip and spin");
+    }
+}
+
 struct Metrics { double hover, coast, fall, catchTime, sag, climb, reversal; };
 Metrics compare(const char* title, const Config& cfg) {
     Model m(cfg);
@@ -304,5 +418,6 @@ void dynoTest() {
 
 int main() {
     ratesTest(); geometryTest(); plantTest(); compareTest(); determinismTest(); dynoTest();
+    envelopeTest(); strikeTest();
     std::printf("FLIGHT PASS %d checks\n", checks);
 }

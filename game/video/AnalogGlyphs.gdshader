@@ -12,6 +12,7 @@ void fragment(){
     vec4 gleam=texture(TEXTURE,p+vec2(.0011,0.));
     vec4 softer=c*.71+ghost*.18+gleam*.11;
     softer.rgb*=vec3(1.,1.,.94);
-    softer.a*=.97-.34*loss;
+    // Keep the glyph cores opaque over moving grain at good reception.
+    softer.a*=mix(1.,.97-.34*loss,smoothstep(.06,.15,loss));
     COLOR=softer;
 }

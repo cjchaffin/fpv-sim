@@ -66,9 +66,12 @@ static func exercise(g):
 	press(KEY_F)
 	await wait_sim(g,60)
 	if g.state.armed:bad.append("disarm")
+	var old_playback=g.playback
+	var old_skips=g.audio_skips()
 	var start=Time.get_ticks_usec()
 	press(KEY_R)
 	var reset_us=Time.get_ticks_usec()-start
+	if not g.player.playing or not g.playback or g.playback==old_playback or g.audio_skips()<old_skips:bad.append("reset audio lifecycle")
 	if g.state.armed or g.state.tick or g.state.elapsed or g.state.v.length()>.00001 or g.state.rpm!=Vector4.ZERO or reset_us>1000000:bad.append("reset")
 	print("DRIVE reset ",reset_us," us, ",g.state.p)
 	await wait_sim(g,340)

@@ -45,6 +45,7 @@ def prepare_game(work, scratch, game):
         path = scratch / name
         path.mkdir()
         os.environ[name] = str(path)
+    os.environ["KILN_RADIO_ROOT"] = str(scratch / "APPDATA/RadioQAFixture")
     os.environ.pop("KILN_SHOTS", None)
 
 
@@ -84,6 +85,16 @@ def build_test_core(work, scratch, game):
     (scratch / "build.cmd").write_text(
         f'@call "{msvc()}" >nul || exit /b 1\n@cl @build.rsp\n', encoding="utf8")
     run(["cmd.exe", "/D", "/C", "build.cmd"], scratch / "build.log", scratch)
+    # The source overlay may add or update UI textures since the last build.
+    # A portable editor keeps its cache beside the executable. Give the import
+    # step its own binaries so it never shares editor state with the lead build.
+    editor = scratch / "editor"
+    editor.mkdir()
+    for suffix in ("", "_console"):
+        shutil.copy2(work / f"engine/Godot_v4.8-stable_win64{suffix}.exe", editor)
+    (editor / "_sc_").touch()
+    exe = editor / "Godot_v4.8-stable_win64_console.exe"
+    run([exe, "--headless", "--path", game, "--import"], scratch / "import.log", scratch)
 
 
 def main():
@@ -101,7 +112,7 @@ def main():
     print("Isolated test build", scratch, flush=True)
     prepare_game(work, scratch, game)
     build_test_core(work, scratch, game)
-    exe = work / "engine/Godot_v4.8-stable_win64_console.exe"
+    exe = scratch / "editor/Godot_v4.8-stable_win64_console.exe"
     out = run([exe, "--headless", "--path", game, "--script", "res://Integration.gd",
                "--quit-after", "240"], scratch / "test.log", scratch)
     print(out, end="")

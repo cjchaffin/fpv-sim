@@ -30,9 +30,12 @@ vec3 receiver_sd(vec2 p,vec2 aperture,float loss) {
     float timebase=rand2(vec2(line,f));
     float band=abs(fract(aperture.y+.0034*f+.021*sin(f*.07))-.56);
     float crackle=smoothstep(.54,.95,loss)*pow(max(0.,1.-14.*band),2.);
-    float spark=step(.991-.13*loss-.14*crackle,rand2(vec2(line+2.,f)));
+    // Keep scan and fine grain at a strong signal. A single spark drives
+    // displacement, burst noise and dropout together, so fade all three.
+    float breakup=smoothstep(.06,.15,loss);
+    float spark=breakup*step(.991-.13*loss-.14*crackle,rand2(vec2(line+2.,f)));
     float dx=.5/720.;
-    p.x+=(timebase-.5)*(.0009+.007*loss+.044*crackle)+spark*loss*.012;
+    p.x+=(timebase-.5)*(.0009+.007*loss+.044*crackle)*mix(.35,1.,breakup)+spark*loss*.012;
     p.y=(floor(p.y*576.)+.50+.26*(mod(f,2.)-.5))/576.;
     vec3 mid=photograph(p);
     vec3 l=photograph(p-vec2(dx*2.,0.));

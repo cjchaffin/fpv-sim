@@ -9,6 +9,9 @@ const CASES := {
 	"pack": {"battery": "p1550"},
 }
 const TRACE := "res://tests/flight/sticks.csv"
+# A repeatable render cadence with short frames and isolated hitches. All
+# intervals stay below the host's 100 ms cap. fps=0 selects this schedule.
+const IRREGULAR_MS := [3,7,17,5,33,13,15,41,11,54,4,9]
 var core: Object
 var failures := 0
 var worst_reset_ms := 0.0
@@ -16,7 +19,9 @@ var spec: Dictionary
 var fps: int
 var frame_sampled: bool
 var log_file: FileAccess
+var frame_file: FileAccess
 var reference_ticks := {}
+var held_frames := {}
 var warm_ticks := 0
 
 
@@ -28,8 +33,8 @@ func check(success: bool, message: String) -> void:
 		printerr("REPLAY FAILURE ", message)
 
 
-func load_traces() -> Dictionary:
-	var f := FileAccess.open(TRACE, FileAccess.READ)
+func load_traces(path: String = TRACE) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
 	if not f:
 		check(false, "Trace file missing")
 		return {}
@@ -77,22 +82,30 @@ func state_row(s: Dictionary) -> Dictionary:
 		"p":[s.p.x,s.p.y,s.p.z], "v":[s.v.x,s.v.y,s.v.z], "rates":[s.rates.x,s.rates.y,s.rates.z],
 		"q":[s.q.x,s.q.y,s.q.z,s.q.w], "rpm":[s.rpm.x,s.rpm.y,s.rpm.z,s.rpm.w],
 		"motor":[s.motor.x,s.motor.y,s.motor.z,s.motor.w],
-		"volts":s.volts, "amps":s.amps, "mah":s.mah}
+		"volts":s.volts, "amps":s.amps, "soc":s.soc, "mah":s.mah}
 
 
-func replay(name: String, events: Array, record: bool) -> Dictionary:
+func replay(name: String, events: Array, record: bool, check_held := false) -> Dictionary:
 	restart(0.072 + maxf(0.0,spec.cg.y))
-	var result := {"phases":{}, "catch_ms":-1, "reverse_ms":-1, "low_y":1e6, "max_a":0.0}
+	var result := {"phases":{}, "inputs":[], "catch_ms":-1, "reverse_ms":-1, "low_y":1e6, "max_a":0.0}
 	var frame := 0
 	var t := 0.0
 	var i := 0
+	var previous_event := -1
+	var previous_tick := 0
 	var gate := false
 	var duration: int = events.back().end_ms
+	var matched := 0
+	if frame_sampled and not check_held:
+		held_frames[name] = []
 	if record:
 		reference_ticks[name] = []
 	while t < duration - 1e-8:
 		frame += 1
-		var end := minf(duration,frame * 1000.0 / fps)
+		var next_frame: float = frame * 1000.0 / fps if fps else t + IRREGULAR_MS[(frame-1)%IRREGULAR_MS.size()]
+		if check_held:
+			next_frame = t + 1
+		var end := minf(duration,next_frame)
 		while t < end - 1e-8:
 			while t >= events[i].end_ms - 1e-8:
 				i += 1
@@ -104,12 +117,30 @@ func replay(name: String, events: Array, record: bool) -> Dictionary:
 			var input: Dictionary = core.sample(dt,false,event.sticks,gate != event.armed)
 			gate = event.armed
 			check(input.ok and input.armed == gate, "Software interlock")
+			# A one-tick shift can land between virtual receiver updates and
+			# leave the motion unchanged. Check input timing independently.
+			if i != previous_event:
+				var cmd: Vector4 = input.sticks
+				result.inputs.append([event.name,previous_tick,input.armed,cmd.x,cmd.y,cmd.z,cmd.w])
+				previous_event = i
 			core.tick(dt,input.sticks,input.armed,false)
 			t = stop
 			var s: Dictionary = core.telemetry()
+			previous_tick = s.tick
 			check(s.tick == int(floor(t+1e-8)) and s.drops == 0, "Fixed step count")
 			check(s.p.is_finite() and s.v.is_finite() and s.q.is_finite(), "Non-finite telemetry")
 			check(s.firmware and (t < 400 or s.armed), "Firmware arming")
+			if frame_file and absf(t-end) < 1e-8:
+				frame_file.store_line(JSON.stringify([name,state_row(s)],"",true,true))
+			if check_held:
+				# Python projected the commands onto the frame-start clock.
+				# Replay that input at 1 kHz and compare every observed frame.
+				if matched < held_frames[name].size() and s.tick == held_frames[name][matched].tick:
+					check(state_row(s) == held_frames[name][matched],
+						"Held replay diverged at %s tick %d" % [name,s.tick])
+					matched += 1
+			elif frame_sampled:
+				held_frames[name].append(state_row(s))
 			if fps == 1000:
 				# Compare unrounded host values across warm boots, including the
 				# first arm and low-throttle transition after a full power run.
@@ -143,6 +174,7 @@ func replay(name: String, events: Array, record: bool) -> Dictionary:
 	check(final.armed and final.contacts == 0, "Uncommanded stop or impact during replay")
 	result.final = state_row(final)
 	result.frames = frame
+	result.held_checks = matched
 	return result
 
 
@@ -198,13 +230,17 @@ func fixture() -> Array:
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or not CASES.has(args[0]) or not ClassDB.class_exists("KilnCore"):
+	var expected := OS.get_environment("KILN_REPLAY_ROOT").simplify_path()
+	if (args.size() != 3 or not CASES.has(args[0]) or not ClassDB.class_exists("KilnCore")
+			or DisplayServer.get_name() != "headless" or expected.get_file() != "Replay"
+			or expected != OS.get_user_data_dir().simplify_path()):
 		printerr("Stage with replay.py so each replay gets its own process and virtual controller.")
 		quit(2)
 		return
 	fps = args[1].to_int()
 	frame_sampled = args[2] == "held"
-	if fps not in [30,60,120,144,1000] or args[2] not in ["held","exact"]:
+	if (args[1] not in ["0","30","60","120","144","1000"] or args[2] not in ["held","exact"]
+			or (fps == 1000 and frame_sampled)):
 		quit(2)
 		return
 	spec = Parts.spec(CASES[args[0]])
@@ -228,11 +264,24 @@ func _initialize() -> void:
 	var result := {"case":args[0],"fps":fps,"mode":args[2],"fc":fc.version,"fixture":fixture()}
 	var traces := load_traces()
 	var reference := fps == 1000
+	if not frame_sampled:
+		frame_file = FileAccess.open("user://frames.ndjson",FileAccess.WRITE)
+		check(frame_file != null, "Frame log")
 	if reference:
 		log_file = FileAccess.open("user://samples.csv",FileAccess.WRITE)
 		log_file.store_line("trace,phase,tick,r,p,y,t,x_m,y_m,z_m,vx,vy,vz,qx,qy,qz,qw,roll_dps,pitch_dps,yaw_dps,V,A,mAh,armed,drops")
 	for name in traces:
 		result[name] = replay(name,traces[name],reference)
+	if frame_sampled:
+		var accepted := load_traces("res://tests/flight/held-%d.csv" % fps)
+		for name in traces:
+			var repeated := replay(name,accepted[name],false,true)
+			check(repeated.inputs == result[name].inputs, "Held input timing or values diverged in " + name)
+			result[name].held_checks = repeated.held_checks
+			check(repeated.held_checks == result[name].frames, "Missing held frame")
+	if frame_file:
+		frame_file.close()
+		frame_file = null
 	if reference:
 		log_file.close()
 		result.in_process = replay("coast",traces.coast,false).final

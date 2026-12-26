@@ -3,16 +3,20 @@ extends Node3D
 const Parts=preload("res://catalog/Catalog.gd")
 const Profiles=preload("res://Profiles.gd")
 const World=preload("res://site/World.gd")
+const Boundary=preload("res://site/Boundary.gd")
 const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.3.0"
+const BUILD="0.4.0"
 const VOLUMES=[0,15,30,45,60,75,90,100]
 const CAPS=[60,90,120,144,165,240,0]
 const WINDS=[0.,2.,5.,9.]
 var saves=Profiles.new()
+var copy_error=""
 var tuning=preload("res://Tuning.gd").new()
 var workshop=preload("res://Workshop.gd").new()
+var map=preload("res://Map.gd").new()
+var demo=preload("res://FlightDemo.gd").new()
 var core=KilnCore.new()
 var site
 var camera
@@ -22,8 +26,8 @@ var shade
 var feed
 var glyphs
 var player
-var audio_out
 var playback
+var retired_skips=0
 var audio_frames=0
 var audio_peak=0.
 var rejected_buffers=0
@@ -38,6 +42,7 @@ var sampled={"armed":false,"ready":false,"bound":false,"status":"Center sticks",
 var pad_index=0
 var preview_clock=0.
 var arm_edge=false
+var arm_repeated=false
 var armed_once=false
 var lifting=false
 var pending_hold=false
@@ -65,6 +70,18 @@ func _ready():
 	headless=DisplayServer.get_name()=="headless"
 	auto_mode=out_dir!="" or headless
 	set_process(false)
+	var block=core.lock_profile(OS.get_user_data_dir())
+	if block!="":
+		saves.allow_write=false
+		print("KILN_PROFILE_BLOCKED ",block)
+		if not headless:
+			var guard=preload("res://HangarNotice.gd").new()
+			add_child(guard)
+			guard.present(block)
+			if auto_mode:
+				await Inspect.grab(self,out_dir,"blocked")
+		if auto_mode:get_tree().quit(9)
+		return
 	if "--checks" in args:
 		get_tree().quit(preload("res://Checks.gd").run(core))
 		return
@@ -124,6 +141,8 @@ func _ready():
 	deck.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tuning.attach(self)
 	workshop.attach(self)
+	map.attach(self)
+	demo.attach(self)
 	_setup_audio()
 	if auto_mode:AudioServer.set_bus_mute(0,true)
 	apply_display()
@@ -145,6 +164,12 @@ func _ready():
 		await preload("res://SetupTest.gd").new().write(self)
 	elif "--video" in args and auto_mode:
 		await preload("res://SetupTest.gd").new().video(self)
+	elif "--test-lines" in args and auto_mode:
+		await preload("res://FlightReview.gd").new().test(self)
+	elif "--benchmark" in args and auto_mode:
+		await preload("res://FlightReview.gd").new().benchmark(self)
+	elif "--film" in args and auto_mode:
+		await preload("res://Film.gd").new().capture(self)
 
 func refresh_radio():
 	var handle=DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
@@ -179,19 +204,69 @@ func rebuild():
 	spec.control_lag=spec.radio_latency_ms if pilot.latency else 0.
 	core.configure(spec)
 	var path=saves.directory()
-	if saves.allow_write:DirAccess.make_dir_recursive_absolute(path)
-	else:aircraft.controller="acro"
+	if not saves.allow_write:aircraft.controller="acro"
 	fc=core.controller("close","",0)
 	if aircraft.controller=="firmware" and fc.available:
-		fc=core.controller("open",path,int(spec.hd))
-		if not fc.ok:notify("Controller did not start. Select Acro in settings.")
+		# Opening an empty directory seeds a new virtual controller. That is
+		# appropriate only on the very first start of this aircraft.
+		if aircraft.get("firmware_seen",false) and not FileAccess.file_exists(path.path_join("controller.eeprom")):
+			notify("Missing tune. Open Controller to start a clean copy.")
+		elif not DirAccess.dir_exists_absolute(path) and DirAccess.make_dir_recursive_absolute(path)!=OK:
+			notify("Could not open this aircraft’s storage.")
+		else:
+			fc=core.controller("open",path,int(spec.hd))
+			if fc.ok and fc.active:aircraft.firmware_seen=true
+			else:notify("Controller unavailable. Open Controller for recovery.")
 	reset_craft()
 	preview_view()
+
+# A controller must open and any requested changes must take effect before
+# its aircraft is allowed into either generation of the hangar. These calls
+# are synchronous so an unfinished copy is never offered to the pilot.
+func begin_copy(fresh=false) -> bool:
+	copy_error=""
+	if fc.port or saves.copying() or not saves.allow_write:
+		copy_error="Cannot duplicate while the hangar is busy or read only."
+		return false
+	core.controller("close","",0)
+	if not saves.begin_copy(fresh):
+		rebuild()
+		copy_error="Could not duplicate aircraft. Original preserved."
+		return false
+	if fresh:
+		saves.active().controller="firmware"
+		saves.active().firmware_seen=false
+	rebuild()
+	if aircraft.controller=="firmware" and not fc.active:
+		abort_copy()
+		copy_error="Could not open the copied tune. Original preserved."
+		return false
+	return true
+
+func abort_copy():
+	if not saves.copying():return
+	core.controller("close","",0)
+	saves.abort_copy()
+	rebuild()
+
+func commit_copy() -> bool:
+	if not saves.copying():
+		copy_error="No aircraft ready to save."
+		return false
+	if saves.commit_copy():return true
+	# The hangar already restored its previous selection on a failed save.
+	core.controller("close","",0)
+	rebuild()
+	copy_error="Could not save the copy. Original preserved."
+	return false
 
 func triple(t):
 	return Vector3(t[0],t[1],t[2])
 
 func reset_craft():
+	# Do not play old motor RPM while the flight controller settles.
+	var restart_audio=player!=null and player.playing
+	_stop_sound()
 	var pad=site.meta.pads[pad_index]
 	core.reset(site.point(pad,2)+Vector3.UP*maxf(0,spec.cg.y),deg_to_rad(pad[5]))
 	state=core.telemetry()
@@ -199,6 +274,7 @@ func reset_craft():
 	hovering=state.hover
 	if fc.active:hovering=clampf(.055+.945*hovering-.003,.08,.7)
 	arm_edge=false
+	arm_repeated=false
 	armed_once=false
 	pending_hold=false
 	lifting=false
@@ -208,11 +284,10 @@ func reset_craft():
 	last_us=Time.get_ticks_usec()
 	glyphs.texture=null
 	osd_clock=1.
-	if audio_out and audio_out.playing:
-		audio_out.stop()
-		_start_sound()
 	sampled=core.sample(0.,radio_active,Vector4.ZERO,false)
+	if radio_active and not sampled.ok:radio_active=false
 	if page=="flight":pilot_view()
+	if restart_audio:_start_sound()
 
 func preview_view():
 	feed.visible=false
@@ -241,9 +316,19 @@ func _setup_audio():
 	stream.buffer_length=.036
 	player.stream=stream
 	add_child(player)
-	audio_out=player
+
+func audio_skips() -> int:
+	return retired_skips+(playback.get_skips() if playback else 0)
+
+func _stop_sound():
+	if player:player.stop()
+	if playback:
+		retired_skips+=playback.get_skips()
+		playback=null
 
 func _start_sound():
+	if auto_mode and "--film" in args:return
+	if playback:_stop_sound()
 	player.play()
 	playback=player.get_stream_playback()
 	_sound()
@@ -265,14 +350,21 @@ func notify(message:String):
 
 func navigate(next):
 	var was=page
+	if was==next and next=="fc":return
+	if was=="fc" and not tuning.can_leave():return
+	# Input can arrive twice between draws. Old hit regions must not
+	# activate options on another page, especially a virtual listener.
+	deck.targets.clear()
+	if was!=next and was in ["compare","rename","options","bench","home","fc"] and next!="radio":note=""
 	if was=="fc":tuning.leave()
 	if was=="rename":workshop.exit_name()
 	if was=="radio" and next!="radio" and rx.calibrating:update_radio("cancel")
 	page=next
 	if next=="fc":tuning.enter()
+	if next=="map":map.open()
 	if next in ["home","bench"] and was in ["flight","pause","options"]:
 		studio.refresh(spec.duplicate(),aircraft.accent)
-	var flying=next=="flight"
+	var flying=next in ["flight","demo"]
 	Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if flying else Input.MOUSE_MODE_VISIBLE
 	shade.visible=not flying
 	shade.material.set_shader_parameter("mode",0 if next=="home" else (2 if next=="pause" else 1))
@@ -280,8 +372,9 @@ func navigate(next):
 	studio.render_target_update_mode=SubViewport.UPDATE_ALWAYS if next in ["home","bench"] else SubViewport.UPDATE_DISABLED
 	if not flying:
 		arm_edge=false
+		arm_repeated=false
 		core.interrupt()
-		player.stop()
+		_stop_sound()
 		if next!="pause":preview_view()
 	else:
 		if not pending_hold:_start_sound()
@@ -290,27 +383,42 @@ func navigate(next):
 	deck.pointer=Vector2(-1,-1)
 	deck.queue_redraw()
 
+func flight_input_ready() -> bool:
+	if pilot.input!="radio":return true
+	# Pause and menu pages deliberately do not poll the active sticks. Check
+	# the device before changing the held pose, selected pad or audio state.
+	# A previous loss still needs an explicit rescan.
+	if not radio_active:return false
+	rx=core.receiver("","",0)
+	radio_active=rx.connected and rx.calibrated
+	if radio_active:
+		sampled=core.sample(0.,true,Vector4.ZERO,false)
+		radio_active=sampled.ok
+	return radio_active
+
 func launch():
 	note=""
-	if pilot.input=="radio" and radio_active:
-		rx=core.receiver("","",0)
-		radio_active=rx.connected and rx.calibrated
 	if not spec.compatible:
 		notify("Check the selected parts in the workbench.")
 		return
-	if pilot.input=="radio" and not radio_active:
-		notify("Reconnect the saved radio or choose keyboard.")
+	if not flight_input_ready():
 		open_menu("radio")
+		notify("Reconnect the saved radio or choose keyboard.")
 		return
 	if aircraft.controller=="firmware" and fc.available and not fc.active:
-		notify("Virtual controller unavailable. Select independent Acro.")
+		notify("Open Controller to create a clean copy or select Acro.")
 		return
 	fc=core.firmware_state()
 	if fc.port!=0:fc=core.controller("connect","",0)
-	pilot.launches+=1
-	saves.store()
 	reset_craft()
+	if pilot.input=="radio" and not radio_active:
+		open_menu("radio")
+		notify("Radio disconnected. Reconnect and rescan.")
+		return
+	pilot.launches+=1
+	var saved=saves.store()
 	navigate("flight")
+	if not saved:notify(saves.warning)
 
 func pause_flight(message=""):
 	if page!="flight":return
@@ -322,10 +430,10 @@ func pause_flight(message=""):
 
 func resume():
 	if page!="pause":return
-	if pilot.input=="radio" and not radio_active:
+	if not flight_input_ready():
 		notify("Reconnect and rescan your radio before flying.")
 		return
-	sampled=core.sample(0.,radio_active,Vector4.ZERO,false)
+	if not radio_active:sampled=core.sample(0.,false,Vector4.ZERO,false)
 	navigate("flight")
 
 func open_menu(where):
@@ -338,6 +446,7 @@ func open_menu(where):
 func change_pad(delta):
 	pad_index=posmod(pad_index+delta,site.meta.pads.size())
 	pilot.pad=site.meta.pads[pad_index][0]
+	if page=="map":map.aim()
 	saves.store()
 
 func _keyboard(dt):
@@ -365,8 +474,12 @@ func flight(dt):
 		pause_flight("Radio disconnected. Reconnect and rescan.")
 		return
 	var values=Vector4.ZERO if wants_radio else _keyboard(dt)
-	sampled=core.sample(dt,wants_radio,values,arm_edge)
+	# Two presses can arrive between frames. A queued disarm wins over
+	# an arm, including when a bound switch rises in the same sample.
+	var use_edge=arm_edge and (not arm_repeated or sampled.armed or sampled.get("bound",false))
+	sampled=core.sample(dt,wants_radio,values,use_edge)
 	arm_edge=false
+	arm_repeated=false
 	if not sampled.ok:
 		radio_active=false
 		pause_flight("Radio disconnected. Flight frozen.")
@@ -379,9 +492,11 @@ func flight(dt):
 	core.tick(dt,sampled.sticks,sampled.armed,false)
 	state=core.telemetry()
 	if resume_sound and not player.playing:_start_sound()
-	var bench2=Time.get_ticks_usec()
+	render_flight(dt,bench,Time.get_ticks_usec())
+
+func render_flight(dt,bench,bench2):
 	flight_clock+=dt
-	if not state.p.is_finite() or max(absf(state.p.x),absf(state.p.z))>255. or state.p.y>183. or state.p.y< -4.:
+	if page=="flight" and Boundary.outside(state.p):
 		reset_craft()
 		notify("Outside Northbank. Returned to launch.")
 	pilot_view()
@@ -410,6 +525,7 @@ func _process(delta):
 	preview_clock+=minf(delta,.05)
 	if Time.get_ticks_msec()>note_until:note=""
 	match page:
+		"demo":demo.process(dt)
 		"flight":
 			if dt>.25 and not auto_mode:pause_flight("Frame interruption. Flight frozen.")
 			else:flight(dt)
@@ -433,21 +549,31 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		active_window=false
 		if page=="flight" and not auto_mode:pause_flight("Focus lost. Flight frozen.")
+		if page=="demo" and not auto_mode and not demo.frozen and not demo.paused:demo.play_pause()
 		if page=="radio" and rx.calibrating:
 			update_radio("cancel")
 			notify("Focus lost. Calibration canceled.")
 
 func _input(event):
-	if not deck:return
+	if not deck or (not active_window and not auto_mode):return
+	if tuning.dialog and tuning.dialog.visible:return
+	if page=="demo":
+		demo.input(event)
+		return
 	if page=="rename" and event is InputEventKey:
 		if event.pressed and event.keycode==KEY_ESCAPE:action("back")
+		elif event.pressed and event.keycode==KEY_TAB:
+			workshop.name_box.grab_focus()
+			deck.get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		workshop.orbiting=false
+		if page=="bench" and event.pressed:workshop.begin_orbit(event.position)
 	if event is InputEventMouseMotion:
 		deck.pointer=event.position
 		if page=="fc" and event.button_mask & MOUSE_BUTTON_MASK_LEFT:tuning.move_voltage(deck.pointer)
-		if page=="bench" and event.button_mask & MOUSE_BUTTON_MASK_LEFT and event.position.x>deck.size.x*.43:
-			studio.yaw+=event.relative.x*.009
-			studio.pitch=clampf(studio.pitch+event.relative.y*.008,-.65,.9)
+		if page=="bench" and workshop.orbiting and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			workshop.orbit(event.relative*Vector2(.009,.008))
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_LEFT:
 			deck.pointer=event.position
@@ -457,38 +583,45 @@ func _input(event):
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and page=="fc" and tuning.tab=="import":
 			tuning.press("next" if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else "prev")
 	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode in [KEY_ENTER,KEY_KP_ENTER] and deck.get_viewport().gui_get_focus_owner() is LineEdit:return
+		if page=="fc" and event.ctrl_pressed and event.keycode==KEY_S and tuning.dirty:
+			action("t/save")
+			return
+		if page in ["bench","compare"] and workshop.handle_key(event):return
 		match event.keycode:
 			KEY_ESCAPE:
 				if page=="flight":pause_flight()
 				elif page=="pause":resume()
 				elif page!="home":action("back")
 			KEY_ENTER,KEY_KP_ENTER:
-				if page=="home":launch()
+				if page in ["home","map"]:launch()
 				elif page=="pause":resume()
 				elif page=="radio":action("capture")
 			KEY_F:
-				if page=="flight":arm_edge=true
+				if page=="flight":
+					arm_repeated=arm_edge
+					arm_edge=true
 			KEY_R:
 				if page=="flight" or page=="pause":action("reset")
 				elif page=="home":open_menu("radio")
 			KEY_B:
 				if page=="home":open_menu("bench")
+			KEY_M:
+				if page=="home":open_menu("map")
+				elif page=="map":navigate("home")
 			KEY_I:
 				if page=="flight":action("sticks")
 			KEY_H:
 				if page=="flight":action("osd")
 			KEY_F11:action("fullscreen")
-			KEY_BRACKETLEFT:action("tilt-")
-			KEY_BRACKETRIGHT:action("tilt+")
-			KEY_MINUS:action("fov-")
-			KEY_EQUAL:action("fov+")
+			KEY_BRACKETLEFT,KEY_BRACKETRIGHT,KEY_MINUS,KEY_EQUAL:
+				if page in ["flight","options"]:
+					action({KEY_BRACKETLEFT:"tilt-",KEY_BRACKETRIGHT:"tilt+",KEY_MINUS:"fov-",KEY_EQUAL:"fov+"}[event.keycode])
 			KEY_LEFT,KEY_RIGHT:
 				var dir=1 if event.keycode==KEY_RIGHT else -1
-				if page=="home":change_pad(dir)
-				elif page=="bench":cycle_part(dir)
-				elif page=="compare":workshop.cycle(dir)
+				if page in ["home","map"]:change_pad(dir)
 			KEY_UP,KEY_DOWN:
-				if page=="bench":slot=posmod(slot+(1 if event.keycode==KEY_DOWN else -1),Parts.slots().size())
+				if page=="map":change_pad(1 if event.keycode==KEY_DOWN else -1)
 
 func cycle_part(dir):
 	var id=Parts.slots()[slot]
@@ -504,6 +637,11 @@ func select_part(id,part_id):
 	aircraft.optics[old_camera]=[aircraft.tilt,aircraft.fov]
 	aircraft.parts=Parts.change(aircraft.parts,id,part_id)
 	if old_camera!=aircraft.parts.camera:
+		# A goggle or VTX change can replace the lens just like Settings.
+		# Remember the pilot's HD choice across both entry points.
+		if spec.hd:aircraft.last_hd=old_camera
+		elif id in ["vtx","goggles"] and Parts.part("camera",aircraft.parts.camera).hd:
+			aircraft.parts=Parts.change(aircraft.parts,"camera",aircraft.last_hd)
 		var optics=Parts.spec(aircraft.parts)
 		var previous=aircraft.optics.get(aircraft.parts.camera,[optics.tilt,optics.fov])
 		aircraft.tilt=int(previous[0])
@@ -513,10 +651,18 @@ func select_part(id,part_id):
 
 func action(id:String):
 	var dir=-1 if id.ends_with("-") else 1
-	if id.begins_with("t/"):
-		tuning.press(id.substr(2))
-		if id in ["t/save","t/clean","t/importcopy"] and not saves.store():notify(saves.warning)
+	if id.begins_with("pin/"):
+		if page=="map":map.here(id.substr(4).to_int())
 		return
+	if id.begins_with("play/"):
+		demo.begin(id.substr(5).to_int())
+		return
+	if id.begins_with("t/"):
+		if page!="fc":return
+		tuning.press(id.substr(2))
+		if id=="t/save" and not saves.store():notify(saves.warning)
+		return
+	if page=="fc" and id not in ["fullscreen","fc"] and not tuning.can_leave():return
 	if id.begins_with("slot"):
 		slot=id.substr(4).to_int()
 		return
@@ -532,12 +678,17 @@ func action(id:String):
 		"launch":launch()
 		"resume":resume()
 		"reset":
-			if pilot.input=="radio" and not radio_active:
+			if not flight_input_ready():
+				if page=="flight":pause_flight()
 				notify("Reconnect and rescan the radio or select keyboard.")
 				return
 			reset_craft()
+			if pilot.input=="radio" and not radio_active:
+				if page=="flight":pause_flight()
+				notify("Radio disconnected. Reconnect and rescan.")
+				return
 			if page=="pause":navigate("flight")
-		"radio","bench","options","fc","help":open_menu(id)
+		"radio","bench","options","fc","help","map":open_menu(id)
 		"pad-","pad+":change_pad(dir)
 		"part-","part+":cycle_part(dir)
 		"rename":workshop.rename()
@@ -549,9 +700,11 @@ func action(id:String):
 			aircraft.accent=posmod(aircraft.accent+1,Studio.COLORS.size())
 			studio.refresh(spec.duplicate(),aircraft.accent)
 		"copy":
-			core.controller("close","",0)
-			notify("Saved a separate copy." if saves.duplicate_active() else "Could not duplicate build.")
-			rebuild()
+			if not workshop.can_copy():return
+			workshop.copy_after=Time.get_ticks_msec()+400
+			var copied=begin_copy() and commit_copy()
+			notify("Saved a separate copy." if copied else copy_error)
+			return
 		"bike-","bike+":
 			saves.index=posmod(saves.index+dir,saves.airframes.size())
 			rebuild()
@@ -573,11 +726,8 @@ func action(id:String):
 			glyphs.visible=pilot.osd and page=="flight" and fc.active
 		"fps":pilot.fps=not pilot.fps
 		"format":
-			if spec.hd:
-				aircraft.last_hd=aircraft.parts.camera
-				select_part("camera","sd_cam")
-			else:select_part("camera",aircraft.last_hd)
-			notify("Camera, VTX and goggles matched to "+("HD" if spec.hd else "analog")+".")
+			select_part("camera","sd_cam" if spec.hd else aircraft.last_hd)
+			notify("%s camera, VTX and goggles   /   %d° tilt   /   %d° FOV"%["HD" if spec.hd else "Analog",aircraft.tilt,aircraft.fov])
 		"lens":pilot.lens=not pilot.lens
 		"video_fx":pilot.video_fx=not pilot.video_fx
 		"latency":
@@ -596,7 +746,7 @@ func action(id:String):
 			pilot.limit=CAPS[posmod(CAPS.find(pilot.limit)+dir,CAPS.size())]
 			apply_display()
 		"controller":
-			if fc.port:return
+			if page!="fc" or fc.port:return
 			if not saves.allow_write:
 				notify(saves.warning)
 				return
@@ -624,7 +774,7 @@ func action(id:String):
 	if not saves.store():notify(saves.warning)
 
 func tour():
-	for target in ["home","bench","radio","options","help","fc","home","flight","pause"]:
+	for target in ["home","map","bench","radio","options","help","fc","home","flight","pause"]:
 		if target=="flight":
 			launch()
 			for i in 30:
@@ -646,5 +796,6 @@ func tour():
 				action("t/"+tab)
 				if tab=="import":action("t/sample")
 				await Inspect.grab(self,out_dir,"fc-"+tab)
+				if tab=="import":action("t/discard")
 	print("KILN_TOUR COMPLETE")
 	get_tree().quit(0 if site.failures.is_empty() else 3)

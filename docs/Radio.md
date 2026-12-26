@@ -9,11 +9,19 @@ Use the transmitter's USB joystick mode. Choose the device whose bars follow the
 3. Hold yaw right and left, pitch forward and back, then roll right and left. Move one axis at a time. Each steady hold advances automatically. The last one saves and selects the radio.
 4. Check the normalized channels. Full forward gives positive pitch. A right bank gives positive roll. Right yaw gives positive yaw. The throttle goes from zero to one without a detent in the middle. Reverse a mistaken assignment by calibrating again.
 5. Optional switch assignment starts with an OFF reference. Move one unused channel to ON and bind, then return to OFF. A three-position switch needs its end stops for OFF and ON.
-6. Hold throttle at the bottom with roll, pitch and yaw centered for 200 ms. Then press the arm key or move the assigned switch to ON. A switch left on during reset blocks arming. The arm key can always disarm.
+6. Hold throttle at the bottom with roll, pitch and yaw centered for 200 ms. With no switch assigned, press **F** to arm or disarm. With a switch assigned, hold it at OFF during centering and move it to ON to arm. **F** still disarms and takes priority over a simultaneous switch movement. Return the switch all the way to OFF before rearming.
 
 Click **Reset calibration** to return to the center step. **Cancel** restores the last saved setup. Leaving Radio, losing focus, changing devices or selecting the keyboard also discards an unfinished calibration. If a short-range stick reaches its physical stop but the timer stays at two seconds, press **Enter** to capture that position manually.
 
-After a disconnect, pause, focus change, aircraft reset or device change, repeat the centering and arm sequence. A disconnect requires a rescan. Changed slots or a changed transmitter channel layout may require recalibration. Treat the live display as the final check.
+After a disconnect, pause, focus change, aircraft reset or device change, repeat the centering and arm sequence. If a selected radio disconnects while paused, **Reset** and **Resume** keep the flight frozen. Reconnect the device and open **Radio setup** to rescan. Opening setup resets that flight. Changed slots or a changed transmitter channel layout may require recalibration. Check the live channels before returning to flight.
+
+On the launch map, a demonstration uses the stock virtual controller. **Esc** returns to the map. **Enter** launches your own aircraft from that line's pad. The saved binding still applies, so a switch left ON during playback must return to OFF before the aircraft can arm.
+
+### Controller edits
+
+**Radio** sets up your transmitter. **Controller** edits the selected virtual aircraft. After changing rates or the voltage display, choose **Save settings** or **Revert** before changing tabs, opening the App, switching controller modes or dropping a file. An accepted [import preview](Import.md) stays open until you choose **Apply to copy** or **Discard preview**. Save any edits before closing the simulator.
+
+For the [local Betaflight App](Companion.md), save and disconnect in the App, then choose **Close link** in Kiln. Check the aircraft name and active PID and rate profiles before flying.
 
 ## Native interface
 
@@ -76,13 +84,23 @@ On 2026-12-26 UTC, MSVC 14.44 x64, Windows SDK 10.0.19041 and C++17 passed the [
 
 The timed wizard regression covers all nine holds at seven input rates from 20 to 1,000 Hz. The headless suite clicks the drawn start, reset and cancel targets, runs a complete calibration with stick input alone, verifies the saved profile, and exercises interrupted holds, short travel, off-center throttle and loss of focus or device. The inputs and mouse events are synthetic.
 
-After importing the firmware build with `tools/build.py $work --firmware --world`, run the [isolated integration suite](../tests/radio/integration.py).
+After importing the firmware build with `python -B tools/build.py $work --firmware --world`, run the [integrated controls](../tests/radio/integration.py), [map transitions](../tests/radio/MapTransitions.py) and [offline controller](../tests/radio/ControllerAccess.py) suites.
 
 ```powershell
 python -B .\tests\radio\integration.py $work
+python -B .\tests\radio\MapTransitions.py $work
+python -B .\tests\radio\ControllerAccess.py $work
 ```
 
-Each run builds a private extension and profile under `$work\radio\qa-*`. The test copy substitutes two synthetic WinMM devices and a monotonic 100 Hz sample clock, disables DirectInput and starts the pilot screens headlessly. The production extension has no fixture command. The suite exercises actual key events, menu actions, settings serialization and both flight controllers. It checks every launch pad, rejected captures, the complete nine-step calibration, arm binding and rearming, exact-device selection, unplugging before and during flight, guarded reset and resume, focus loss, silent rearm holds, consecutive disarm input, power cut and throttle recovery. On 2026-12-26 UTC all 178 checks passed in Godot 4.8 with the eight-pad 0.3.0 source. This covers game state transitions and controller output. Display layout, USB behavior and physical hand feel still need separate checks.
+Each command builds a private extension and profile under `$work\radio`, refreshes imported assets in the copy and starts the pilot screens headlessly. The fixture uses two synthetic WinMM devices and a 100 Hz sample clock with DirectInput disabled. The production extension has no fixture command. The commands above open no controller or companion listeners.
+
+The controls suite checks every launch pad on both flight controllers, all nine calibration holds, receiver selection, switch binding, focus loss, power cut and recovery. A test receiver can disappear between two polls within one frame. The suite checks both the pause buttons and the keyboard shortcuts with the radio already missing and when it disappears between the status check and the input sample.
+
+The map suite checks pad headings, stock replay completion, launch with the pilot's receiver, emergency disarm and closing the game during playback. It compares saved preferences and controller files before and after the handoff. Display layout, USB behavior and physical hand feel need separate checks.
+
+The offline controller suite uses the real button hit regions, virtual Betaflight settings and disposable aircraft files. The fixture simulates the two endpoints and records browser requests. It checks pending edits, import review, busy ports, browser fallback, profile changes and reopening an aircraft. A live browser and MSP connection require a separate integration run.
+
+On 2026-12-26 UTC, the 11-pad development build passed 371 integrated controls checks and 198 map checks in Godot 4.8. Two or three deliberate **F** presses between samples could disarm or block a switch rise without arming a stopped aircraft. A held key's OS repeat counted as no additional press. Each of the three demonstrations completed with zero dropped steps. The map tests also simulated receiver loss at five different reads during the transition to free flight.
 
 WinMM uses slot, product information, available axes and OS ranges. Identical devices in the same slot can be indistinguishable. DirectInput uses local instance and product GUIDs and is available only if the host supplies an active window. Both APIs can apply Windows calibration before these samples arrive. A successful OS poll cannot detect a transmitter internally repeating stale values. Recheck physical direction and ranges after changing a USB port or transmitter model memory.
 

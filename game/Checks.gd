@@ -1,7 +1,26 @@
 extends RefCounted
 
+const Border=preload("res://site/Boundary.gd")
+
+static func edge_checks():
+	var errors=0
+	for i in Border.PLANES.size():
+		var limit=Border.CEILING if i==4 else Border.LIMIT
+		var axis=Border.PLANES[i]
+		if Border.outside(axis*limit) or not Border.outside(axis*(limit+.01)):errors+=1
+		var p=axis*(limit-47)
+		if Border.cue(p,Vector3.ZERO)!="":errors+=1
+		if not Border.cue(p,axis*25.).begins_with(Border.NAMES[i]):errors+=1
+		p=axis*(limit-9)
+		if not "9 m" in Border.cue(p,Vector3.ZERO) or Border.cue(p,axis*-4.)!="":errors+=1
+	if not Border.outside(Vector3(NAN,1,1)) or not Border.outside(Vector3.DOWN*5.):errors+=1
+	if Border.cue(Vector3(222,20,-242),Vector3(23,0,7)).find("EAST")!=0:errors+=1
+	if Border.cue(Vector3.ZERO,Vector3(70,40,80))!="":errors+=1
+	print("PERIMETER ",23," checks, ",errors," failures")
+	return errors
+
 static func run(core):
-	var failures = 0
+	var failures = edge_checks()
 	var base = "user://checks/%s" % Time.get_ticks_usec()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base))
 	print("KILN_BOOT  ", OS.get_user_data_dir(), "  ", core.firmware_state())

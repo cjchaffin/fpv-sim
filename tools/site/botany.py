@@ -1,7 +1,7 @@
 """Northbank's windbreaks and volunteer plants. Geometry is in metres, Y up.
 
-The four bough textures are original drawings, made from tapered branch paths
-and individual folded leaves at bake time. They require no input images or
+The bough, crown and meadow textures are original drawings made from tapered
+branch paths and individual folded leaves at bake time. They require no images or
 third-party Python packages. The photo textures used for the ground plants
 are selected by the runtime material table.
 """
@@ -12,6 +12,16 @@ import struct
 import zlib
 
 from mesh import X, Y, Z, add, sub, mul, dot, norm, cross, lerp, length, rgb
+import grounds
+import relief
+
+
+def _shade(base, amount):
+    return tuple(max(12,min(245,int(v*amount))) for v in base)
+
+
+def _lerp2(a,b,t):
+    return a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
 
 
 def _chunk(kind, value):
@@ -24,7 +34,8 @@ class _Atlas:
     def __init__(self, cell):
         self.cell = cell
         self.width = 2 * cell
-        self.data = bytearray(bytes((68, 82, 47, 0)) * (self.width * self.width))
+        self.height = 3 * cell
+        self.data = bytearray(bytes((68, 82, 47, 0)) * (self.width * self.height))
         self.offset = 0
 
     def polygon(self, points, color):
@@ -85,7 +96,7 @@ class _Atlas:
             fac = 1.0 + .13 * side + rng.uniform(-.055, .055)
             self.polygon(half, tuple(min(248, int(c*fac)) for c in color))
         if size > self.cell * .029:
-            self.stroke(origin, middle, .54, .26, tuple(c+14 for c in color))
+            self.stroke(origin, middle, .54, .26, tuple(min(255,c+14) for c in color))
 
     def branch(self, index):
         # Coordinates start at the stem base and increase toward the tip.
@@ -186,10 +197,123 @@ class _Atlas:
                            max(12,min(152,round(palette[2]*value-tint*.31))))
                     self.leaf(rng, at, a, size, width*rng.uniform(.38,1.13), col)
 
+    def plant(self, tile):
+        """Draw a small silhouette in the bottom two rows of the atlas."""
+        self.cell = n = 512
+        self.offset = 4 * n * (tile % 4 + self.width * (4 + tile//4))
+        rng = Random(288233 + 257*tile)
+        if tile >= 6:
+            self.meadow(rng, tile == 6)
+            return
+
+        # Large trees are several arranged sprays rather than an enlarged
+        # branch. Their silhouette must still read at eight to twenty pixels.
+        pine = tile in (2, 3)
+        bark = (70, 55, 41)
+        pal = ((81,102,60),(108,113,58),(67,94,64),(81,105,67),
+               (93,114,71),(82,102,53))[tile]
+        lean = rng.uniform(-.085,.085)
+        bottom = (.13,.09,.14,.06,.08,.04)[tile]
+        spread = (.34,.33,.33,.357,.235,.33)[tile]
+
+        def axis(t):
+            return n*(.5 + t*lean + .013*math.sin(t*11.)), n*(.997-t*.923)
+
+        lobes = []
+        a = axis(0)
+        for j in range(1,16):
+            t = j/15
+            b = axis(t)
+            self.stroke(a,b,5.9-.34*(j-1),5.9-.34*j,bark)
+            a = b
+        for j in range(17 if pine else 13):
+            t = j/(17 if pine else 13)
+            y = bottom + (.91-bottom)*t
+            left = axis(y)
+            form = (.61,.47,.60,.60,.87,.77)[tile]
+            width = (1.-t)**.81 if pine else math.sin(.51+2.51*t)**form
+            for sign in (-1,1):
+                if j>0 and j<12 and (j+sign*tile)%9 in (2,3):
+                    continue
+                r = spread*width*rng.uniform(.79,1.08)
+                rise = (-.042 if pine else .093)*(1.-.42*t)
+                end = left[0] + n*sign*r, left[1] - n*(rise+rng.uniform(-.055,.046))
+                mid = _lerp2(left,end,.48)
+                mid = mid[0],mid[1] + n*rng.uniform(-.037,.058)
+                self.stroke(left,mid,2.8-1.5*t,1.85-1.2*t,bark)
+                self.stroke(mid,end,1.85-1.2*t,.43,bark)
+                for m in range(4):
+                    center = _lerp2(mid,end,(m-1.25)*.37)
+                    size = (.095 if pine else .131)*(.59+width*.41)*rng.uniform(.73,1.21)
+                    lobes.append((center,size,t,rng.random(),sign))
+        tops = ((.848,.105),(.882,.089),(.914,.071),(.943,.049),(.969,.031))
+        for level,span in (tops if pine else ((.942,.104),)):
+            lobes.append((axis(level),span,level,.62,1))
+
+        # The more distant masses are in shadow. Small, ragged overlapping
+        # groups on their lit edges preserve skylight between adjacent limbs.
+        for (x,y),size,t,depth,sign in sorted(lobes,key=lambda e:e[3]):
+            tint = rng.uniform(-8,10)
+            light = (.56+.24*t+.33*depth)*rng.uniform(.77,1.18)
+            w = size*n
+            h = size*n*(.41 if pine else .84)
+            for j in range(61):
+                phi = j*2.39996
+                reach = math.sqrt(rng.random())
+                dx,dy = math.cos(phi)*reach,math.sin(phi)*reach
+                px = x + dx*w
+                py = y + dy*h + (dx*sign*w*.33 if pine else 0)
+                r = rng.uniform(.052,.21)*w
+                value = light*rng.uniform(.76,1.25)*(1.-dy*.18)
+                base = (pal[0]+tint,pal[1],pal[2]-.35*tint)
+                if min(px,py,n-px,n-py)<r*1.55+5:
+                    continue
+                points = []
+                for q in range(11):
+                    a = q*math.tau/11.
+                    u = r*rng.uniform(.55,1.3)
+                    points.append((px+math.cos(a)*u,py+math.sin(a)*u*(.56 if pine else 1.)))
+                self.polygon(points, _shade(base,value))
+                for k in range(3):
+                    a = phi+rng.uniform(-1.,1.)
+                    self.leaf(rng,(px,py),a,r*rng.uniform(.69,1.27),
+                              .13 if pine else .25,_shade(base,value*rng.uniform(.71,1.31)))
+
+    def meadow(self,rng,dry):
+        """A whole stand of grasses with arching blades, panicles and seedheads."""
+        n = self.cell
+        blades = ((148,136,74),(170,148,84),(139,133,73)) if dry else (
+            (101,120,62),(119,132,67),(127,130,54))
+        for c in range(10):
+            center = (.12+.76*c/9)*n
+            height = n*rng.uniform(.44,.79)
+            hue = rng.choice(blades)
+            for i in range(84):
+                base = center + n*rng.uniform(-.055,.055)
+                seed = i%13==0
+                h = height*(rng.uniform(.84,1.1) if seed else rng.uniform(.21,1.))
+                lean = h*rng.uniform(-.63,.73)*(1.-.76*seed)
+                tip = min(n-9,max(9,base+lean))
+                lean = tip-base
+                w = rng.uniform(.74,2.81)
+                y = n*rng.uniform(.883,.988)
+                value = rng.uniform(.73,1.31)
+                prev = (base,y)
+                for j in range(1,6):
+                    t = j*.2
+                    p = (base+lean*t**1.39,y-h*t+abs(lean)*.65*t**3)
+                    self.stroke(prev,p,w*(1.28-t),w*(1.08-t),_shade(hue,(.52+.51*t)*value))
+                    prev = p
+                if seed and prev[1]>.12*n:
+                    for j in range(11):
+                        top = (prev[0]+(j%2-.5)*rng.uniform(3.,15.),prev[1]-rng.uniform(5.,17.))
+                        self.stroke(prev,top,1.75,.52,_shade((200,174,105),value))
+                        prev = (prev[0]+lean*.008,prev[1]-2.16)
+
     def save(self, filename):
         stride = self.width * 4
         raw = b"".join(b"\0" + self.data[i:i+stride] for i in range(0, len(self.data), stride))
-        ihdr = struct.pack(">IIBBBBB", self.width, self.width, 8, 6, 0, 0, 0)
+        ihdr = struct.pack(">IIBBBBB", self.width, self.height, 8, 6, 0, 0, 0)
         Path(filename).write_bytes(b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr)
                                     + _chunk(b"IDAT", zlib.compress(raw, 5)) + _chunk(b"IEND", b""))
 
@@ -199,6 +323,8 @@ def bake_canopy(filename):
     sheet = _Atlas(1024)
     for i in range(4):
         sheet.branch(i)
+    for i in range(8):
+        sheet.plant(i)
     sheet.save(filename)
 
 
@@ -279,13 +405,88 @@ def _spray(batch, rng, p, direction, span, roll, style, tint, light=1.):
     a, b = tile_x+.004, tile_x+.496
     if rng.random() > .5:
         a, b = b, a
-    uv = (a,tile_y+.495,b,tile_y+.004)
+    uv = (a,(tile_y+.495)*2/3,b,(tile_y+.004)*2/3)
     _quad(batch, p, end, width, bent, uv, mul(tint, light),
           (left, right, right, left), rng.uniform(.46, .68), min(1., span*.43))
 
 
 _BARK = ('e6d9c2','eee5d0','ded5c8','cec5b4')
 _TINT = ('faf8e9','f5f3e7','e5eddf','f5ebd9','ecefe7','ecdfbe')
+
+
+def _portrait(batch,rng,p,q,az,width,tile,tint,shade=.58):
+    """One crown or herb plane with smooth radial lighting and a fixed root."""
+    side = _horizontal(az)
+    right = mul(side,width*.5)
+    tip = add(right,mul(Y,width*rng.uniform(-.048,.048)))
+    a,b = tile%4,tile//4+4
+    u,v = (a+.012)/4,(a+.988)/4
+    if rng.random()<.5:
+        u,v = v,u
+    uv = (u,(b+.995)/6,v,(b+.009)/6)
+    normal = mul(side,.43)
+    left = norm(sub(Y,normal))
+    right_n = norm(add(Y,normal))
+    _quad(batch,p,q,right,tip,uv,tint,(left,right_n,right_n,left),shade,
+          min(1.,width*.19))
+
+
+def _woodlot(site,seed,field):
+    """Irregular stands rooted on the exact post-erosion landscape triangles."""
+    rng = Random(seed ^ 0x4F555445)
+    samples = []
+    for (_,_,key),batch in site.chunks.items():
+        if key not in ('grass','wild'):
+            continue
+        # Each pair of relief triangles shares its first corner. A barycentric
+        # offset prevents the polar sampling pattern showing through the trees.
+        for faces in (batch.solid,batch.decor):
+            for j in range(0,len(faces)-5,6):
+                a = 3*faces[j]
+                x,z = batch.p[a],batch.p[a+2]
+                edge = max(abs(x),abs(z))
+                if edge<261. or edge>725.:
+                    continue
+                weight = field.woodland(x,z,batch.n[a+1])
+                thin = relief._ramp((edge-281.)/328.)
+                if rng.random()>weight*(.82-.42*thin):
+                    continue
+                b,c = 3*faces[j+1],3*faces[j+2]
+                u,v = rng.uniform(.07,.64),rng.uniform(.05,.32)
+                root = tuple(batch.p[a+i]*(1.-u-v)+batch.p[b+i]*u+batch.p[c+i]*v
+                             for i in range(3))
+                # Leave a shallow notch opposite the main access road.
+                if abs(root[2]+82.5)<10 and abs(root[0])<322.:
+                    continue
+                samples.append((root,weight,thin,batch.n[a+1]))
+
+    # The outer forest occupies one separate ring of culling batches. This
+    # shares neither bounds nor an artificial distance cutoff with yard trees.
+    rng.shuffle(samples)
+    for (x,y,z),weight,thin,ny in samples[:10000]:
+        k = 251./max(abs(x),abs(z))
+        batch = site.batch((x*k,0.,z*k),'canopy')
+        cooler = field.noise(x/104.-13,z/127.+16)
+        pine = cooler+thin*.38+rng.uniform(-.45,.45)>.125
+        tile = rng.choice((2,3)) if pine else rng.choice((0,0,1,4))
+        h = (rng.uniform(7.8,16.7)+weight*3.3+(2.5 if pine else 0.))*(1.-.14*thin)
+        w = h*rng.uniform(.85,1.21)*(.53 if pine else .86)
+        tint = mul(rgb(rng.choice(_TINT)),rng.uniform(.49,.85)*(1.-.22*thin+.22*cooler))
+        az = math.atan2(z,x)+rng.uniform(-.69,.69)
+        p = (x,y-h*(.095+.27*(1.-ny)),z)
+        q = add(add(p,mul(Y,h)),mul(_horizontal(az),h*rng.uniform(-.09,.09)))
+        _portrait(batch,rng,p,q,az+1.57,w,tile,tint)
+        _portrait(batch,rng,p,q,az+rng.uniform(-.21,.21),w*.97,tile,tint)
+        if weight<.47 or ny<.84:
+            # Brush follows the sill of isolated trees on steep ground.
+            # Otherwise the tiny trunk can vanish in a distant mip level.
+            _portrait(batch,rng,p,lerp(p,q,.51),az+1.47,w*1.16,5,mul(tint,.65),.42)
+        if not pine and rng.random()<.59-.52*thin:
+            # Tilt a third lobe across the upper crown for pilots looking down.
+            offset = mul(_horizontal(az),w*.368)
+            low = sub(lerp(p,q,.49),offset)
+            top = add(lerp(p,q,.83),offset)
+            _portrait(batch,rng,low,top,az+1.57,w*.88,5,tint,.81)
 
 
 def _tree(site, rng, x, z, height, style, close=False):
@@ -323,7 +524,14 @@ def _tree(site, rng, x, z, height, style, close=False):
     # A golden-angle progression plus individual forks avoids flat layers
     # or the regular pairs of a Christmas-tree silhouette.
     count = rng.randrange(10,14) if close else 6
-    base = rng.uniform(.21, .35)
+    base = rng.uniform(.21, .35) if close else rng.uniform(.14,.33)
+    if not close:
+        # A darker core behind the sunlit twigs fills the old bare central
+        # pole without turning the tree into a single flat silhouette.
+        for j in range(2):
+            width = h*thick*rng.uniform(.44,.56)
+            _portrait(leaves,rng,at(base-.02),at(.94),az+j*1.57,width,5,
+                      mul(tint,rng.uniform(.51,.76)),.54)
     for i in range(count):
         v = i / (count-1)
         a = az + 2.39996*i + rng.uniform(-.28,.28)
@@ -353,6 +561,10 @@ def _tree(site, rng, x, z, height, style, close=False):
                            rng.uniform(-1.46,1.46), style, tint, .83+.26*v)
         else:
             _wood(bark, (start,end), (size, size*.12), 3, wood)
+            if i%2==0:
+                ray = norm(add(d,mul(Y,rng.uniform(.24,1.49))))
+                _spray(leaves,rng,lerp(start,end,.44),mul(ray,h*.277),
+                       h*.29,rng.uniform(-.75,.75),style,tint,.86+.25*v)
         for k in range(3 if close else 2):
             branch = h*rng.uniform(.122,.198)*(1.-v*.16)
             if not close:
@@ -385,90 +597,152 @@ def _shrub(site, rng, x, z, height, style, count=6, y=-.04, exposure=1.):
                1.05-i*.044)
 
 
-def _windbreak(site, seed):
-    rng = Random(seed ^ 0x414C4445)
-    # Retain the actual eroded heights, including the adjustments made by the
-    # drainage pass. These distant sprays never generate collision triangles.
-    banks = set()
-    for (_,_,key), batch in site.chunks.items():
-        if key != 'wild':
-            continue
-        for p in zip(batch.p[0::3],batch.p[1::3],batch.p[2::3]):
-            x, y, z = p
-            if 275 < max(abs(x),abs(z)) and x*x+z*z < 431**2:
-                banks.add(p)
-    outer = Random(seed ^ 0x4F555445)
-    for x,y,z in sorted(banks):
-        drift = math.sin(x*.068 + z*.032) + .82*math.cos(z*.083 - x*.024)
-        belt = .87*math.cos(x*.019 - z*.078) + .91*math.sin(x*.037+z*.059)
-        if outer.random() < .139 + drift*.12 + belt*.137:
-            h = outer.uniform(7.,16.) + 1.38*drift
-            _shrub(site, outer, x,z, h, outer.randrange(4), 3,
-                   y-h*.19, outer.uniform(.41,.72))
+_ROADS = tuple((lo-1.,c-w*.5,hi+1.,c+w*.5) if axis=='x' else
+               (c-w*.5,lo-1.,c+w*.5,hi+1.) for axis,c,lo,hi,w in grounds.ROADS)
+_RESERVED = tuple(grounds.HARD+grounds.SLABS)+(
+    (-67.,85.,67.,208.),             # Test-field approach, including overshoot
+    (-210.,-135.,-91.,94.),          # Rail gantries
+    (-97.,-211.,94.,-94.),           # Cooling-tower dives and exit
+    (-52.,-228.,-36.,-190.),
+    (96.,-145.,211.,57.),            # Mill
+    (-213.,96.,-99.,152.),           # Switchyard and pylon
+    (-183.,148.,-151.,176.),         # Broken firebreak and approach
+    (-131.,148.,-117.,176.),         # South gate exit
+    (138.,107.,219.,188.),           # Dispatch
+    (-92.,-81.,91.,81.))             # Authored yard plantings
 
-    # Overlapping stands vary in width, height and age. Preserve gaps in the
-    # boundary to show the foot of the hills beyond the last row of trunks.
+
+def _clear(x,z,pad,rectangles):
+    return not any(x0-pad<x<x1+pad and z0-pad<z<z1+pad
+                   for x0,z0,x1,z1 in rectangles)
+
+
+def _vacant(x,z,pad):
+    return (max(abs(x),abs(z)) < 254. and _clear(x,z,pad,_ROADS)
+            and _clear(x,z,pad,_RESERVED))
+
+
+def _windbreak(site, seed):
+    field = relief._Field(seed)
+    _woodlot(site,seed,field)
+    rng = Random(seed ^ 0x414C4445)
+    brush = Random(seed ^ 0x48454447)
+    trunks = []
+
+    def plant(x,z,h,style):
+        if not _vacant(x,z,max(2.15,h*.245)):
+            return
+        if any((tx-x)**2+(tz-z)**2<5.2 for tx,tz in trunks):
+            return
+        trunks.append((x,z))
+        _tree(site,rng,x,z,h,style)
+        # Low, spreading companions favor the shade beneath younger trees.
+        # Vary the amount of brush rather than planting a ring at every base.
+        if brush.random()<.27:
+            return
+        az = brush.random()*math.tau
+        for j in range(brush.randrange(1,5)):
+            a = az+brush.uniform(-1.2,1.2)
+            dist = brush.uniform(.9,5.6)
+            u,v = x+dist*math.cos(a),z+dist*math.sin(a)
+            height = brush.uniform(.83,3.93)
+            if _vacant(u,v,height*.68):
+                _shrub(site,brush,u,v,height,style,5,exposure=brush.uniform(.66,.96))
+
+    # Tall outer trees grade into shorter, younger stands. Leave irregular
+    # holes to glimpse the foothills, with tighter pairs on sheltered ground.
     for side in range(4):
         normal = _horizontal(side*math.pi*.5)
         along = cross(Y,normal)
-        for i in range(82):
-            t = (i+rng.random())*5.82-238.62
-            wave = .55*math.sin(.049*t+side*2.) + .48*math.sin(.117*t+.41*side)
-            depth = 236 + rng.uniform(-12,10) + wave*6
-            x,_,z = add(mul(normal,depth), mul(along,t))
-            style = (i//7 + side) % 4 if rng.random()<.69 else rng.randrange(4)
-            if rng.random() + wave*.23 > .06:
-                _tree(site, rng, x,z, rng.uniform(9.,19.)+wave*3., style)
-            for j in range(rng.randrange(1,4)):
-                a = t + rng.uniform(-4.,4.)
-                dist = max(217., min(253., depth + rng.uniform(-13.,13.)))
-                x,_,z = add(mul(normal,dist), mul(along,a))
-                _shrub(site, rng, x,z, rng.uniform(.86,4.8), style, 5)
-
-    # Mid-distance groves sit outside the rail and mill reservations. Keep
-    # the whole sight line north and south of the test-field launch open.
-    groves = [(-191,-163),(-154,-188),(-66,-108),(-18,-108),
-              (-7,-206),(58,-206),(178,-175),(184,101),(125,149),
-              (74,131),(133,95),(86,78),(-87,111),(-164,145),(-116,181)]
-    for gx,gz in groves:
-        angle = rng.random()*math.tau
-        count = rng.randrange(4,9)
-        for i in range(count):
-            az = angle + i*2.4
-            # Keep the two small copses clear of the cooling-shell entry
-            # and flatten the two northern groves against the back verge.
-            spread = 2.22 if gz == -108 else 5.0
-            depth = 1.0 if gz == -206 else spread
-            x = gx + math.cos(az)*math.sqrt(i)*spread
-            z = gz + math.sin(az)*math.sqrt(i)*depth
-            if (abs(x)<67 and z>85) or (x<-92 and z<96 and z>-137):
+        for i in range(103):
+            t = (i+rng.random())*4.72-243.08
+            bend = .51*math.sin(.049*t+side*2.)+.43*math.sin(.117*t+.41*side)
+            depth = 236 + rng.uniform(-12.,13.) + bend*5
+            x,_,z = add(mul(normal,depth),mul(along,t))
+            cover = field.woodland(x,z,1.)
+            if rng.random()>.64+.35*cover:
                 continue
-            _tree(site, rng, x,z, rng.uniform(6.,15.), rng.randrange(4))
-            for j in range(3):
-                margin = 1.62 if gz in (-108,-206) else 4.
-                _shrub(site, rng, x+rng.uniform(-margin,margin), z+rng.uniform(-margin,margin),
-                       rng.uniform(.62,2.9), rng.randrange(4))
+            style = (i//8 + side) % 4 if rng.random()<.71 else rng.randrange(4)
+            h = rng.uniform(7.6,15.4)+(.18*(depth-226.))+2.2*cover
+            plant(x,z,h,style)
+            if rng.random()<.21:
+                az = rng.random()*math.tau
+                plant(x+3.57*math.cos(az),z+3.57*math.sin(az),h*.51,style)
+
+    # Pockets of regrowth in the open ground between facilities. Keep the
+    # process streets, turning aprons and every artificial gap unobstructed.
+    groves = [(-195,-165),(-157,-190),(-132,-163),(-113,-204),(-231,-123),
+              (124,-179),(183,-177),(206,-206),(185,102),(123,146),
+              (80,121),(127,98),(87,65),(116,188),(-85,111),(-196,157),
+              (-115,181),(-194,188),(-93,205),(176,207),(-129,73)]
+    for gx,gz in groves:
+        angle = rng.uniform(0.,math.tau)
+        style = rng.randrange(4)
+        for i in range(rng.randrange(4,10)):
+            az = angle + i*2.4
+            spread = math.sqrt(i)*rng.uniform(3.1,6.2)
+            x = gx + math.cos(az)*spread
+            z = gz + math.sin(az)*spread*.78
+            plant(x,z,rng.uniform(5.4,14.8),style if rng.random()<.64 else rng.randrange(4))
+
+    _meadows(site,seed,field,trunks)
+
+
+def _meadows(site,seed,field,trunks):
+    """Wind-combed patches of thin grasses with darker green in the hollows."""
+    rng = Random(seed ^ 0x4649454C)
+    drifts = [(x,z,True) for x,z in trunks if rng.random()<.27]
+    for i in range(530):
+        x,z = rng.uniform(-251.,251.),rng.uniform(-251.,251.)
+        if _vacant(x,z,1.):
+            drifts.append((x,z,False))
+    for x,z,wood in drifts:
+        lean = .56+field.noise(x/56,z/47)*2.
+        length = rng.uniform(2.1,6.1) if wood else rng.uniform(4.4,13.)
+        width = rng.uniform(1.3,3.8)
+        size = rng.uniform(.51,1.11)
+        dx,dz = math.cos(lean),math.sin(lean)
+        dry = field.noise(x/41-8,z/33) + rng.uniform(-.23,.23) > (.12 if wood else -.11)
+        tone = rgb(rng.choice(_DRY if dry else _GREEN))
+        for j in range(rng.randrange(13,26)):
+            t = rng.uniform(-1.,1.)
+            sway = t*length
+            offset = (rng.uniform(-1.,1.)*(1.-.6*abs(t))+.3*math.sin(4*t))*width
+            u,v = x+dx*sway+dz*offset,z+dz*sway-dx*offset
+            h = size*rng.uniform(.56,1.19)*(1.-.47*abs(t))
+            if not _vacant(u,v,1.31*h):
+                continue
+            leaves = _batch(site,u,v,'canopy')
+            base = (u,-.078*h,v)
+            az = lean+rng.uniform(-1.04,1.04)
+            tint = mul(tone,rng.uniform(.58,.92))
+            for k in range(2):
+                a = az+k*rng.uniform(.74,1.98)
+                root = add(base,mul(_horizontal(a),h*rng.uniform(-.29,.29)))
+                rise = h*rng.uniform(.67,1.09)
+                tip = add(add(root,mul(Y,rise)),mul(_horizontal(a+1.57),h*rng.uniform(-.48,.39)))
+                _portrait(leaves,rng,root,tip,a,h*rng.uniform(1.41,2.24),6 if dry else 7,tint,.36)
 
 
 def _yard_trees(site, seed):
     rng = Random(seed ^ 0x59415244)
     # The central +/- 6 m approach, both open side bays, gaps between the
     # process drums, west rack line and launch pads stay free of woody growth.
-    trees = [(-16.4,44.9,7.8,1),(-20.7,36.2,8.6,2),(-14.2,58.6,4.1,0),
-             (20.4,35.9,7.45,0),(22.46,48.1,3.96,1),(22.,64.1,4.85,3),
-             (-25.7,71.4,8.3,0),(-51.6,78.3,8.5,1),(-76.2,73.2,11.3,2),
+    trees = [(-16.4,44.9,7.8,1),(-20.7,40.3,7.1,2),(-14.2,58.6,4.1,0),
+             (20.2,43.7,5.95,0),(22.46,48.1,3.96,1),(22.,64.1,4.85,3),
+             (-25.7,71.4,8.3,0),(-51.6,76.3,8.5,1),(-76.2,73.2,11.3,2),
              (-81.2,69.6,6.35,3),(-18.97,28.,5.2,1),(-20.35,-11.3,6.7,0),
-             (20.6,27.4,5.7,1),(21.,-25.3,6.3,2),(-18.6,-36.9,7.8,3),
-             (16.9,-37.4,6.4,0),(-30.6,-47.3,6.5,1),(36.6,-31.9,6.35,0),
-             (73.8,32.8,8.4,3),(77.5,30.,5.8,1),(74.9,-28.5,9.2,0),
-             (82.6,14.4,9.5,2),(-76.,-38.,9.9,0)]
+             (20.6,27.4,5.7,1),(21.,-25.3,6.3,2),(-18.6,-40.3,7.8,3),
+             (16.9,-40.2,6.4,0),(-30.6,-47.3,6.5,1),(36.6,-29.5,6.35,0),
+             (84.5,26.5,7.8,1),(71.6,-28.,9.2,0),
+             (82.6,14.4,9.5,2),(-76.,-29.4,9.9,0)]
     for x,z,h,style in trees:
         _tree(site, rng, x,z,h,style, True)
         for i in range(rng.randrange(3,8)):
             a = rng.uniform(0,math.tau)
             d = rng.uniform(.41,2.22)
             sx, sz = x + d*math.cos(a), z + d*math.sin(a)
-            if abs(sx)<18.35 and abs(sz)<32.4:
+            if (abs(sx)<18.35 and abs(sz)<32.4) or not _clear(sx,sz,.6,_ROADS):
                 continue
             _shrub(site, rng, sx,sz, rng.uniform(.47,1.65), rng.choice((0,2,3)))
 

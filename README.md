@@ -1,6 +1,10 @@
 # FPV Sim
 
-**Kiln FPV · Windows · In development.** Fly an estimated five-inch freestyle quad through Northbank Works. The first playable pairs Godot 4.8, a native fixed-step flight model and virtual Betaflight. CJ flew Chaffin House FPV in **Acro with a Tango 2**. The house is a feel reference. These are independent games.
+**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through Northbank Works. Make a low pass under the turbine crane, dive through an open roof or build a heavier quad and try the same line. Godot 4.8 renders the site. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
+
+**[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
+
+[Explore all 11 launch pads](docs/Northbank.md) for a route through the works, from an easy pass under the crane to a dive through the sorting tower.
 
 **[Pitch an idea](https://github.com/cjchaffin/fpv-sim/issues/new?template=idea.md)** · [Report a bug](https://github.com/cjchaffin/fpv-sim/issues/new?template=bug.md) · [Contribute with or without AI](CONTRIBUTING.md)
 
@@ -14,11 +18,10 @@ The public Git repository holds the source, selected licensed art, tests, build 
 
 ## Original brief
 
-- [Build plan and acceptance tests](outputs/Build-Plan.md) · [Local kickoff prompt](outputs/Agent-Kickoff.md)
+- [Build plan and acceptance tests](outputs/Build-Plan.md)
 - [Five-inch simulator vision and feasibility plan](outputs/Five-Inch.md)
-- [Earlier whoop proposal, superseded](outputs/Flight-Lab.md)
-- [Original private engineering handoff](../House%20build/outputs/FPV-Simulator-Handoff.md)
-- [House flight guide](../House%20build/unreal/README.md)
+
+The earlier house simulator served as a flight reference. Private handoffs, the original kickoff and the superseded whoop proposal remain local.
 
 ## How we work
 

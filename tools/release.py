@@ -1,6 +1,7 @@
 """Promote a tested package without replacing any previous version."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import re
 import shutil
@@ -12,13 +13,28 @@ SUMS = "Checksums.sha256"
 
 
 def digest(path):
+    h = hashlib.sha256()
     with path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
+        for block in iter(lambda: file.read(1<<20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def manifest(root):
     return {p.relative_to(root).as_posix(): digest(p) for p in sorted(root.rglob("*"))
-            if p.is_file() and p.name != SUMS}
+            if p.is_file() and p != root / SUMS}
+
+
+def check_notices(source):
+    wanted = manifest(ROOT / "licenses")
+    wanted.update({"Firmware/" + key: value for key, value in manifest(ROOT / "firmware/licenses").items()})
+    present = manifest(source / "Licenses")
+    for name in ("Godot-LICENSE.txt", "Firmware/GPL-3.0.txt", "Firmware/NOTICE.txt",
+                 "Runtime.txt", "Companion.txt", "App/Dependencies.txt", "Poly-Haven.txt"):
+        if name not in wanted:
+            raise ValueError(f"Missing source notice {name}")
+    if present != wanted:
+        raise ValueError("Candidate licenses differ from reviewed source notices.")
 
 
 def verify(path):
@@ -36,7 +52,7 @@ def verify(path):
 def promote(work, candidate, version):
     if not work.is_absolute() or work.name != "work" or work.resolve().is_relative_to(ROOT):
         raise ValueError("Pass the absolute local work folder")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]+", candidate):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", candidate):
         raise ValueError("Pass a stage directory name")
     source = work / "stage" / candidate
     if source.resolve().parent != work.resolve() / "stage":
@@ -48,17 +64,21 @@ def promote(work, candidate, version):
             raise ValueError("Package contains a link")
         if p.is_file() and p.name not in PAYLOAD and p.suffix.lower() != ".txt":
             raise ValueError("Unexpected license material")
-    for name in ("Godot-LICENSE.txt", "Firmware/GPL-3.0.txt", "Firmware/NOTICE.txt"):
-        if not (source / "Licenses" / name).is_file():
-            raise ValueError("Missing licenses")
+    check_notices(source)
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-z0-9]+)?", version):
         raise ValueError("Use a numeric version with an optional suffix")
-    if 'const BUILD="'+version+'"' not in (work / "sim-bf/Main.gd").read_text(encoding="utf8"):
-        raise ValueError("Version mismatch with scratch build")
+    exported = work / "out" / candidate
+    record = json.loads((work / "out" / (candidate + ".json")).read_text(encoding="utf8"))
+    if record["build"] != candidate or digest(exported / "Main.gd") != record["inputs"]["Main.gd"]:
+        raise ValueError("Candidate identity or input script changed after export.")
+    if 'const BUILD="'+version+'"' not in (exported / "Main.gd").read_text(encoding="utf8"):
+        raise ValueError("Version mismatch with exported game")
     dest = ROOT / "outputs/Play" / version
     if dest.exists() or dest.resolve().parent != ROOT / "outputs/Play":
         raise FileExistsError(dest)
     hashes = manifest(source)
+    if hashes != record["outputs"]:
+        raise ValueError("Candidate changed after export. Rebuild and test in a new stage.")
     card = (ROOT / "tools" / CARD).read_text(encoding="utf8").replace("@BUILD@", version)
     card_bytes = card.replace("\n", "\r\n").encode("utf-8-sig")
     hashes[CARD] = hashlib.sha256(card_bytes).hexdigest()
