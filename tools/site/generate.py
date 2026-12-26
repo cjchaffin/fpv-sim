@@ -8,6 +8,7 @@ from relief import ridge
 import rail
 import botany
 import east
+import cooling
 
 class Northbank(Works):
     def terrain(self,seed):
@@ -30,52 +31,6 @@ class Northbank(Works):
         for i in range(-10,11):
             self.box((i*22,.006,-82.5),(10.8,.009,.17),'paint',CREAM,False)
         ridge(self,seed)
-    def growth(self,seed):
-        rng=Random(seed+12)
-        def grass(x,z,h):
-            a=rng.random()*tau
-            shade=rng.choice(['c8c77c','a6a876','ebce86','99ac68','a0a062'])
-            for k in range(2):
-                b=a+k*1.43;delta=(h*sin(b),0,h*cos(b))
-                v=(rng.uniform(-.08,.08),h,0)
-                t=(x,-.017,z);l=sub(t,delta);r=add(t,delta)
-                self.face([l,r,add(r,v),add(l,v)],'tuft',shade,False,
-                          [(.197,.88),(.489,.88),(.489,.755),(.197,.755)])
-        def tree(x,z,h):
-            p=(x,-.11,z)
-            t=add(p,(h*rng.uniform(-.12,.12),h,h*rng.uniform(-.12,.12)))
-            trunk=h*.021
-            self.tube(p,t,trunk,'bark',CREAM,True,7,trunk*.22)
-            for j in range(14):
-                a=j*2.4
-                s=lerp(p,t,.24+j*.047)
-                radius=(.22-j*.011)*h
-                end=add(s,(radius*cos(a),h*.165,radius*sin(a)))
-                self.tube(s,end,trunk*.41,'bark','aaa38b',False,5,trunk*.12,False)
-                for f in range(3):
-                    b=a+f*2.0;mid=lerp(s,end,.83)
-                    half=(sin(b)*radius*.9,0,cos(b)*radius*.9)
-                    up=(cos(b)*h*.029,h*.22,sin(b)*h*.04)
-                    l=sub(mid,half);r=add(mid,half)
-                    self.face([l,r,add(r,up),add(l,up)],'twig',rng.choice(['aaa57e','858a62','9ba662','beb577']),False,
-                              [(.035,.38),(.202,.38),(.202,.043),(.035,.043)])
-        for i in range(188):
-            a=tau*i/188
-            r=rng.uniform(214.,265.)/max(abs(cos(a)),abs(sin(a)))
-            tree(cos(a)*r,sin(a)*r,rng.uniform(6.,22.))
-        for x,z in [(-19,26),(-19,22),(19,-21),(21,22),(24,17),(-30,32),(-13,45),(17,35),
-                    (-17,34),(-30,51),(29,59),(-19,-40),(32,-10),(61,15),(72,31),(73,29),(-47,81)]:
-            tree(x,z,rng.uniform(3.4,10.2))
-        for x,z,rx,rz,count in [(-17,34,7,1.7,85),(16,34,6,1.65,78),(-14,58,8,22,110),(13,55,5,3,45),
-                              (-21,0,2.1,31,147),(21,0,1.7,30,141),(0,-35,19,2,150),(48,-27,18,7,230),
-                              (-62,38,28,2.4,162),(-62,46,28,1.85,132),(64,14,4,35,130),(34,19,12,3,130)]:
-            for _ in range(count):grass(x+rng.uniform(-rx,rx),z+rng.uniform(-rz,rz),rng.uniform(.21,1.03))
-        for _ in range(1700):
-            x=rng.uniform(-236,236);z=rng.uniform(-236,236)
-            if abs(x)<50 and abs(z)<100: continue
-            grass(x,z,rng.uniform(.21,1.27))
-        for x,z in [(8.6,34),(-12,59),(-6.5,42),(9,51),(12.6,63),(-13,65),(-34,41.5),(37,6),(-3,86)]:
-            for _ in range(12):grass(x+rng.uniform(-1.,1.),z+rng.uniform(-.14,.14),rng.uniform(.08,.32))
     def process(self):
         for i,x in enumerate([41,54.1,67.2]):
             for j,z in enumerate([2,-16.27]):
@@ -168,6 +123,7 @@ class Northbank(Works):
         self.yard()
         rail.build(self,seed)
         east.build(self,seed)
+        cooling.build(self,seed)
         botany.grow(self,seed)
 
 if __name__=='__main__':

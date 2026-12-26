@@ -11,6 +11,7 @@
 #include "flight/Flight.hpp"
 #include "world/Collision.hpp"
 #include "Sound.hpp"
+#include "FlightHistory.hpp"
 #ifdef KILN_BF
 #include "bf_flight.h"
 #endif
@@ -28,6 +29,7 @@ class KilnCore final : public RefCounted {
     flight::Model craft;
     kiln::World site;
     kiln::Rotors rotors;
+    kiln::FlightHistory history;
     fpv::radio::Radio radio;
     fpv::radio::Interlock gate;
     flight::Environment air;
@@ -40,6 +42,8 @@ class KilnCore final : public RefCounted {
     flight::Motors drives;
     #ifdef KILN_BF
     bf_output brain{};
+    bf_canvas previous_osd{};
+    bool have_osd=false;
     #endif
 #define KILN_BIND(name) ClassDB::bind_method(D_METHOD(#name), &KilnCore::name)
 protected:
@@ -48,6 +52,7 @@ protected:
         KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(tick); KILN_BIND(telemetry);
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
+        KILN_BIND(osd_delta); KILN_BIND(osd_cells);
     }
 public:
     ~KilnCore(){
@@ -104,9 +109,11 @@ public:
         c.expo=v("expo",c.expo,0.,1.);
         c.propsOut=bool(d.get("props_out",false));
         air.wind=v("wind",{},-18.,18.);air.turbulence=num("gust",0,0,4);
+        history.configure(int(std::round(num("camera_lag",0,0,120))),int(std::round(num("control_lag",0,0,120))));
     }
     void reset(Vector3 p,double yaw){
         gate.reset();craft.reset(si(p),yaw);
+        history.reset(craft.state);
         rotors.reset();fraction=impact=peak=elapsed=cooldown=0;
         drops=bumps=0;powered=false;ground=site.height(si(p),500.);
         requested=Vector3();drives.fill(0);
@@ -119,6 +126,7 @@ public:
     }
     void interrupt(){
         gate.reset();fraction=0;rotors.reset();
+        history.interrupt();
     }
     Dictionary receiver(String action,String detail,int64_t value){
         bool ok=true;
@@ -176,6 +184,7 @@ public:
         for(int k=0;k<count;k++){
             flight::Controls rc{channels.x,channels.y,channels.z,channels.w,arm&&!stationary};
             if(stationary)rc={};
+            else rc=history.command(rc);
             #ifdef KILN_BF
             if(bf_active)firmware_step(rc);
             #endif
@@ -187,6 +196,7 @@ public:
             craft.step(rc,air,bf_active?&drives:nullptr);
             if(!bf_active)requested=view(s.targetDps);
             const double contact=site.resolve(craft,start,before);
+            history.record(s);
             impact=std::max(impact*.988,contact);
             peak=std::max(peak,contact);
             cooldown-=flight::dt;
@@ -200,6 +210,8 @@ public:
     Dictionary telemetry() const{
         const auto& s=craft.state;Dictionary d;
         d["p"]=view(s.position);d["q"]=view(s.attitude);d["v"]=view(s.velocity);
+        d["camera_p"]=view(history.camera().position);d["camera_q"]=view(history.camera().attitude);
+        d["camera_lag"]=history.videoMs();d["control_lag"]=history.radioMs();
         d["target"]=requested;d["rates"]=view(craft.ratesDps());
         d["tick"]=int64_t(s.tick);d["drops"]=drops;d["elapsed"]=elapsed;
         d["rpm"]=view(s.rpm);d["motor"]=view(s.motor);d["impact"]=impact;

@@ -30,6 +30,8 @@ void sim_read_settings(bf_settings *);
 void sim_read_telemetry(bf_output *);
 int sim_rate_family(unsigned index);
 void sim_disarm(void);
+void sim_reset_tpa_fade(void);
+void sim_reset_takeoff_guard(void);
 int sim_layout_size(void);
 void sim_get_layout(void *);
 void sim_put_layout(const void *);
@@ -249,6 +251,10 @@ void settle() {
     for (; k < 10000 && (k < 4400 || bfb_settling()); ++k) simulate(rest);
     for (; k % 4; ++k) simulate(rest);
     if (bfb_is_armed()) sim_disarm();
+    // On reboot the last high-throttle input may briefly reach firmware
+    // before neutral RC data. Restore power-on latches after settling.
+    sim_reset_tpa_fade();
+    sim_reset_takeoff_guard();
     c.reason.clear();
 }
 void stopListener() {

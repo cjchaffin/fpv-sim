@@ -24,7 +24,9 @@ included at libfpv's pinned revision. See GPL-3.0.txt.
 
 Local changes provide the Windows C interface, simulator-driven clock,
 sensor conversion, controller and layout persistence, filtered settings
-import, local-only virtual UART and rendering access. The simulator's
+import, local-only virtual UART and rendering access. At virtual power-up
+the bridge restores the low-throttle attenuation and takeoff protection
+latches in generated copies of Betaflight pid.c and core.c. The simulator's
 source tree records these changes in firmware/ and the build procedure
 in docs/Firmware-Proof.md and firmware/Build-Firmware.ps1. The standalone
 test server is also adapted to disarm when it stops.

@@ -47,6 +47,45 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/bf_flight.cpp")
   set_source_files_properties("${LIBFPV_GEN_DIR}/serial_local.c" PROPERTIES
     INCLUDE_DIRECTORIES "${BFEXT_DIR}/src/main/drivers")
   target_sources(simitl_core PRIVATE "${LIBFPV_GEN_DIR}/serial_local.c")
+
+  # C statics normally restart as part of a fresh image on power-up. Two
+  # latches instead survive SimITL reinitialization in the same process.
+  # Keep both active across ordinary arm-switch cycles, as on the real FC.
+  function(sim_replace_source relative generated content)
+    set(src "${BF_DIR}/src/main/${relative}")
+    get_target_property(sources simitl_core SOURCES)
+    list(FIND sources "${src}" pos)
+    if(pos LESS 0)
+      message(FATAL_ERROR "Missing pinned source ${relative}")
+    endif()
+    get_filename_component(folder "${src}" DIRECTORY)
+    set(dst "${LIBFPV_GEN_DIR}/${generated}")
+    file(CONFIGURE OUTPUT "${dst}" CONTENT "${content}" @ONLY)
+    set_source_files_properties("${dst}" PROPERTIES INCLUDE_DIRECTORIES "${folder}")
+    list(REMOVE_AT sources ${pos})
+    list(INSERT sources ${pos} "${dst}")
+    set_property(TARGET simitl_core PROPERTY SOURCES "${sources}")
+  endfunction()
+  file(READ "${BF_DIR}/src/main/flight/pid.c" _pid)
+  string(REPLACE [=[static float getTpaFactorClassic(float tpaArgument)
+{
+    static bool isTpaLowFaded = false;]=] [=[static bool isTpaLowFaded = false;
+void sim_reset_tpa_fade(void) { isTpaLowFaded = false; }
+
+static float getTpaFactorClassic(float tpaArgument)
+{]=] _pid "${_pid}")
+  if(NOT _pid MATCHES "void sim_reset_tpa_fade")
+    message(FATAL_ERROR "Unexpected Betaflight TPA implementation")
+  endif()
+  sim_replace_source("flight/pid.c" "pid_virtual.c" "${_pid}")
+  file(READ "${BF_DIR}/src/main/fc/core.c" _fc)
+  string(REPLACE "static bool runawayTakeoffCheckDisabled = false;" [=[static bool runawayTakeoffCheckDisabled = false;
+void sim_reset_takeoff_guard(void) { runawayTakeoffCheckDisabled = false; }]=] _fc "${_fc}")
+  if(NOT _fc MATCHES "void sim_reset_takeoff_guard")
+    message(FATAL_ERROR "Unexpected Betaflight takeoff guard implementation")
+  endif()
+  sim_replace_source("fc/core.c" "core_virtual.c" "${_fc}")
+
   # Compile the register access translation unit with the exact layout, target
   # defines, and include paths Betaflight itself uses. Keep that layout private.
   target_sources(simitl_core PRIVATE "${CMAKE_CURRENT_LIST_DIR}/bf_access.c")

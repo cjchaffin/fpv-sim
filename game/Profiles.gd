@@ -4,7 +4,7 @@ const Parts=preload("res://catalog/Catalog.gd")
 const FILE="user://hangar-v1.json"
 var global_settings={
 	"input":"keys","radio":"","pad":"apron","volume":55,"sticks":true,"osd":true,
-	"video_fx":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
+	"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
 	"fps":false,"active":"k5","launches":0
 }
 var airframes:Array=[]
@@ -20,7 +20,8 @@ func _init(file=FILE):
 
 func _stock():
 	return {"id":"k5","name":"K5 Freestyle","parts":Parts.defaults(),"tilt":25,"fov":118,"accent":0,
-			"controller":"firmware","rates":[70,70,56],"expo":[25,25,20],"center":[14,14,12]}
+			"controller":"firmware","rates":[70,70,56],"expo":[25,25,20],"center":[14,14,12],
+			"optics":{},"last_hd":"hd_cam"}
 
 func active():
 	return airframes[index]
@@ -62,6 +63,12 @@ func _read(path:String):
 		a.parts=Parts.normalize(entry.parts)
 		a.tilt=clampi(str(entry.get("tilt",25)).to_int(),0,60)
 		a.fov=clampi(str(entry.get("fov",118)).to_int(),75,150)
+		if typeof(entry.get("optics"))==TYPE_DICTIONARY:
+			for item in Parts.options("camera"):
+				var saved=entry.optics.get(item.id)
+				if typeof(saved)==TYPE_ARRAY and saved.size()==2:
+					a.optics[item.id]=[clampi(str(saved[0]).to_int(),0,60),clampi(str(saved[1]).to_int(),75,150)]
+		if entry.get("last_hd")=="hd_mini":a.last_hd="hd_mini"
 		a.accent=clampi(str(entry.get("accent",0)).to_int(),0,4)
 		a.controller="acro" if entry.get("controller")=="acro" else "firmware"
 		for k in ["rates","center","expo"]:

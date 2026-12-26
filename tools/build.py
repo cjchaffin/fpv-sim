@@ -1,5 +1,6 @@
 """Stage an isolated Windows build. No editor or compiler intermediates enter the project."""
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
@@ -86,6 +87,9 @@ def main():
     project=work/('sim-bf' if options.firmware else 'sim')
     project.mkdir(exist_ok=True)
     sync(ROOT/'game',project)
+    companion=work/'bf-app/Betaflight-App.zip'
+    digest=hashlib.sha256(companion.read_bytes()).hexdigest() if options.firmware and companion.is_file() else ''
+    (project/'BuildInfo.gd').write_text('extends RefCounted\nconst COMPANION="'+digest+'"\n',encoding='utf8')
     if not options.no_compile:
         compile_native(work,project,options.firmware)
     if options.world:
@@ -106,8 +110,10 @@ def main():
         run([exe,'--headless','--path',project,'--export-release','Windows Desktop',stage/'Kiln.exe'],work/'export.log')
         if options.firmware:
             shutil.copy2(project/'bin/bf_flight.dll',stage)
-            companion=work/'bf-app/Betaflight-App.zip'
-            if companion.is_file():shutil.copy2(companion,stage)
+            if digest:
+                shutil.copy2(companion,stage)
+                if hashlib.sha256((stage/companion.name).read_bytes()).hexdigest()!=digest:
+                    raise RuntimeError("Companion changed during export")
         if (ROOT/'licenses').is_dir(): sync(ROOT/'licenses',stage/'Licenses')
         if options.firmware: sync(ROOT/'firmware/licenses',stage/'Licenses/Firmware')
         print('Exported',stage,[(p.name,p.stat().st_size) for p in stage.iterdir()])

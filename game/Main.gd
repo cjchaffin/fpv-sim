@@ -12,6 +12,7 @@ const CAPS=[60,90,120,144,165,240,0]
 const WINDS=[0.,2.,5.,9.]
 var saves=Profiles.new()
 var tuning=preload("res://Tuning.gd").new()
+var workshop=preload("res://Workshop.gd").new()
 var core=KilnCore.new()
 var site
 var camera
@@ -70,6 +71,9 @@ func _ready():
 	if "--app-check" in args and not out_dir.is_empty():
 		await preload("res://AppTest.gd").serve(self)
 		return
+	if "--settings-read" in args or "--app-read" in args:
+		preload("res://SetupTest.gd").new().read_back(self)
+		return
 	site=World.new()
 	add_child(site)
 	if not site.build(core,not headless):
@@ -83,6 +87,10 @@ func _ready():
 	camera.far=2000.
 	add_child(camera)
 	camera.current=true
+	if "--models" in args and auto_mode:
+		await Inspect.models(self,site,camera)
+		get_tree().quit(0)
+		return
 	if "--shots" in args:
 		await Inspect.capture(self,site,camera)
 		get_tree().quit(0 if site.failures.is_empty() else 3)
@@ -95,6 +103,8 @@ func _ready():
 	add_child(studio)
 	var hud=CanvasLayer.new()
 	add_child(hud)
+	feed=preload("res://video/LiveFeed.gd").new()
+	hud.add_child(feed)
 	glyphs=TextureRect.new()
 	glyphs.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	glyphs.stretch_mode=TextureRect.STRETCH_SCALE
@@ -113,6 +123,7 @@ func _ready():
 	hud.add_child(deck)
 	deck.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tuning.attach(self)
+	workshop.attach(self)
 	_setup_audio()
 	if auto_mode:AudioServer.set_bus_mute(0,true)
 	apply_display()
@@ -128,6 +139,12 @@ func _ready():
 		await tour()
 	elif "--drive" in args:
 		await preload("res://PilotTest.gd").exercise(self)
+	elif "--app-session" in args and auto_mode:
+		await preload("res://AppTest.gd").session(self)
+	elif "--settings-write" in args and auto_mode:
+		await preload("res://SetupTest.gd").new().write(self)
+	elif "--video" in args and auto_mode:
+		await preload("res://SetupTest.gd").new().video(self)
 
 func refresh_radio():
 	var handle=DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
@@ -148,6 +165,8 @@ func rebuild():
 	spec.max_dps=triple(aircraft.rates)*10
 	spec.center_dps=triple(aircraft.center)*10
 	spec.expo=triple(aircraft.expo)/100.
+	spec.camera_lag=spec.video_latency_ms if pilot.latency else 0.
+	spec.control_lag=spec.radio_latency_ms if pilot.latency else 0.
 	core.configure(spec)
 	var path=saves.directory()
 	DirAccess.make_dir_recursive_absolute(path)
@@ -165,6 +184,7 @@ func reset_craft():
 	var pad=site.meta.pads[pad_index]
 	core.reset(site.point(pad,2)+Vector3.UP*maxf(0,spec.cg.y),deg_to_rad(pad[5]))
 	state=core.telemetry()
+	feed.reset(self)
 	hovering=state.hover
 	if fc.active:hovering=clampf(.055+.945*hovering-.003,.08,.7)
 	arm_edge=false
@@ -184,6 +204,7 @@ func reset_craft():
 	if page=="flight":pilot_view()
 
 func preview_view():
+	feed.visible=false
 	camera.keep_aspect=Camera3D.KEEP_HEIGHT
 	camera.fov=48
 	var p=Vector3(45.+sin(preview_clock*.13)*3.1,12.4+cos(preview_clock*.24)*.66,69.)
@@ -191,10 +212,9 @@ func preview_view():
 	camera.look_at(Vector3(1.,9.4,7.))
 
 func pilot_view():
-	camera.keep_aspect=Camera3D.KEEP_WIDTH
-	camera.fov=aircraft.fov
-	var q=Basis(state.q)
-	camera.global_transform=Transform3D(q.rotated(q.x,deg_to_rad(aircraft.tilt)),state.p+q*spec.camera_position)
+	feed.project(self)
+	var q=Basis(state.camera_q)
+	camera.global_transform=Transform3D(q.rotated(q.x,deg_to_rad(aircraft.tilt)),state.camera_p+q*spec.camera_position)
 
 func apply_display():
 	Engine.max_fps=pilot.limit
@@ -235,6 +255,7 @@ func notify(message:String):
 func navigate(next):
 	var was=page
 	if was=="fc":tuning.leave()
+	if was=="rename":workshop.exit_name()
 	page=next
 	if next=="fc":tuning.enter()
 	if next in ["home","bench"] and was in ["flight","pause","options"]:
@@ -352,11 +373,12 @@ func flight(dt):
 		reset_craft()
 		notify("Outside Northbank. Returned to launch.")
 	pilot_view()
+	feed.update_link(self,dt)
 	osd_clock+=dt
 	if fc.active and pilot.osd and osd_clock>=.0333:
 		osd_clock=fmod(osd_clock,.0333)
 		var w=1280 if spec.hd else 960
-		var pixels=core.osd(w,720)
+		var pixels=core.osd_delta(w,720,glyphs.texture==null)
 		if not pixels.is_empty():
 			var img=Image.create_from_data(w,720,false,Image.FORMAT_RGBA8,pixels)
 			if not glyphs.texture:glyphs.texture=ImageTexture.create_from_image(img)
@@ -399,6 +421,9 @@ func _notification(what):
 
 func _input(event):
 	if not deck:return
+	if page=="rename" and event is InputEventKey:
+		if event.pressed and event.keycode==KEY_ESCAPE:action("back")
+		return
 	if event is InputEventMouseMotion:
 		deck.pointer=event.position
 		if page=="fc" and event.button_mask & MOUSE_BUTTON_MASK_LEFT:tuning.move_voltage(deck.pointer)
@@ -443,6 +468,7 @@ func _input(event):
 				var dir=1 if event.keycode==KEY_RIGHT else -1
 				if page=="home":change_pad(dir)
 				elif page=="bench":cycle_part(dir)
+				elif page=="compare":workshop.cycle(dir)
 			KEY_UP,KEY_DOWN:
 				if page=="bench":slot=posmod(slot+(1 if event.keycode==KEY_DOWN else -1),Parts.slots().size())
 
@@ -453,11 +479,17 @@ func cycle_part(dir):
 	for j in options.size():
 		if options[j].id==aircraft.parts[id]:i=j
 	var item=options[posmod(i+dir,options.size())]
-	aircraft.parts=Parts.change(aircraft.parts,id,item.id)
-	if id in ["vtx","camera","goggles"]:
+	select_part(id,item.id)
+
+func select_part(id,part_id):
+	var old_camera=aircraft.parts.camera
+	aircraft.optics[old_camera]=[aircraft.tilt,aircraft.fov]
+	aircraft.parts=Parts.change(aircraft.parts,id,part_id)
+	if old_camera!=aircraft.parts.camera:
 		var optics=Parts.spec(aircraft.parts)
-		aircraft.fov=optics.fov
-		aircraft.tilt=optics.tilt
+		var previous=aircraft.optics.get(aircraft.parts.camera,[optics.tilt,optics.fov])
+		aircraft.tilt=int(previous[0])
+		aircraft.fov=int(previous[1])
 	rebuild()
 	saves.store()
 
@@ -477,7 +509,7 @@ func action(id:String):
 			get_tree().quit()
 		"home","back":
 			if page=="pause":reset_craft()
-			navigate("home")
+			navigate("bench" if id=="back" and page in ["rename","compare"] else "home")
 			saves.store()
 		"launch":launch()
 		"resume":resume()
@@ -490,6 +522,11 @@ func action(id:String):
 		"radio","bench","options","fc","help":open_menu(id)
 		"pad-","pad+":change_pad(dir)
 		"part-","part+":cycle_part(dir)
+		"rename":workshop.rename()
+		"save-name":workshop.submit()
+		"compare":workshop.compare()
+		"reference-","reference+":workshop.cycle(dir)
+		"summary","details":workshop.show_parts=id=="details"
 		"accent":
 			aircraft.accent=posmod(aircraft.accent+1,Studio.COLORS.size())
 			studio.refresh(spec.duplicate(),aircraft.accent)
@@ -517,6 +554,17 @@ func action(id:String):
 			pilot.osd=not pilot.osd
 			glyphs.visible=pilot.osd and page=="flight" and fc.active
 		"fps":pilot.fps=not pilot.fps
+		"format":
+			if spec.hd:
+				aircraft.last_hd=aircraft.parts.camera
+				select_part("camera","sd_cam")
+			else:select_part("camera",aircraft.last_hd)
+			notify("Camera, VTX and goggles matched to "+("HD" if spec.hd else "analog")+".")
+		"lens":pilot.lens=not pilot.lens
+		"video_fx":pilot.video_fx=not pilot.video_fx
+		"latency":
+			pilot.latency=not pilot.latency
+			rebuild()
 		"wind-","wind+":
 			pilot.wind=posmod(pilot.wind+dir,4)
 			rebuild()
@@ -567,6 +615,15 @@ func tour():
 		elif target=="pause":pause_flight()
 		else:navigate(target)
 		await Inspect.grab(self,out_dir,target)
+		if target=="bench":
+			action("rename")
+			await Inspect.grab(self,out_dir,"rename")
+			action("back")
+			action("compare")
+			await Inspect.grab(self,out_dir,"compare")
+			action("details")
+			await Inspect.grab(self,out_dir,"compare-parts")
+			action("back")
 		if target=="fc" and fc.active:
 			for tab in ["osd","app","import"]:
 				action("t/"+tab)

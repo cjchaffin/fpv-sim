@@ -100,7 +100,7 @@ func poll(dt):
 	if tab=="osd" and since_draw>.08:
 		since_draw=0.
 		var width=1280 if sim.spec.hd else 960
-		var pixels=sim.core.osd(width,720)
+		var pixels=sim.core.osd_delta(width,720,not texture or texture.get_width()!=width)
 		if not pixels.is_empty():
 			var frame=Image.create_from_data(width,720,false,Image.FORMAT_RGBA8,pixels)
 			if not texture or texture.get_width()!=width:texture=ImageTexture.create_from_image(frame)
@@ -129,7 +129,10 @@ func start_link():
 		var archive=folder.path_join("Betaflight-App.zip")
 		if sim.auto_mode and OS.has_feature("editor"):
 			archive=sim.out_dir.get_base_dir().path_join("bf-app/Betaflight-App.zip")
-		if not app.start(archive):
+		var expected=preload("res://BuildInfo.gd").COMPANION
+		if not OS.has_feature("editor") and (expected.is_empty() or FileAccess.get_sha256(archive)!=expected):
+			last_error="App package does not match this build. Keep the original ZIP beside Kiln.exe."
+		elif not app.start(archive):
 			last_error=app.error
 
 func choose():

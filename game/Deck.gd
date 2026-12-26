@@ -86,7 +86,7 @@ func logo(x,y):
 	label("FPV",x+137,y+29,18,LIME,MONO)
 
 func nav(id,text,x,wi):
-	var on=sim.page==id
+	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare"])
 	var hot=hit(x,23,wi,56,id)
 	if on or hot:tile(x+12,82,wi-24,3,LIME)
 	label(text,x+wi*.5,60,21,LIME if on or hot else WHITE,BOLD,1)
@@ -170,9 +170,10 @@ func bench():
 	var which=Parts.slots()[sim.slot]
 	var item=Parts.part(which,a.parts[which])
 	var width=minf(627,w*.403)
-	label("AIRCRAFT",67,125,15,LIME,MONO)
-	stepper(65,165,width*.69,"bike",a.name)
-	button(65+width*.71,143,width*.29,44,"copy","Duplicate")
+	label("AIRCRAFT   %02d / %02d    •    AUTO-SAVE"%[sim.saves.index+1,sim.saves.airframes.size()],67,125,15,LIME,MONO)
+	stepper(65,165,width*.56,"bike",a.name)
+	button(65+width*.58,143,width*.19,44,"rename","Rename")
+	button(65+width*.78,143,width*.22,44,"copy","Duplicate",false,sim.saves.airframes.size()>=32)
 	var row=199.
 	var spacing=minf(35.2,(h-317)/Parts.slots().size())
 	for i in Parts.slots().size():
@@ -186,6 +187,7 @@ func bench():
 		label(Parts.label(key),76,yy+spacing*.5+6,18,INK if i==sim.slot else MUTED,BODY,0,165)
 		label(part.label,260,yy+spacing*.5+6,19,INK if i==sim.slot else WHITE,BOLD,0,width-229)
 		chevron(65+width-15,yy+spacing*.5,1,INK if i==sim.slot else MUTED,5.)
+		if i==sim.slot:hit(65+width-43,yy,43,spacing,"part+")
 	stepper(65,h-66,width,"part",item.label)
 	var x=width+132
 	var ww=w-x-65
@@ -193,13 +195,14 @@ func bench():
 	label("%d g"%roundi(s.grams),x,194,69,WHITE,HEAD)
 	label("ALL-UP WEIGHT",x+186,185,15,MUTED,MONO)
 	button(w-242,128,176,44,"accent","Accent color")
+	button(w-406,128,153,44,"compare","Compare")
 	var size_x=min(ww*.98,794)
 	preview(x+(ww-size_x)*.5,389-size_x*.3235,size_x)
 	var y=h-229
 	label("Drag to orbit",w-67,y-8,17,MUTED,BODY,2)
 	line(x,y, x+ww,y)
-	label(Parts.label(which).to_upper(),x,y+33,15,LIME,MONO)
-	label(item.label,x,y+72,34,WHITE,TITLE)
+	label(Parts.label(which).to_upper()+"    /    "+item.source.to_upper(),x,y+33,15,LIME,MONO)
+	label(item.label,x,y+72,34,WHITE,TITLE,0,ww-159)
 	label("%s g"%str(snappedf(item.grams*item.quantity,.1)),w-67,y+72,25,WHITE,MONO,2)
 	label(item.details,x,y+102,19,MUTED,BODY,0,ww)
 	label(("Estimated build   /   %.0f mm   /   %d mAh"%[s.wheelbase_m*1000,s.capacity_mah]) if s.warnings.is_empty() else s.warnings[0],x,y+169,19,MUTED if s.warnings.is_empty() else AMBER,BODY,0,ww-230)
@@ -261,15 +264,17 @@ func options():
 		line(left,y+37,left+wide,y+37)
 		label(row[0],left,y+8,23)
 		stepper(left+wide-303,y,303,row[1],row[2])
-	for i in 4:
-		var key=["sticks","osd","fps","fullscreen"][i]
-		var y=288+79*i
-		label(["Live sticks","On-screen display","Frame counter","Fullscreen"][i],right,y+8,23)
-		button(w-227,y-22,162,44,key,"On" if g[key] else "Off",g[key])
-		line(right,y+37,w-65,y+37)
-	label("CAMERA",right,640,16,LIME,MONO)
-	label("Tilt and field of view save with this aircraft.",right,677,21,MUTED)
-	label("Change either in flight with [  ] and −  +.",right,713,21,MUTED)
+	for i in 8:
+		var key=["format","lens","video_fx","latency","osd","sticks","fps","fullscreen"][i]
+		var y=278+59*i
+		label(["Video system","Lens distortion","Signal effects","Simulated delay","On-screen display","Live sticks","Frame counter","Fullscreen"][i],right,y+8,22)
+		if i==0:
+			button(w-294,y-22,229,44,key,"HD   /   16∶9" if sim.spec.hd else "Analog   /   4∶3")
+		else:button(w-227,y-22,162,44,key,"On" if g[key] else "Off",g[key])
+		line(right,y+30,w-65,y+30)
+	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,758,15,LIME,MONO)
+	label("Changing video system matches the camera, VTX and goggles.",left,793,20,MUTED,BODY,0,wide)
+	label("Optional delay   /   %d ms video   +   %d ms input   /   Estimated"%[sim.spec.video_latency_ms,sim.spec.radio_latency_ms],left,829,19,MUTED,BODY,0,wide)
 	button(w-297,h-113,232,53,"back","Done",true)
 
 func controller():
@@ -343,11 +348,13 @@ func _draw():
 	w=size.x
 	h=size.y
 	targets.clear()
-	if sim.page not in ["flight","pause"]:header()
+	if sim.page not in ["flight","pause","rename"]:header()
 	match sim.page:
 		"home":home()
 		"flight":flight()
 		"bench":bench()
+		"rename":sim.workshop.rename_view(self)
+		"compare":sim.workshop.comparison(self)
 		"radio":radio()
 		"pause":pause()
 		"options":options()

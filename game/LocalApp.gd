@@ -12,7 +12,9 @@ const MAX_ACCEPTS := 6
 const MAX_HEADER := 16384
 const CHUNK := 262144
 const POLL_US := 2000
-const CSP := "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:5761 blob: data:; worker-src 'self' blob:; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob: data:; manifest-src 'self'; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+# The upstream Vue bundle compiles #main-wrapper when it mounts. Permit
+# that compilation only in this local page, with no off-origin script loads.
+const CSP := "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:5761 blob: data:; worker-src 'self' blob:; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob: data:; manifest-src 'self'; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 const POLICY := "serial=(), usb=(), hid=(), bluetooth=(), midi=(), camera=(), microphone=(), geolocation=(), gamepad=()"
 const MIME := {
 	"html":"text/html; charset=utf-8", "css":"text/css; charset=utf-8",

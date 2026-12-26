@@ -34,13 +34,16 @@ static var _finishes := {}
 var _surfaces := {}
 var _stack: Array[Transform3D] = []
 var frame := Transform3D.IDENTITY
+var _normal_basis := Basis.IDENTITY
 
 func push(center: Vector3, axes := Basis.IDENTITY) -> void:
 	_stack.push_back(frame)
 	frame = frame * Transform3D(axes, center)
+	_normal_basis = frame.basis.inverse().transposed()
 
 func pop() -> void:
 	frame = _stack.pop_back()
+	_normal_basis = frame.basis.inverse().transposed()
 
 func _surface(style: int) -> Surface:
 	if not _surfaces.has(style):
@@ -140,7 +143,7 @@ func _point(s: Surface, p: Vector3, n: Vector3, c: Color, style: int) -> void:
 		else:
 			uv = Vector2(p.x, p.y)
 		uv /= 14.5 if style == Finish.CARBON else 3.7
-	s.vertex(frame * p, frame.basis * n, c, uv)
+	s.vertex(frame * p, (_normal_basis * n).normalized(), c, uv)
 
 func tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, ink: Color, style := Finish.SATIN) -> void:
 	var s := _surface(style)
@@ -233,6 +236,22 @@ func box(p: Vector3, size: Vector3, ink: Color, style := Finish.SATIN, bevel := 
 		c = p + z * f
 		quad(c-x-y, c+x-y, c+x+y, c-x+y, Z*f, ink, style)
 
+func rounded(p: Vector3, size: Vector3, radius: float, ink: Color,
+		style := Finish.SATIN, bevel := .2) -> void:
+	# A rounded rectangle in the local XY plane. The bevel is independent
+	# of the corner radius so thin front panels still have generous corners.
+	var r := minf(radius, minf(size.x,size.y) * .485)
+	var span := Vector2(size.x,size.y)*.5 - Vector2.ONE*r
+	var outline := PackedVector2Array()
+	for corner in 4:
+		var center := span * Vector2(1 if corner in [0,3] else -1, 1 if corner < 2 else -1)
+		for j in 5:
+			var angle := float(4*corner+j)*PI/8.
+			outline.push_back(center + r*Vector2(cos(angle),sin(angle)))
+	push(p, Basis(X, PI*.5))
+	plate(outline, 0., size.z, minf(r*.61, bevel), ink, style, ink, style)
+	pop()
+
 static func perpendicular(axis: Vector3) -> Vector3:
 	return axis.cross(Y if absf(axis.y) < .95 else Z).normalized()
 
@@ -275,20 +294,35 @@ func tube(a: Vector3, b: Vector3, radius: float, ink: Color, style := Finish.SAT
 # the beads and visible seams of a chain of individual cylinders.
 func cable(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float, ink: Color,
 		style := Finish.RUBBER, spans := 10, sides := 7) -> void:
+	wire_path(PackedVector3Array([a,b,c,d]),radius,ink,style,spans,sides)
+
+# Cubics share the last ring at each join. The two control handles there
+# determine a common tangent, so bent cables stay watertight under close-up.
+func wire_path(path: PackedVector3Array, radius: float, ink: Color,
+		style := Finish.RUBBER, spans := 10, sides := 7) -> void:
+	assert(path.size() >= 4 and path.size() % 3 == 1)
 	var s := _surface(style)
-	var u := perpendicular((b - a).normalized())
-	for j in spans + 1:
-		var t := float(j) / float(spans)
-		var p := a.bezier_interpolate(b, c, d, t)
-		var axis := a.bezier_derivative(b, c, d, t).normalized()
-		u = (u - axis * axis.dot(u)).normalized()
-		var v := axis.cross(u)
-		var first := s.last
-		for i in sides:
-			var theta := TAU * float(i) / float(sides)
-			var n := u * cos(theta) + v * sin(theta)
-			_point(s, p + radius * n, n, ink, style)
-		if j > 0:
+	var u := perpendicular((path[1] - path[0]).normalized())
+	for k in range(0,path.size()-1,3):
+		var a := path[k]
+		var b := path[k+1]
+		var c := path[k+2]
+		var d := path[k+3]
+		for j in range(0 if k == 0 else 1,spans+1):
+			var t := float(j) / float(spans)
+			var p := a.bezier_interpolate(b, c, d, t)
+			var axis := a.bezier_derivative(b, c, d, t).normalized()
+			if j == spans and k+4 < path.size():
+				axis = (axis + (path[k+4]-d).normalized()).normalized()
+			u = (u - axis * axis.dot(u)).normalized()
+			var v := axis.cross(u)
+			var first := s.last
+			for i in sides:
+				var theta := TAU * float(i) / float(sides)
+				var n := u * cos(theta) + v * sin(theta)
+				_point(s, p + radius * n, n, ink, style)
+			if j == 0:
+				continue
 			for i in sides:
 				var l := first + i
 				var r := first + (i + 1) % sides
@@ -302,7 +336,7 @@ func lens(p: Vector3, axis: Vector3, radius: float) -> void:
 	var v := axis.cross(u)
 	var center := s.last
 	var height := radius * .21
-	s.vertex(frame * (p + axis * height), frame.basis * axis, Color.WHITE, Vector2(.5,.5))
+	s.vertex(frame * (p + axis * height), (_normal_basis * axis).normalized(), Color.WHITE, Vector2(.5,.5))
 	for j in range(1, 7):
 		var r := float(j) / 6.0
 		var first := s.last
@@ -312,7 +346,7 @@ func lens(p: Vector3, axis: Vector3, radius: float) -> void:
 			var radial := u * offset.x + v * offset.y
 			var pos := p + radius * radial + height * (1.0 - r * r) * axis
 			var n := (axis + radial * .42).normalized()
-			s.vertex(frame * pos, frame.basis * n, Color.WHITE, (offset + Vector2.ONE) * .5)
+			s.vertex(frame * pos, (_normal_basis * n).normalized(), Color.WHITE, (offset + Vector2.ONE) * .5)
 		for i in 32:
 			var a := first + i
 			var b := first + (i + 1) % 32

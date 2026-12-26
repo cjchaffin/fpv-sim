@@ -7,7 +7,8 @@ Seeded dressing stays on the margins of those corridors.
 from math import cos, hypot, pi, sin, tau
 from random import Random
 
-from mesh import X, Y, Z, add, lerp, mul, norm, sub, yaw
+from mesh import Z, add, lerp, mul, norm, sub, yaw
+from botany import _creeper
 from works import CREAM, DARK, OXIDE, SAFETY, STEEL, TEAL
 
 BAYS = range(-61, 10, 10)
@@ -17,7 +18,6 @@ PALE = "ded5b9"
 SOOT = "393936"
 COAL = "292f2e"
 RED = "c05a3e"
-MOSS = "84865c"
 SEA = "4f837f"
 GALV = "b0b7ac"
 YELLOW = "ffb335"
@@ -38,7 +38,19 @@ def build(site, seed):
     _bridge(site)
     _extraction(site)
     _dressing(site, rng)
+    _age(site, Random(seed+507))
     _routes(site)
+
+
+def _pipe(s,a,b,r,c,rings):
+    # Octagonal flanges intersect the larger cylinder all around the rim.
+    u=norm(sub(b,a))
+    s.tube(a,b,r,"iron",c,True,12)
+    for j in range(rings):
+        center=lerp(a,b,(j+.5)/rings)
+        v=mul(u,.071)
+        s.tube(sub(center,v),add(center,v),r*1.12,"iron",DARK if j%2 else OXIDE,
+               True,8)
 
 
 def _roof(s, x0, y0, x1, y1, z, depth, color, mat="clad", thick=.16):
@@ -279,7 +291,11 @@ def _dock(s,rng):
     # Entry guides taper out to the apron. Rounded turn protects the pad.
     for sign in (-1,1):
         _strip(s,144+sign*8.7,43,144+sign*6.33,14.62,.018,.173)
-        _strip(s,144+sign*6.33,13.88,144+sign*6.33,-65.78,.104,.12)
+        for section in range(14):
+            z0=13.87-section*5.693
+            length=5.68 if section%4 else 4.72
+            _strip(s,144+sign*6.33,z0,144+sign*6.33,z0-length,.104,.121,
+                   SAFETY if section%3 else "d6a349")
         _strip(s,144+sign*2.26,41.43,144+sign*2.26,38.53,.016,.077,PALE)
         _strip(s,144+sign*2.26,38.53,144+sign*1.56,38.53,.016,.077,PALE)
         for n in range(9):
@@ -499,6 +515,20 @@ def _ruin(s,rng):
         axes=((cos(a),sin(a),0),(-sin(a),cos(a),0),Z)
         s.box((192.34+4.16*cos(a),4.42+4.16*sin(a),-17.32),(.41,.39,1.27),"iron",
               STEEL if k%4 else OXIDE,True,axes)
+    # An old split flange. Bolts and two surviving painted sectors explain
+    # the machinery without putting anything across the circular gap.
+    for side in (-1,1):
+        z=-17.32+side*.877
+        for j in range(20):
+            a,b=tau*j/20,tau*(j+1)/20
+            def point(angle,r):
+                return (192.34+cos(angle)*r,4.42+sin(angle)*r,z)
+            face=[point(a,3.04),point(a,3.78),point(b,3.78),point(b,3.04)]
+            color=YELLOW if j in (2,3,12) else ("a74825" if j%3 else "834732")
+            s.face(face if side>0 else face[::-1],"iron",color,False)
+            p=point((a+b)*.5,3.44)
+            if side>0:
+                s.tube(p,add(p,(0,0,.119)),.126,"iron",DARK,False,6)
     for x in (189.19,195.49):
         s.box((x,1.08,-17.32),(1.53,2.14,3.01),"wall","b7ae97")
         s.tube((x,2.17,-18.85),(x,2.17,-15.83),.5,"iron",DARK,True,10)
@@ -507,7 +537,7 @@ def _ruin(s,rng):
         s.box((x,4.97,-66),(7.8,9.95,.35),"green",STEEL)
     s.box((192.51,8.53,-66),(9.44,3.02,.4),"iron",OXIDE)
     for i in range(3):
-        s.pipe((180.24,7.9,-62.8+i*1.17),(205,7.9,-62.8+i*1.17),.26+(i==0)*.16,STEEL,2)
+        _pipe(s,(180.24,7.9,-62.8+i*1.17),(205,7.9,-62.8+i*1.17),.26+(i==0)*.16,STEEL,2)
     # Collapsed panels and individual chunks collect at the base of the wall.
     for x,z,rx,rz,n in ((184,-8,3.06,7,31),(201,-18,3.56,7.4,51),(203,.1,2.67,3.3,27)):
         for _ in range(n):
@@ -632,7 +662,7 @@ def _bridge(s):
                 s.box((a,3.71,z),(.36,7.31,.41),"iron",STEEL)
                 s.box((a,.9,z),(.79,1.82,.81),"wall",CREAM)
                 s.beam((a,4.49,z),(a,7.16,z+(2.63 if j==1 else -2.63)),.22,.28,"iron",OXIDE)
-        s.pipe((a+side*.43,6.81,-96.27),(a+side*.43,6.81,-65.73),.31,TEAL,5)
+        _pipe(s,(a+side*.43,6.81,-96.27),(a+side*.43,6.81,-65.73),.31,TEAL,5)
         s.railing((a,7.62,-95.86),(a,7.62,-66.14))
     for z in range(-96,-65,5):
         s.box((x,7.19,z),(5.51,.34,.24),"iron",OXIDE)
@@ -671,9 +701,9 @@ def _extraction(s):
             a=i*tau/11
             xx,zz=x+cos(a)*3.67,z+sin(a)*3.67
             s.box((xx,16.39,zz),(.12,7.8,.12),"iron",STEEL)
-        s.pipe((176,10.79,z),(184.22,10.79,z),.97,STEEL,3)
-        s.pipe((184.22,10.79,z),(184.22,18.77,z),.97,TEAL,2)
-        s.pipe((184.2,18.77,z),(192.21,18.77,z),.97,STEEL,3)
+        _pipe(s,(176,10.79,z),(184.22,10.79,z),.97,STEEL,3)
+        _pipe(s,(184.22,10.79,z),(184.22,18.77,z),.97,TEAL,2)
+        _pipe(s,(184.2,18.77,z),(192.21,18.77,z),.97,STEEL,3)
         s.box((183.94,5.01,z),(.48,10.02,.49),"iron",OXIDE)
         s.beam((183.94,6.83,z),(180.57,10.11,z),.19,.22,"iron",STEEL)
     s.catwalk(200,-113.54,12.61,2.54,25.62)
@@ -681,7 +711,7 @@ def _extraction(s):
         s.box((200,6.22,z),(.31,12.44,.31),"iron",STEEL)
         s.beam((200,9.08,z),(197.46,12.21,z),.22,.25,"iron",OXIDE)
     s.ladder(200,-100.41,.1,13.29)
-    s.pipe((194.36,24.7,-120.31),(194.36,24.7,-106.55),.77,OXIDE,5)
+    _pipe(s,(194.36,24.7,-120.31),(194.36,24.7,-106.55),.77,OXIDE,5)
 
 
 def _skip(s,x,z,rng):
@@ -694,7 +724,8 @@ def _skip(s,x,z,rng):
             s.box((x+1.237*side,1.1,z+off),(.114,1.79,.136),"iron",STEEL)
         s.beam((x,.208,z+2.08*side),(x,2.12,z+2.31*side),2.41,.095,"green",TEAL)
         s.box((x,2.13,z+side*2.32),(2.5,.16,.17),"iron",STEEL)
-    _hazard(s,x,.8,z+2.318,2.31,.42,6)
+    s.box((x,1.01,z+2.27),(2.37,.47,.09),"iron",DARK)
+    _hazard(s,x,.8,z+2.325,2.31,.42,6)
     for _ in range(10):
         zz=z+rng.uniform(-1.63,1.63)
         s.beam((x-.97,rng.uniform(.39,2.27),zz),(x+.93,rng.uniform(.61,2.3),zz+.26),
@@ -711,7 +742,7 @@ def _utility(s):
         s.ibeam((100.2,6.03,z),(106.71,6.03,z),.27,.46,OXIDE)
     for x,r,c in ((101.52,.51,SEA),(103.23,.78,GALV),(105.14,.35,OXIDE)):
         y=6.28+r
-        s.pipe((x,y,-58),(x,y,4.49),r,c,4)
+        _pipe(s,(x,y,-58),(x,y,4.49),r,c,4)
         for z,sign in ((-58,-1),(4.49,1)):
             a=(x,y,z)
             for j in range(1,5):
@@ -719,7 +750,7 @@ def _utility(s):
                 b=(x,y-1.68*(1-cos(t)),z+sign*1.68*sin(t))
                 s.tube(a,b,r,"iron",c,True,10)
                 a=b
-            s.pipe(a,(x,.22,z+sign*1.68),r,c,1)
+            _pipe(s,a,(x,.22,z+sign*1.68),r,c,1)
             s.box((x,.17,z+sign*1.68),(1.68,.35,1.74),"wall",CREAM)
     # Retained electrical trunk and ceramic cable insulators on the facade.
     for x in (109.68,130.21,157.86,178.56):
@@ -741,18 +772,8 @@ def _dressing(s,rng):
     _utility(s)
     for x,z in ((182.47,22.5),(186.01,19.61),(203.11,-74.69),(99.11,-103.82)):
         _skip(s,x,z,rng)
-    # Deep rust streaks, lifted paint and rain wash on the front pilasters.
-    for x in (109.64,130.25,134.24,154.04,157.71,178.32):
-        z=14.293 if x in (134.24,154.04) else 14.252
-        for _ in range(14):
-            a=x+rng.uniform(-1.31,1.22)
-            w=rng.uniform(.036,.196)
-            y=rng.uniform(4.53,7.14)
-            h=rng.uniform(.27,2.35)
-            s.face([(a,y-h,z),(a+w,y-h*.82,z),(a+w*.91,y,z),(a+w*.21,y,z)],
-                   "iron",rng.choice(("82755a","745b4a","8a6c55","956141")),False)
     # Offcut racks in the lower gallery. The middle aisle stays open.
-    for z in (-44,-39,-21,-16):
+    for z in (-44,-39,-16):
         x=109.63
         for a in (-.78,.78):
             for b in (-1.75,1.75):
@@ -789,10 +810,10 @@ def _dressing(s,rng):
                 s.tube((xx,h,zz),(xx,h+.052,zz),.338,"iron",DARK,False,8,caps=False)
     # Exposure tears and vegetation are kept out of the remaining aperture.
     for x,z,rx,rz,n in ((109.16,26.53,.59,4.1,53),(179.56,31.42,1.76,3.2,39),
-                        (100.16,-24.68,.46,13.39,61),(110.74,-72.31,4.3,1.59,51),
+                        (100.16,-24.68,.46,13.39,61),(110.74,-72.31,4.3,1.59,29),
                         (181.94,-16.51,.84,14.9,66),(201.11,-21.56,2.73,7.7,82),
-                        (199.39,.18,2.61,4.97,61),(194.34,-103.84,3.6,1.78,77),
-                        (120.86,-134.82,8.61,1.11,43),(172.99,-122.14,1.94,7.54,65),
+                        (199.39,.18,2.61,4.97,61),(194.34,-103.84,3.6,1.78,41),
+                        (120.86,-134.82,8.61,1.11,28),(172.99,-122.14,1.94,7.54,40),
                         (106.41,12.28,1.57,2.36,57),(191.29,29.27,3.61,.31,35)):
         for _ in range(n):
             xx,zz=x+rng.uniform(-rx,rx),z+rng.uniform(-rz,rz)
@@ -807,6 +828,38 @@ def _dressing(s,rng):
                 up=(tilt,h,.073)
                 s.face([left,right,add(right,up),add(left,up)],"tuft",color,False,
                        [(.197,.88),(.489,.88),(.489,.755),(.197,.755)])
+
+
+def _age(s,rng):
+    # Ivy colonizes the joints and shaded edges. Keep signs and flying
+    # gaps legible. These are the same plant cards used at the turbine hall.
+    for x,y,z,h,w,n in ((133.11,.02,14.38,5.86,.96,5),(134.57,.02,14.38,1.87,.77,4),
+                        (154.87,.02,14.38,3.18,.95,5),(130.72,6.79,22.23,-1.78,.65,4),
+                        (159.05,6.76,22.21,-1.25,.68,4),(172.47,.01,-95.72,4.08,.83,4),
+                        (184.23,.09,4.38,3.59,.79,4),(130.9,.09,-65.78,2.37,.79,4)):
+        _creeper(s,rng,(x,y,z),Z,h,w,n)
+    # Fallen brick, strapping and small scree gather near the column bases.
+    for x,z in ((132,4),(156,-6),(132,-16),(156,-26),(132,-36),(156,-56)):
+        for _ in range(5):
+            a=rng.uniform(0,tau)
+            radius=rng.uniform(.71,1.64)
+            w=rng.uniform(.09,.38)
+            s.box((x+radius*cos(a),.113,z+radius*sin(a)),(w,.071,w*rng.uniform(.3,.58)),
+                  "brick",rng.choice((PALE,GALV,OXIDE)),True,yaw(a))
+    # Differential settlement and repairs along the dock concrete.
+    for side in (-1,1):
+        x=144+side*11.34
+        _strip(s,x,21.43,x+side*12.69,21.43,.012,.067,SOOT)
+        for i in range(4):
+            a=x+side*(i*2.94+.26)
+            _strip(s,a,21.44,a+side*.25,21.17,.013,.052,DARK)
+        for z in (30.02,34.91,36.84):
+            a=x+side*rng.uniform(.5,6.19)
+            for j in range(6):
+                b=a+side*rng.uniform(.24,1.37)
+                u=z+rng.uniform(-.31,.31)
+                _strip(s,a,z,b,u,.012,.03,SOOT)
+                a,z=b,u
 
 
 def _routes(s):

@@ -427,21 +427,26 @@ def _windbreak(site, seed):
 
     # Mid-distance groves sit outside the rail and mill reservations. Keep
     # the whole sight line north and south of the test-field launch open.
-    groves = [(-191,-163),(-154,-188),(-87,-176),(-53,-139),
-              (49,-141),(96,-184),(178,-175),(184,101),(125,149),
+    groves = [(-191,-163),(-154,-188),(-66,-108),(-18,-108),
+              (-7,-206),(58,-206),(178,-175),(184,101),(125,149),
               (74,131),(133,95),(86,78),(-87,111),(-164,145),(-116,181)]
     for gx,gz in groves:
         angle = rng.random()*math.tau
         count = rng.randrange(4,9)
         for i in range(count):
             az = angle + i*2.4
-            x = gx + math.cos(az)*math.sqrt(i)*5.0
-            z = gz + math.sin(az)*math.sqrt(i)*5.0
+            # Keep the two small copses clear of the cooling-shell entry
+            # and flatten the two northern groves against the back verge.
+            spread = 2.22 if gz == -108 else 5.0
+            depth = 1.0 if gz == -206 else spread
+            x = gx + math.cos(az)*math.sqrt(i)*spread
+            z = gz + math.sin(az)*math.sqrt(i)*depth
             if (abs(x)<67 and z>85) or (x<-92 and z<96 and z>-137):
                 continue
             _tree(site, rng, x,z, rng.uniform(6.,15.), rng.randrange(4))
             for j in range(3):
-                _shrub(site, rng, x+rng.uniform(-4.,4.), z+rng.uniform(-4.,4.),
+                margin = 1.62 if gz in (-108,-206) else 4.
+                _shrub(site, rng, x+rng.uniform(-margin,margin), z+rng.uniform(-margin,margin),
                        rng.uniform(.62,2.9), rng.randrange(4))
 
 
@@ -597,6 +602,20 @@ def _ground(site, seed):
         strips.append((sign*7.62,-32.91,sign*17.91,-32.86,.57,.61,28))
     for args in strips:
         _strip(site,rng,*args)
+    # Water collects in the joint outside the cooling tower. Broken arcs
+    # stop short of all four entrances and leave the cardinal lines clear.
+    curb = Random(seed ^ 0x434F4F4C)
+    for quadrant in range(4):
+        for patch in range(4):
+            center = quadrant*math.pi*.5 + .32 + .31*patch + curb.uniform(-.085,.085)
+            dry = curb.random() < .43
+            for i in range(curb.randrange(4,9)):
+                offset = curb.uniform(-.08,.08)
+                radius = curb.uniform(36.17,36.71)
+                x = -44. + radius*math.cos(center+offset)
+                z = -155. + radius*math.sin(center+offset)
+                height = curb.uniform(.16,.48)*(1.-6.*abs(offset))
+                _mound(site,curb,x,z,height,dry,i%3==0)
 
 
 def _creeper(site, rng, base, outward, height, spread, strands):

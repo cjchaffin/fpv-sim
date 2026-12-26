@@ -156,6 +156,72 @@ void verifyInput(const std::string &path) {
     const auto safe = run(in, 120);
     CHECK(!safe.armed && std::isfinite(safe.gyro_dps[1]) && std::abs(safe.setpoint_dps[0]) < 1);
 }
+void verifyPowerCycle() {
+    // Begin before any stick input has crossed the low-throttle TPA threshold.
+    // A one-tick roll disturbance exposes the first low-throttle derivative
+    // response. Reset after a punch with pitch reversal and replay exactly.
+    auto takeoff = []() {
+        CHECK(bf_reset() == BF_OK);
+        auto in = rest();
+        run(in, 300);
+        in.arm = 1;
+        CHECK(run(in, 100).armed);
+        in.throttle = .43f;
+        std::vector<float> commands;
+        commands.reserve(480 * 4);
+        for (int k = 0; k < 480; ++k) {
+            in.gyro_dps[0] = k == 1 ? 18.25f : 0.f;
+            auto out = run(in, 1);
+            for (float m : out.motor) commands.push_back(m);
+        }
+        return commands;
+    };
+    const auto cold = takeoff();
+    CHECK(cold[4] > cold[6] && cold[4] > .1f);
+    auto in = rest();
+    in.arm = 1;
+    in.throttle = .86f;
+    for (int k = 0; k < 950; ++k) {
+        in.pitch = k < 340 ? .42f : (k < 680 ? -.42f : 0.f);
+        const auto out = run(in, 1);
+        if (!out.armed) failed("in-flight reset fixture disarmed", __LINE__);
+        in.gyro_dps[1] = out.setpoint_dps[1];
+    }
+    const auto warm = takeoff();
+    CHECK(warm == cold);
+    CHECK(bf_reset() == BF_OK);
+    std::cout << "Power cycle reproduced all " << cold.size() << " first-launch motor commands\n";
+}
+
+void verifyGuardReset() {
+    // The takeoff check deactivates after a controlled high-throttle flight.
+    // A switch cycle should keep it deactivated. A power cycle restores it.
+    auto armAndStall = []() {
+        auto in = rest();
+        CHECK(!run(in, 100).armed);
+        in.arm = 1;
+        CHECK(run(in, 100).armed);
+        in.throttle = .25f;
+        std::fill_n(in.rpm, 4, 9000.f);
+        run(in, 45);
+        in.roll = 1;
+        run(in, 32);
+        in.gyro_dps[0] = 100;
+        return run(in, 295);
+    };
+    CHECK(bf_reset() == BF_OK);
+    auto in = rest();
+    in.arm = 1;
+    CHECK(run(in, 100).armed);
+    in.throttle = .86f;
+    CHECK(run(in, 950).armed);
+    CHECK(armAndStall().armed);
+    CHECK(bf_reset() == BF_OK);
+    CHECK(!armAndStall().armed && std::strstr(bf_arm_reason(), "RUNAWAY"));
+    CHECK(bf_reset() == BF_OK);
+    std::cout << "Takeoff guard stayed inactive after a switch cycle and returned on power cycle\n";
+}
+
 void verifyRxPhase() {
     // Changing the previous flight's length by one tick must never move the
     // first observable RC packet in a freshly reset 250 Hz receiver.
@@ -276,6 +342,8 @@ int wmain(int argc, wchar_t **argv) {
     CHECK(s.srate[0] == 70 && s.srate[1] == 70 && s.srate[2] == 56);
     CHECK(s.expo[0] == 25 && s.expo[1] == 25 && s.expo[2] == 20);
     checkRaster(false);
+    verifyPowerCycle();
+    verifyGuardReset();
     verifyInput(path);
     verifyRxPhase();
     verifyWarning(20.7f, 1, "LOW BATTERY");

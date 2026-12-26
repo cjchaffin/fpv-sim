@@ -57,6 +57,7 @@ func close():
 	g.core.controller("close","",0)
 	root.remove_child(g)
 	g.free()
+	await create_timer(.16).timeout
 
 func launch_pads():
 	var original_osd=g.pilot.osd
@@ -114,13 +115,16 @@ func keyboard():
 	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	expect(g.page=="pause","focus pause")
 	var frozen=g.state.tick
+	var sent=g.audio_frames
 	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_IN)
 	tap(KEY_ESCAPE)
 	frames(34)
 	expect(g.pending_hold and g.state.tick==frozen and not g.sampled.armed and g.sampled.ready,"keyboard focus resume waits for arm")
+	expect(not g.player.playing and g.audio_frames==sent,"no stale RPM audio while waiting to rearm")
 	tap(KEY_F)
 	frames(10)
 	expect(g.state.tick>frozen and g.state.armed,"keyboard rearm")
+	expect(g.player.playing and g.audio_frames>sent,"audio restarts after rearm")
 	tap(KEY_F)
 	frames(12)
 	expect(not g.state.armed and g.sampled.sticks.w==0,"keyboard power off")
@@ -170,7 +174,11 @@ func calibrate():
 	g.action("off")
 	hold("0 0 1 0 1 0 0")
 	g.action("bind")
-	expect(g.rx.bound and g.rx.on and g.rx.ok,"auxiliary axis binding")
+	expect(g.rx.bound and g.rx.on and not g.rx.safe and g.rx.ok,"auxiliary axis binding")
+	hold("0 0 1 0 0 0 0")
+	expect(g.rx.bound and not g.rx.on and not g.rx.safe,"three-position switch mid")
+	hold("0 0 1 0 -1 0 0")
+	expect(g.rx.bound and not g.rx.on and g.rx.safe,"three-position switch off")
 	var saved=g.pilot.radio
 	var reader=Profiles.new()
 	expect(reader.restore() and reader.global_settings.radio==saved and reader.global_settings.input=="radio","disk persistence")
@@ -276,6 +284,13 @@ func exercise():
 	expect(g.rx.calibrated and g.radio_active and g.pilot.radio==profile and g.rx.bound,"new game object restored profile")
 	print("QA_RESTORED ",g.rx.mapping," rates ",g.aircraft.rates," center ",g.aircraft.center," expo ",g.aircraft.expo)
 	expect(g.aircraft.rates==[70,70,56] and g.aircraft.expo==[25,25,20],"controller rates persisted")
+	var launches=g.pilot.launches
+	g.core.receiver("fixture","0 0 0 1 0 -1 0 0",0)
+	tap(KEY_ENTER)
+	expect(g.page=="radio" and not g.radio_active and g.pilot.launches==launches,"unplug while in hangar blocks launch")
+	sample("0 0 1 0 -1 0 0")
+	g.action("scan")
+	g.action("back")
 	radio_flight()
 	g.action("controller")
 	radio_flight()

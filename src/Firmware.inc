@@ -32,6 +32,7 @@ Dictionary controller(String action,String data,int value){
     String report;
     bool ok=false;
     #ifdef KILN_BF
+    have_osd=false;
     const std::string bytes=raw_text(data);
     if(action=="close"){
         if(bf_active)bf_close();
@@ -94,4 +95,33 @@ PackedByteArray osd(int w,int h){
     (void)w;(void)h;
     #endif
     return result;
+}
+
+// A 53 x 20 character view is far cheaper to compare than transferring a
+// 3.5 MiB texture when the firmware has not changed a single character.
+PackedByteArray osd_delta(int w,int h,bool force){
+    #ifdef KILN_BF
+    bf_canvas next{};
+    if(bf_active && bf_osd(&next)==BF_OK){
+        if(have_osd && !force && next.cols==previous_osd.cols && next.rows==previous_osd.rows &&
+           std::equal(std::begin(next.cells),std::end(next.cells),std::begin(previous_osd.cells)))
+            return {};
+        previous_osd=next;
+        have_osd=true;
+        return osd(w,h);
+    }
+    #endif
+    return {};
+}
+PackedByteArray osd_cells(){
+    PackedByteArray data;
+    #ifdef KILN_BF
+    bf_canvas c{};
+    if(bf_active && bf_osd(&c)==BF_OK){
+        data.resize(c.cols*c.rows);
+        for(int y=0;y<c.rows;++y)
+            std::copy_n(c.cells+y*BF_OSD_COLS,c.cols,data.ptrw()+y*c.cols);
+    }
+    #endif
+    return data;
 }

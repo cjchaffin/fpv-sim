@@ -134,6 +134,7 @@ try {
     # the following slots, so use names alone for the MSVC import library.
     $exports = @(Get-Content -LiteralPath b\bf_flight.def | ForEach-Object {
         if ($_ -match '^\s*(bf_[a-z_]+)\s+@[0-9]+\s*$') { $Matches[1] }
+        elseif ($_.Trim() -and $_.Trim() -ne 'EXPORTS') { throw 'Unexpected non-ABI DLL export.' }
     })
     if ($exports.Count -ne 15 -or $exports -notcontains 'bf_preview') {
         throw 'Unexpected C ABI export list. Verify the controller ABI before linking.'
