@@ -319,7 +319,8 @@ func _pad_clear(core,pad:Array) -> bool:
 	# lift at the authored yaw. Include all catalogue arm lengths.
 	var origin=point(pad,2)
 	var lift=Vector3.UP*1.45
-	if core.probe_site(origin,origin+Vector3.DOWN*.12,0.)<0:return false
+	var floor_hit=core.probe_site(origin,origin+Vector3.DOWN*.12,0.)
+	if floor_hit<0:return false
 	var body=origin+Vector3.UP*.008
 	# Flight headings increase to the right. Positive Godot yaw turns left.
 	var yaw=Basis(Vector3.UP,-deg_to_rad(pad[5]))
@@ -329,12 +330,21 @@ func _pad_clear(core,pad:Array) -> bool:
 	# Large propellers add a lower body support. Sweep from the lowest
 	# start to the original upper limit, keeping ceiling checks intact.
 	var extra=maxf(0.,radius-5.1*.0127)
-	if core.probe_site(body-Vector3.UP*extra,body+lift,.073)>=0:return false
+	# The lower support reaches 65 mm + extra below the motor plane, and the
+	# authored origin sits about 72 mm above the pad. Past roughly 5.65-inch
+	# props that support starts inside the pad, and the solver lifts the
+	# craft until it rests on it. Sweep from that settled height instead of
+	# from inside the pad surface. Props that already clear the pad keep the
+	# original sweep exactly.
+	var floor_y=origin.y-.12*floor_hit
+	var settled=maxf(0.,floor_y+.065+extra-origin.y)
+	var rise=Vector3.UP*settled
+	if core.probe_site(body-Vector3.UP*extra+rise,body+lift+rise,.073)>=0:return false
 	for frame in Parts.options("frame"):
 		var arm=frame.wheelbase_m/sqrt(8.)
 		for dx in [-arm,arm]:
 			for dz in [-arm,arm]:
-				var motor=origin+yaw*Vector3(dx,0,dz)
+				var motor=origin+yaw*Vector3(dx,0,dz)+rise
 				if core.probe_site(motor,motor+lift,radius)>=0:return false
 	return true
 
