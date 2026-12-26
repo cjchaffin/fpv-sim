@@ -8,7 +8,8 @@ const FREESTYLE={
 	"Tideway":["Tideway/tide_ship",[2500,4780,6950,9700,11850,13620,15800,20023,22300,23579,25300]],
 	"Mesa":["Mesa/chimney",[4900,6500,10400,13300,14600,15500,16100,18100]],
 	"Meridian":["Meridian/crown",[4550,6400,7410,9850,10834,11900,14650,15390,17300,21100]],
-	"Violet":["Violet/spire",[1800,4580,5100,7900,10020,11292,11821,14132,14875,15818,16752,17778,18328,20800]]
+	"Violet":["Violet/spire",[1800,4580,5100,7900,10020,11292,11821,14132,14875,15818,16752,17778,18328,20800]],
+	"Estuary":["Estuary/loft",[4300,6100,6710,8110,10900,13300,16700,19204,21800,24700]]
 }
 var checks=0
 var failures=[]
@@ -58,25 +59,37 @@ func compare_sensors(sim,label):
 	check(pose==sim.camera.transform and sim.state.tick==tick,label+" fixed pose")
 
 func watch(sim,key,mode,saved):
-	var label=key+("-stunt-" if mode else "-line-")
+	var label=key+["-line-","-stunt-","-reach-"][mode]
 	var start_pad=FREESTYLE[key][0] if mode else sim.site.meta.pads[0][0]
+	if mode==2:start_pad="Estuary/beacon"
 	var previous=sim.pilot.pad
 	var pilot_link=sim.pilot.video_fx
 	sim.set_process(false)
-	Driver.press(KEY_2 if mode else KEY_1)
+	Driver.press(KEY_1+mode)
 	var demo=sim.demo
 	if not check(sim.page=="demo" and demo.index==mode and demo.run.PAD==start_pad and sim.site.meta.pads[demo.pad_id][0]==start_pad,label+"launch"):
 		sim.set_process(true)
 		return false
 	check(not sim.pilot.video_fx and sim.saves.global_settings.video_fx==pilot_link,label+"clear guide")
 	var marks=FREESTYLE[key][1].duplicate() if mode else [5800,8900]
+	if key=="Estuary" and not mode:
+		marks=[5400,10800,21553,30500,42049,50500,53000,62546,71700,83048]
+	elif mode==2:
+		marks=[16000,16889,17741,31000,33500,34932,50400,51583,52515,69300,70647,86680,88419]
 	marks.append(demo.run.DURATION_MS)
 	for mark in marks:
 		while demo.tick<mark and not demo.frozen:
 			demo.advance_to(mini(mark,demo.tick+47))
 		if not check(demo.tick==mark and sim.state.tick==mark and sim.state.contacts==0 and sim.state.drops==0 and demo.problem=="",label+str(mark)):break
 		await Inspect.grab(sim,sim.out_dir,label+str(mark))
-		if not sim.headless and "--compare-sensors" in sim.args and key=="Violet" and mark in [5800,8900,10020,11292,14132,15818,18328]:
+		var pair=key=="Violet" and mark in [5800,8900,10020,11292,14132,15818,18328]
+		if key=="Estuary":
+			pair=mark in [10800,30500,50500,71700,6710,10900,19204,17741,33500,50400,52515,69300]
+			if mode==2:
+				check(not sim.Boundary.outside(sim.state.p,sim.World.limit(sim.location)),label+"within expanded area")
+				if mark in [17741,52515]:
+					check(absf(sim.state.p.z)>430. and sim.Boundary.outside(sim.state.p),label+"outer reversal")
+		if not sim.headless and "--compare-sensors" in sim.args and pair:
 			await compare_sensors(sim,label+str(mark))
 	check(demo.frozen and demo.tick==demo.run.DURATION_MS,label+"finished")
 	if mode:
@@ -122,11 +135,13 @@ func test(sim):
 			await frame(sim)
 			if not check(sim.location==index and sim.site.location==index,key+" selected"):break
 			check(sim.site.failures.is_empty() and sim.site.meta.pads.size()==4,key+" collision")
-			check(target(sim,"play/0").has_area() and target(sim,"play/1").has_area() and not target(sim,"play/2").has_area(),key+" demo rows")
-			Driver.press(KEY_3)
-			check(sim.page=="map" and sim.demo.closed,key+" unavailable shortcut")
+			check(target(sim,"play/0").has_area() and target(sim,"play/1").has_area() and target(sim,"play/2").has_area()==(key=="Estuary"),key+" demo rows")
+			if key!="Estuary":
+				Driver.press(KEY_3)
+				check(sim.page=="map" and sim.demo.closed,key+" unavailable shortcut")
 			if not await watch(sim,key,0,saved):break
 			if not await watch(sim,key,1,saved):break
+			if key=="Estuary" and not await watch(sim,key,2,saved):break
 			for i in sim.site.meta.pads.size():
 				var pad=sim.site.meta.pads[i]
 				var mark=sim.map.marker_pos(pad)

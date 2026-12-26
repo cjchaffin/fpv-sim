@@ -7,6 +7,7 @@ uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repea
 uniform sampler2D sky_floor : filter_linear_mipmap, repeat_disable;
 uniform sampler2D contact : filter_linear_mipmap, repeat_disable;
 uniform bool harbor_bake = false;
+uniform float sky_span = 512.;
 varying vec2 harbor;
 void vertex() {
     harbor = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
@@ -45,8 +46,8 @@ void fragment() {
     if (harbor_bake) {
         // The harbour bake includes the hull, pier and supports just above
         // this waterline. Reuse it to keep sheltered water out of the glare.
-        vec2 tc = harbor / 512. + .5;
-        float mask = 1. - smoothstep(240.,254.,max(abs(harbor.x),abs(harbor.y)));
+        vec2 tc = harbor / sky_span + .5;
+        float mask = 1. - smoothstep(sky_span*.46875,sky_span*.49609375,max(abs(harbor.x),abs(harbor.y)));
         float open_water = texture(sky_floor,tc).r;
         float clear = texture(contact,tc).r;
         float shade = mix(1.,clamp(.12 + .68*open_water + .2*clear,0.,1.),mask);

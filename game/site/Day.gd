@@ -8,6 +8,7 @@ const SKY=preload("res://site/Cloud.gdshader")
 const HAZE={
 	"Northbank":["aec4d3",.00083,"ffddb0"],
 	"Tideway":["a1c9d4",.00109,"ffebd3"],
+	"Estuary":["9cc8cd",.00083,"ffe9c9"],
 	"Mesa":["dfbb9b",.00094,"ffdfb4"],
 	"Meridian":["b1c4d5",.00121,"ffe5cf"],
 }
@@ -47,7 +48,7 @@ static func set_light(site,setting:int):
 	env.glow_intensity=[.30,.2,.53][index]
 	env.glow_strength=[.68,.6,.77][index]
 	env.glow_hdr_threshold=[1.57,1.76,1.22][index]
-	env.ssr_enabled=key=="Tideway"
+	env.ssr_enabled=key in ["Tideway","Estuary"]
 	if key=="Northbank" and site.mats.has("glass"):
 		site.mats.glass.set_shader_parameter("frosted_light",[.10,.93,.34][index])
 	if key=="Meridian" and site.mats.has("paint"):

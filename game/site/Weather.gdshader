@@ -5,6 +5,7 @@ uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D packed_arm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D erosion : filter_linear_mipmap, repeat_enable;
 uniform sampler3D sky_field : filter_linear, repeat_disable;
+uniform float sky_span = 512.;
 uniform sampler2D sky_floor : filter_linear_mipmap, repeat_disable;
 uniform sampler2D contact : filter_linear_mipmap, repeat_disable;
 uniform float tile = 2.0;
@@ -16,8 +17,64 @@ uniform float tint_mix = .0;
 uniform int kind = 0; // 0 structures, 1 pavement, 2 dry sandstone
 uniform bool night = false;
 uniform bool garage_stripes = false;
+uniform bool quay = false;
+uniform bool sheet_metal = false;
 varying vec3 place;
 varying vec3 facet;
+
+// A seam narrower than a pixel contributes its covered area. Keep the
+// derivative on the unwrapped position so distant lines fade without moire.
+float joint(float distance_m, float radius, float pixel) {
+    float blur=max(.0003,.65*pixel);
+    return (1.-smoothstep(max(0.,radius-blur),radius+blur,distance_m))*min(1.,radius/blur);
+}
+
+vec3 apron(vec3 c, vec2 xz, float broad, float mid, float grain, bool plan) {
+    // The transverse lanes are centred under the four bridges. A 35 m
+    // curve at each junction follows the paint and the actual guided line.
+    vec2 p=abs(xz);
+    vec2 axis=abs(p-200.);
+    float straight=min(axis.x,axis.y);
+    float corner=max(abs(length(p-165.)-35.),max(165.-p.x,165.-p.y));
+    float road=min(straight,corner);
+    vec2 pix=fwidth(xz);
+    float px=max(pix.x,pix.y);
+    float chip=clamp(.73+3.6*(mid-.36)+.62*(grain-.5),.12,1.);
+    float edge=road+.09*(mid-.36)+.18*(broad-.36);
+    float paved=1.-smoothstep(9.48-px,9.56+px,edge);
+    // Broad slabs are individually toned. Stagger alternate courses.
+    vec2 tile_m=vec2(9.75,6.5);
+    vec2 slab=xz+vec2(mod(floor(xz.y/tile_m.y),2.)*2.25,0.);
+    vec2 cut=abs(mod(slab+tile_m*.5,tile_m)-tile_m*.5);
+    vec2 cell=floor(slab/tile_m);
+    float tone=fract(52.982*fract(dot(mod(cell,256.),vec2(.06711,.00584))))-.5;
+    float seam=max(joint(cut.x,.027,pix.x),joint(cut.y,.027,pix.y));
+    float grout=1.-smoothstep(.008,.16,min(cut.x,cut.y));
+    vec3 concrete=c*vec3(.99,1.04,1.11)*(1.+.23*tone-.5*seam-.10*grout);
+    // A darker resurfaced strip and overlapping pairs of wheel tracks.
+    float wear=abs(abs(road-3.75)-1.04)+.10*(broad-.36);
+    float tracks=(1.-smoothstep(.08,.58+px,wear))*chip;
+    float shoulder=joint(abs(edge-9.18),.26,px);
+    vec3 tarmac=mix(c,vec3(.052,.066,.075),.66)*(.96+1.9*(mid-.36)+.48*(grain-.5));
+    c=mix(concrete,tarmac*(1.-.28*tracks-.43*shoulder),paved);
+    // Herringbone loading exclusions around each abutment. Keep the
+    // centre of the fast course uncluttered in both directions.
+    float quay_edge=min(p.x,p.y)-44.;
+    float rim=joint(abs(quay_edge-.51),.36,px)*smoothstep(16.,18.,road);
+    float cadence=joint(abs(mod(p.x+p.y,2.5)-1.25),.63,px);
+    c=mix(c,mix(vec3(.038,.04,.05),vec3(.93,.53,.078),cadence),rim*chip);
+    // Recessed grates follow the straight shoulders in groups.
+    float along=axis.x<axis.y? p.y : p.x;
+    float drain=joint(abs(straight-9.20),.204,px)*joint(abs(mod(along,22.)-11.),.72,px);
+    float grille=joint(abs(mod(along,.13)-.065),.023,px);
+    if (plan) {
+        // Give the continuous lane a readable edge in the launch map.
+        float border = joint(abs(road-9.15),1.15,px);
+        c=mix(c,vec3(.205,.215,.219),.63*paved);
+        c=mix(c,vec3(.80,.65,.39),border*.83);
+    }
+    return mix(c,vec3(.082,.10,.112)*(1.-.84*grille),drain*(1.-smoothstep(.23,.5,px)));
+}
 
 void vertex(){
     place=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -53,16 +110,25 @@ void fragment(){
     float foot=clamp((1.33-place.y*.87+(broad-.36)*4.5)*(1.-up),0.,1.);
     float damp=smoothstep(.352,.42,broad*.57+mid*.43)*up*float(kind==1);
     vec3 sample_at=place+facet*.89;
-    vec2 uv_top=place.xz/512.+.5;
-    float c_sky=texture(sky_field,vec3(sample_at.xz/512.+.5,sample_at.y/40.)).r;
+    vec2 uv_top=place.xz/sky_span+.5;
+    float c_sky=texture(sky_field,vec3(sample_at.xz/sky_span+.5,sample_at.y/40.)).r;
     c_sky=mix(c_sky,1.,smoothstep(34.,41.,place.y));
     float low=up*(1.-smoothstep(.15,.34,place.y));
-    float coverage=1.-smoothstep(240.,254.,max(abs(place.x),abs(place.z)));
+    float coverage=1.-smoothstep(sky_span*.46875,sky_span*.49609375,max(abs(place.x),abs(place.z)));
     float sky=mix(1.,mix(c_sky,texture(sky_floor,uv_top).r,low),coverage);
     float body=mix(1.,texture(contact,uv_top).r,low*coverage);
     float shelter=.36+.64*smoothstep(0.,.68,sky);
     vec3 base=mix(tex,vec3(dot(tex,vec3(.25,.63,.12))),tint_mix);
     vec3 c=base*COLOR.rgb*brightness*stain;
+    if (quay && kind==1 && up>.99 && abs(place.y)<.002) {
+        c=apron(c,place.xz,broad,mid,orm.r,PROJECTION_MATRIX[3][3] > .5);
+    }
+    if (quay && sheet_metal && abs(facet.y)<.12) {
+        float along=place.x*facet.z-place.z*facet.x;
+        float rib=joint(abs(mod(along,.30)-.15),.046,fwidth(along));
+        float edge=joint(abs(mod(place.y+.7,4.)-2.),.047,fwidth(place.y));
+        c*=1.+.18*rib-.29*edge;
+    }
     vec3 footing=vec3(.38,.47,.29);
     if (stone) {
         float beds=clamp(1.88*(streak-.36)+.88*(desc-.36),-.15,.15);
@@ -123,4 +189,11 @@ void fragment(){
     vec3 n=texture(relief,st).xyz*2.-1.;
     float relief_scale=night?depth:depth*(1.-.62*film);
     NORMAL=normalize(NORMAL*max(.24,n.z)+(t*n.x-b*n.y)*relief_scale*scale);
+    // Keep the orthographic chart legible across a sunlit quay. The
+    // perspective scout preview and the flight feed retain all reflections.
+    if (quay && PROJECTION_MATRIX[3][3] > .5) {
+        SPECULAR=0.;
+        METALLIC=0.;
+        ROUGHNESS=1.;
+    }
 }

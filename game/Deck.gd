@@ -446,7 +446,7 @@ func flight():
 		tile(w-145,acro_y,102,44,Color("0a111397"))
 		label("ACRO",w-65,acro_y+30,24,WHITE,MONO,2)
 	if sim.page=="flight" and s.armed and not sim.pending_hold:
-		var warning=sim.Boundary.cue(s.p,s.v)
+		var warning=sim.Boundary.cue(s.p,s.v,sim.World.limit(sim.location))
 		if warning!="":
 			var top=96 if sim.note!="" else 42
 			tile(w*.5-221,top,442,40,Color("0a1113e3"))

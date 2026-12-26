@@ -26,10 +26,11 @@ def verify(key, seed):
         assert len(pad) in (9, 10) and pad[0].startswith(key + "/")
         assert all(pad[j] for j in (1, 6, 7, 8))
         x, y, z = pad[2:5]
-        assert max(abs(x), abs(z)) <= 211 and 0 < y < 181
+        width = 1000 if key == "Estuary" else 500
+        assert max(abs(x), abs(z)) <= width*.422 and 0 < y < 181
         for other in site.pads[:i]:
             # Smallest logical chart is 652 pixels across, with 34 px pins.
-            assert dist((x, z), (other[2], other[4])) * 652 / 500 > 34
+            assert dist((x, z), (other[2], other[4])) * 652 / width > 34
         probes.append([pad[0] + " ascent", x, y, z, x, y + 1.45, z, .064, True])
         probes.append([pad[0] + " support", x, y, z, x, y - .18, z, .025, False])
     check(grid, probes)

@@ -2,8 +2,8 @@
 
 Run from an x64 MSVC developer prompt. Use the expanded import project under
 work/out, which contains the source tapes and .site files. Northbank remains
-the default for the original 0.4.1 command. Select all for the eleven lines
-or the original nine on a verified pre-Violet project.
+the default for the original 0.4.1 command. Select all for fourteen lines,
+eleven before Estuary or nine on the verified pre-Violet project.
 """
 
 import argparse
@@ -20,7 +20,9 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
+MAX_DURATION_MS = 180_000
 FIRMWARE = "20db87cb98a01b542a92a85f00adb362fd6c4d6d41898956addaadf33e283cb5"
+CURRENT = "6d6a2959312e55c36ee9ba12334acc606d3ca0b4002c55730e844772fcf6bda1"
 # Ordered little-endian float32 XYZ coordinates of the solid triangles.
 SOLIDS = {
     "Northbank": (425480, "e689e17d15ffe70feebe7ac30e00b6ce4dc6af5cc1975c0c18c95ec7f518d82c"),
@@ -28,6 +30,7 @@ SOLIDS = {
     "Mesa": (166937, "ccc27429ef78707884b7005843159762e950d6b51c7e46d583ce3940d2cd79b5"),
     "Meridian": (131328, "32b78658d0be7f2f6e36e163e955b56366d57be9c67cf9b89da1f43542fdf5d8"),
     "Violet": (55048, "0648b9e77d5a247115b4094a51ff0516c88c741368b19eb4e2902c17306ff84b"),
+    "Estuary": (78924, "a115902fc277197f780e4a2692d40fb998e2349242e6a37c490cbcd5603815d9"),
 }
 # 0.4.3 had the same stick holds and three approach entries. The new file
 # adds Prism pass and edits the opening comment. Only accept these two pins.
@@ -42,9 +45,17 @@ SCRIPTS = {
     "lines/MesaRun.gd": "b4e5ddad0646bea9146998b756205213f70dc416e0f54ef640cd82c852a4dfd6",
     "lines/CrownDive.gd": "16b4173abe73f734e6a282b3aef453a4302c0b9d23f4cabc180002a4b62b0138",
     "lines/VioletDive.gd": "73386b689b3e17f2b035005fc8f51979508a86fac7911be91a040093166fee09",
-    "catalog/Catalog.gd": "0e1209b609a6971a27bca85d8605c4e5d0deb402c1a257666e20adbb5bbb3f4f",
-    "catalog/PartsData.gd": "64a8126e53fe25a40264f712d2dcd2c0b3f666d46f6f04d14ebc8bb9e42f2026",
+    "lines/EstuaryCircuit.gd": "50d229a4f5f8f1df343ee178214a34ea31ec8c7f6a15a87bb67bf799ef87abb1",
+    "lines/EstuarySprint.gd": "5dd8ab25c101c49d78a57efd939701be8eb68d757b5e58b0cf9bc517c1009c66",
+    "lines/EstuaryReach.gd": "c65d063235abd7f691987f79c91e64a8865961e0a18e2e59c5397c97a56e1e06",
 }
+# Keep the two source files paired. The expanded 0.7 parts list retained
+# the same stock K5 fixture. A cross-generation pair is not a known build.
+CATALOGUE = ("catalog/Catalog.gd", "catalog/PartsData.gd")
+ORIGINAL = ("0e1209b609a6971a27bca85d8605c4e5d0deb402c1a257666e20adbb5bbb3f4f",
+            "64a8126e53fe25a40264f712d2dcd2c0b3f666d46f6f04d14ebc8bb9e42f2026")
+EXPANDED = ("7c2e5ddc364a77d27ec57e76ab92628c0e5b35444cd3f4616f26240175cb8f8c",
+            "6d3747115cc7df552981f471fe0f56ff9f649f0ef95024e668768424a5969159")
 # Stock replay.gd fixture(), in the same order as bf_loop.cpp's controlled coast.
 STOCK = ("0.67 0.0 0.005422986578196287 0.0017537312814965844 "
          "0.002046846318989992 0.002941739046946168 0.0016493293223902583 "
@@ -74,6 +85,11 @@ ROUTES = {
         "Violet/prism": ("Approach", 15300, (0, .072, 120, 0), (-.08763422, 6.64904264, -143.02083874)),
         "Violet/spire": ("VioletDive", 22200, (74.35, 112.072, -64, 90), (87.66095114, 12.77464846, 88.68570754)),
     },
+    "Estuary": {
+        "Estuary/foundry": ("EstuaryCircuit", 90000, (-200, .072, 160, 0), (-200., 6.497477, 160.)),
+        "Estuary/loft": ("EstuarySprint", 27600, (-160, .072, -200, 90), (-159.971548, 6.537909, -199.978436)),
+        "Estuary/beacon": ("EstuaryReach", 109200, (200, .072, -160, 180), (200.0002, 6.499593, -159.9998)),
+    },
 }
 
 
@@ -84,6 +100,12 @@ def check(condition, message):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def unique(pairs):
+    result = dict(pairs)
+    check(len(result) == len(pairs), "duplicate JSON field")
+    return result
 
 
 def geometry(source, target, key):
@@ -98,11 +120,12 @@ def geometry(source, target, key):
         check(src.read(4) == b"KFP3", f"expected KFP3 {key}.site")
         length = integer()
         check(2 <= length <= 8*1024*1024, "bad metadata size")
-        meta = json.loads(src.read(length))
+        meta = json.loads(src.read(length), object_pairs_hook=unique)
         check(meta["seed"] == 198604, "unexpected site seed")
         for name, (_, _, pad, _) in ROUTES[key].items():
             found = [tuple(p[2:6]) for p in meta["pads"] if p[0] == name]
-            check(found == [pad], f"unexpected launch pad for {name}")
+            check(found == [pad] and all(type(x) in (int, float) for x in found[0]),
+                  f"unexpected launch pad for {name}")
         batches = integer()
         check(0 < batches <= 65536, "bad batch count")
         for _ in range(batches):
@@ -139,7 +162,53 @@ def script(project, relative):
     return text
 
 
+def catalogue(project):
+    pair = tuple(digest((project/path).read_text(encoding="utf-8").encode()) for path in CATALOGUE)
+    check(pair in (ORIGINAL, EXPANDED), "unverified or mixed catalogue pair")
+    return pair
+
+
+def inventory(project, requested):
+    """Only a complete generation may choose the size of an all-map audit."""
+    pair = catalogue(project)
+    checkout = catalogue(ROOT/"game")
+    check(pair == checkout or pair == ORIGINAL, "expanded import requires the corresponding catalogue checkout")
+    script(project, "lines/StickTape.gd")
+    # The map registry also identifies a six-site project if all three new
+    # inputs are missing. The checkout can be newer than an archived import.
+    assets = [project/"Estuary.site", *(project/f"lines/Estuary{t}.gd" for t in ("Circuit", "Sprint", "Reach"))]
+    registry = [p.read_text(encoding="utf-8") for p in (project/"site/World.gd", project/"Map.gd")
+                if p.is_file()]
+
+    def advertised(key):
+        return ((project/f"{key}-light.site").exists()
+                or any(f'"{key}"' in src or f'res://lines/{key}' in src for src in registry))
+
+    estuary = advertised("Estuary") or any(p.exists() for p in assets)
+    if estuary or requested == "Estuary":
+        check(all(p.is_file() for p in assets), "incomplete Estuary site and tape set")
+        check(pair == EXPANDED, "Estuary requires the expanded catalogue")
+        for path in assets[1:]:
+            script(project, f"lines/{path.name}")
+    if requested != "all":
+        if estuary and (project/"lines/Approach.gd").is_file():
+            check(digest(script(project, "lines/Approach.gd").encode()) != APPROACH_043,
+                  "mixed pre-Violet and newer inputs")
+        return [requested], pair
+    locations = list(ROUTES)
+    if not estuary:
+        locations.remove("Estuary")
+    if digest(script(project, "lines/Approach.gd").encode()) == APPROACH_043:
+        check(not estuary and pair == ORIGINAL and not advertised("Violet"),
+              "mixed pre-Violet and newer inputs")
+        locations.remove("Violet")
+    else:
+        script(project, "lines/VioletDive.gd")
+    return locations, pair
+
+
 def events(project, key, name, line, duration):
+    check(400 < duration <= MAX_DURATION_MS, f"invalid duration for {name}")
     text = script(project, f"lines/{line}.gd")
     if line == "Approach":
         entry = re.search(rf'^\s*"{key}"\s*:\s*\[\s*"([^"]+)",\s*"[^"]+",\s*(\d+),', text, re.M)
@@ -173,18 +242,20 @@ def events(project, key, name, line, duration):
 
 def traces(project, target, key, measured):
     with target.open("x", encoding="ascii") as out:
-        print(SOLIDS[key][0], len(ROUTES[key]), file=out)
+        print(key, SOLIDS[key][0], len(ROUTES[key]), file=out)
         for name, (line, duration, pad, endpoint) in ROUTES[key].items():
             rows = events(project, key, name, line, duration)
-            print(name, duration, *pad, *measured.get(name, endpoint), len(rows), file=out)
+            target_xyz = endpoint if measured is None else measured[name]
+            print(name, duration, *pad, *target_xyz, len(rows), file=out)
             for row in rows:
                 print(*row, file=out)
 
 
-def benchmark(path, key):
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
-    # The 0.4.1 benchmark recorded only Northbank and had no location field.
-    check(data.get("location", "Northbank") == key and data["seed"] == 198604 and data["failures"] == [],
+def benchmark(path, key, *, legacy=False):
+    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    # Only the original single-site Northbank format omitted the location.
+    check(isinstance(data, dict) and data.get("location", "Northbank" if legacy else None) == key
+          and data["seed"] == 198604 and data["failures"] == [],
           f"{key} benchmark location, seed or failure list")
     runs = {r["route"]: r for r in data["runs"]}
     check(len(data["runs"]) == len(runs) and runs.keys() == ROUTES[key].keys(), f"{key} wrong route set")
@@ -194,10 +265,11 @@ def benchmark(path, key):
         final = row["final_m"]
         check(isinstance(final, str) and final.startswith("(") and final.endswith(")"), f"{name} missing XYZ")
         actual = tuple(map(float, final[1:-1].split(",")))
-        check(row["ticks"] == duration and math.dist(actual, endpoint) <= .0001,
+        check(row["ticks"] == duration and len(actual) == 3 and math.dist(actual, endpoint) <= .0001,
               f"benchmark endpoint or ticks differ for {name}")
-        check(row["sim_drops"] == row["contacts"] == row["clamped_us"] == row.get("over100", 0) == 0,
-              f"benchmark interruption for {name}")
+        over = row["over100"] if key == "Estuary" else row.get("over100", 0)
+        counters = (row["sim_drops"], row["contacts"], row["clamped_us"], over)
+        check(all(type(n) in (int, float) and n == 0 for n in counters), f"benchmark interruption for {name}")
         measured[name] = actual
     print(f"{key} recorded route ticks and benchmark positions agree")
     return measured
@@ -220,6 +292,10 @@ def instrument(scratch):
     shutil.copyfile(ROOT/"src/flight/Flight.hpp", scratch/"flight/Flight.hpp")
     shutil.copyfile(ROOT/"firmware/bf_flight.h", scratch/"bf_flight.h")
     shutil.copyfile(Path(__file__).with_suffix(".cpp"), scratch/"contacts.cpp")
+    with (scratch/"RoutePlan.inc").open("x", encoding="ascii") as plan:
+        for key, lines in ROUTES.items():
+            for name, (_, duration, _, _) in lines.items():
+                print(f'    {{"{key}", "{name}", {duration}}},', file=plan)
 
 
 def run(args):
@@ -228,22 +304,23 @@ def run(args):
     check(args.scratch.is_absolute() and not scratch.exists() and not scratch.is_relative_to(ROOT)
           and not scratch.is_relative_to(project), "scratch must be a new absolute folder outside both projects")
     check(shutil.which("cl"), "use an x64 MSVC developer prompt")
-    locations = list(ROUTES) if args.location == "all" else [args.location]
-    if args.location == "all" and digest(script(project, "lines/Approach.gd").encode()) == APPROACH_043:
-        locations.remove("Violet")
-        print("Verified 0.4.3 approach table, checking the original nine lines")
+    locations, pair = inventory(project, args.location)
+    print(f"Checking {sum(len(ROUTES[k]) for k in locations)} lines on {', '.join(locations)}")
     check(all((project/f"{key}.site").is_file() for key in locations),
           "use the expanded import project under work/out with the selected .site files")
-    measured = {}
+    measured = None
     if args.benchmark:
+        measured = {}
+        legacy = locations == ["Northbank"] and not (project/"lines/Approach.gd").exists()
         check(len(locations) == 1 or args.benchmark.is_dir(), "all locations require a benchmark directory")
+        if args.location == "all":
+            reports = {key for key in ROUTES if (args.benchmark/f"{key}.json").is_file()}
+            check(reports == set(locations), "missing or unexpected location benchmark")
         for key in locations:
             path = args.benchmark/f"{key}.json" if args.benchmark.is_dir() else args.benchmark
-            measured.update(benchmark(path, key))
+            measured.update(benchmark(path, key, legacy=legacy))
     else:
         print("Comparing against embedded reference endpoints only")
-    for relative in ("lines/StickTape.gd", "catalog/Catalog.gd", "catalog/PartsData.gd"):
-        script(project, relative)
     fixture = args.fixture.read_bytes() if args.fixture else STOCK.encode("ascii")
     check(digest(fixture) == FIXTURE, "wrong stock fixture")
     scratch.mkdir(parents=True)
@@ -251,8 +328,11 @@ def run(args):
     dll = scratch/"bf_flight.dll"
     shutil.copyfile(project/"bin/bf_flight.dll", dll)
     actual = digest(dll.read_bytes())
-    check(actual == args.controller_sha256.lower(), "controller digest mismatch")
-    print(("Reference" if actual == FIRMWARE else "Alternate trusted") + f" controller / {actual}")
+    expected = CURRENT if pair == EXPANDED else FIRMWARE
+    if args.controller_sha256 is not None:
+        expected = args.controller_sha256.lower()
+    check(actual == expected and not (actual == FIRMWARE and pair == EXPANDED), "controller digest mismatch")
+    print(f"Verified virtual controller / {actual}")
     for key in locations:
         target = scratch/key
         target.mkdir()
@@ -275,15 +355,16 @@ def main():
     parser.add_argument("--project", type=Path, required=True, help="expanded Godot import input in work/out")
     parser.add_argument("--scratch", type=Path, required=True, help="fresh absolute external test directory")
     parser.add_argument("--location", choices=[*ROUTES, "all"], default="Northbank",
-                        help="location key or all eleven lines (nine for 0.4.3, default Northbank)")
+                        help="location key or all 14 lines (11 pre-Estuary, 9 pre-Violet, default Northbank)")
     parser.add_argument("--benchmark", type=Path,
                         help="optional benchmark.json, or a directory of <Location>.json files for all")
     parser.add_argument("--fixture", type=Path, help="verify a stock replay fixture.txt instead of the embedded copy")
-    parser.add_argument("--controller-sha256", default=FIRMWARE,
-                        help="expected digest from an independently trusted rebuild (default 0.4.1c)")
+    parser.add_argument("--controller-sha256",
+                        help="trusted override for a rebuild (default matches the original or 0.7 catalogue)")
     try:
         run(parser.parse_args())
-    except (OSError, ValueError, IndexError, KeyError, TypeError, struct.error, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, IndexError, KeyError, TypeError, OverflowError, RecursionError,
+            struct.error, subprocess.SubprocessError) as error:
         parser.error(str(error))
 
 

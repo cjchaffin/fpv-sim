@@ -14,7 +14,7 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 | 0.5 BF | [Full simulated Betaflight screens](#05--simulated-betaflight-screens) inside Kiln | Test each of the nine areas below with the virtual controller, save a separate aircraft, restart and check the result in flight. |
 | 0.6 | New lighting, materials and environmental detail | Compare the same routes through open sky, shadow and interior transitions. Check visibility at speed, frame times and memory. |
 | 0.7 | Expanded aircraft customization and component records | Confirm sources, dimensions, physical consequences and compatibility. Upgrade saved aircraft and verify the source tune survives edits to a copy. |
-| 0.8 | A connected world starting at 1 × 1 km | Fly across joins, measure frame times, loading and density of usable flight lines, then decide whether to expand. |
+| 0.8 | [Estuary Quays and the first 1 × 1 km area](Connected-World.md) | Fly across joins, measure frame times, loading and density of usable flight lines, then decide whether to expand. |
 | 0.9 | Local DVR, rewind, saved spots and ghosts | Compare playback to the recorded flight. Check seeking, time alignment, storage, re-entry and safe control transfer. |
 | 1.0 | A polished, validated Windows simulator | Repeat the acceptance flights, input checks, performance survey and recovery tests on the release package. Report hardware and data limits explicitly. |
 
@@ -46,4 +46,4 @@ When pilot data is missing, use repeatable synthetic commands and measured compo
 
 Start at **1 × 1 km**. Record a fixed route, a fast crossing in both directions and a return trip after leaving the start area. Check collision availability, visible gaps, frame-time spikes and memory. Count distinct flyable lines with an approach, obstacle, exit and recovery. Report both total lines and lines per square kilometre. Keep a fixed comparison route and add new coverage at each scale.
 
-Repeat at **2 × 2 km** only after evaluating the first area. Assess **4 × 4 km** with the same criteria. Evaluate **8 × 8 km** against the measured trade-offs before committing to that footprint. The four existing 500 m maps are separate areas. Their combined area does not establish streaming performance.
+Repeat at **2 × 2 km** only after evaluating the first area. Assess **4 × 4 km** with the same criteria. Evaluate **8 × 8 km** against the measured trade-offs before committing to that footprint. The five 500 m maps are separate areas. Their combined area does not establish streaming performance.

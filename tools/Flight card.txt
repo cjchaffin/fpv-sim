@@ -72,12 +72,13 @@ Tideway Docks      4 pads. Fly Crane rail through three orange arches.
 Red Mesa           4 pads. Thread both arches via the railway underpass.
 Meridian Plaza     4 pads. Fly the rings or dive from West crown at 112 m.
 Violet City        4 pads. Follow the lights through the night market.
+Estuary Quays      4 pads. Join four waterfronts in a one-kilometre square.
 
 Water is solid. R returns to your launch pad after a missed line.
 
 Watch a line plays a stock K5 through the flight controller and physics.
-Press 1 for a first pass or 2 for a freestyle line on each new map.
-Northbank has three numbered lines.
+Press 1 or 2 on any map to follow a guide. Northbank and Estuary also
+have a third guide on 3.
 Space pauses, resumes or replays a finished line. Tab toggles half speed.
 Guided lines start with a clear feed. B toggles simulated signal breakup
 for this replay. Your signal setting returns when you leave the guide.
@@ -91,6 +92,16 @@ NORTHBANK WORKS
                   Catch the dive before the basin. Level before the trees.
 3  Dispatch roll  Enter D02 low, exit D05 and roll over the loading court.
                   Return through the D03 trailer and brake by the spiral chute.
+
+ESTUARY QUAYS
+1  Quay circuit   Trace the double stripe from Foundry quay. Fly through
+                  four bridges, turn right at each quay and finish at home.
+2  Fan sprint     Run through the blue and white fans from Sail loft and
+                  turn to face them again. Watch the bank at half speed.
+3  Beacon reach   Cross the full channel district both ways through the
+                  yellow hoops. Allow 109 seconds for the return flight.
+                  Pick Beacon reach in Latency lab to see the fast yaw
+                  over the south bank at 50.4 seconds.
 
 OTHER FREESTYLE LINES     /     KEY 2 ON EACH MAP
 Tideway    Vesper loop    Roll along the deck, loop the middle crane and

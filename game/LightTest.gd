@@ -9,6 +9,7 @@ const ROUTES={
 	"Mesa":[1,6500,10400,14600],
 	"Meridian":[1,14650,15390],
 	"Violet":[1,11292],
+	"Estuary":[0,10800,30500,50500,71700],
 }
 var review=preload("res://LocationReview.gd").new()
 
@@ -39,7 +40,11 @@ func check_environment(g,index):
 		expect(sky.shader==Day.SKY and sky.get_shader_parameter("period")==index,"active sky")
 		expect(site.sun.basis.z.is_equal_approx(sky.get_shader_parameter("sun_dir")),"shadow direction")
 	expect(site.env.ssao_enabled==(g.pilot.quality>0),"ambient quality")
-	expect(site.env.ssr_enabled==(g.pilot.quality>0 and g.World.KEYS[g.location]=="Tideway"),"reflection quality")
+	expect(site.env.ssr_enabled==(g.pilot.quality>0 and g.World.KEYS[g.location] in ["Tideway","Estuary"]),"reflection quality")
+	for name in site.mats:
+		if name=="water" or site.MATERIALS.has(name):
+			var span=1024. if g.World.KEYS[g.location]=="Estuary" else 512.
+			expect(site.mats[name].get_shader_parameter("sky_span")==span,"sky scale "+name)
 
 func poses(g,key,run):
 	var pilot=g.pilot.duplicate(true)
@@ -114,7 +119,7 @@ func run(g):
 			expect(false,"missing "+key)
 			break
 		check_environment(g,2)
-		if key=="Tideway":
+		if key in ["Tideway","Estuary"]:
 			g.action("quality-")
 			check_environment(g,2)
 			g.action("quality+")

@@ -1,12 +1,40 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.7.0
+## Current playable · Kiln FPV 0.8.0
+
+Press **M**, choose **Estuary Quays** and press **1** for Quay circuit. **2** is a fast return through Fan bridge. **3** flies Beacon reach to both ends of the waterfront. Use **Tab** for half speed and **Enter** to try the same launch with your own aircraft, disarmed.
+
+[Flight locations](../docs/Locations.md) · [All 38 paths](../docs/Estuary.md) · [Validation](../docs/Connected-World.md) · [Screenshots](Previews/0.8.0/) · [Previous Workbench build](Play/0.7.0/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/0.8.0/Kiln.exe) · [Pilot card](Play/0.8.0/Flight%20card.txt) · [Checksums](Play/0.8.0/Checksums.sha256)
+
+### 2026-12-26 10:13 UTC · Estuary Quays package installed
+
+**0.8.0 candidate B** · Installed alongside all previous builds. [Measured flights and the scale decision](../docs/Connected-World.md) cover the six Windows runs and each of Estuary’s 14 timed sections. No live pilot data or physical devices were used.
+
+- Six areas, 31 launches and 14 stock guides. The three Estuary recordings ran through the actual virtual controller with 119,255 frame comparisons. [Native contact checks](../docs/Estuary-Contacts.md) found 6,746 launch support passes over 431,250 ticks. No airborne impacts or propeller braking. A synthetic one-minute pad check on the A import passed 512 assertions. The only source change to B was the weather shader to improve the overhead chart near Foundry quay.
+- At High, 1920 × 1080, the i5-13600K and RTX 4070 Ti held the 165 fps limit on every flight. Median, p95, p99 and maximum warm frame intervals were 6.060, 6.084, 6.195 and 7.721 ms. No dropped steps, clamps or sampled audio skips across 69,661 intervals. Estuary loaded in 4.873 s and peaked at 1,601 MiB working set and 2,823.5 MiB private.
+- Pack `f65964f12e4a5bc9`, host `eb96cc6c3917dc84`, virtual firmware `6d6a2959312e55c3`. Audited 147 inputs, 30 staged files, 263 packed entries and 31 installed checksums. In B, 379 displayed map checks plus 3 reopen checks, 69,152 delay checks, 1,111 displayed light checks plus 17 restarts, 92,900 layout assertions and 42 isolated startup guards passed. The installed program passed the controller and Workbench save and restart tests, with 91 + 7 and 79 + 24 checks respectively. The keyboard fixture took off, pitched and reset in 42.437 ms with no sampled WASAPI skips. The installed Estuary check verified all 93 probes and 4 pads.
+- GitHub still has the two earlier reviews open. The latency change is merged. Nathan is working separately on live trails against the virtual controller topic. The public activity channel retains its two dashboard checks. Local handoffs and active expansion roles are recorded here. No private reports were published.
+- **Next** · Four district prototypes and the wider light field are underway. Keep the fixed 1 km flight, add a longer return, measure the combined 2 km square and decide on the next scale from those results. The larger map is experimental. Rewind and DVR integration await that review. Matched real flight data remains outstanding.
+
+## Earlier playable · Kiln FPV 0.7.0
 
 Press **B** for Workbench and select **Frame**. Press **P**, choose **Dash X 212**, then **Tab** to compare. Press **Ctrl+D** to fit the parts to a copy. Press **C** in Workbench to compare the two aircraft.
 
 [Workbench guide](../docs/Workbench.md) · [Validation](../docs/Workshop-Release.md) · [Screenshots](Previews/0.7.0/) · [Previous daylight build](Play/0.6.0/Kiln.exe)
 
 **Local installation only** · [Run Win64](Play/0.7.0/Kiln.exe) · [Pilot card](Play/0.7.0/Flight%20card.txt) · [Checksums](Play/0.7.0/Checksums.sha256)
+
+### 2026-12-26 09:52 UTC · Estuary joins six packaged locations
+
+**Installed build** · 0.7.0 remains current. Source topic `agent/workbench-070` at `0e06f025` passed a separate signed-out checkout test. The dashboard feed has two earlier reporting tests. GitHub still shows #3 and #6 open. The first latency PR is merged. Nathan confirmed his follow-up live trail work against the virtual controller branch. No new submission at this check.
+
+**Flight area** · The team combined four waterfronts in a single kilometre square. The final 15e621ca mesh contains 78,924 contact triangles. Nine seeds passed 19,944 line sweeps and 1,008 additional waterfront clearances. The 38 counted lines exclude reverse passes. Two coastal regression runs kept all original collision surfaces. Repeated light bakes match and the five earlier maps retain their original light fields. Reviewed late sun, cloud and blue hour at flight height and above the water.
+
+**0.8.0 A** · Staged package `ce654cc4233d6d64`, host `eb96cc6c3917dc84`, virtual firmware `6d6a2959312e55c3`. The combined development import passed three Estuary playback fixtures with 119,255 scheduled samples. Beacon reach went 57.561 seconds outside the old horizontal bounds. The independent native replay passed 14 flights and 431,250 one-millisecond ticks without post-launch contact or rotor reduction. The development pilot layout passed 92,900 assertions.
+
+**Next** · Finish packaged controls, picture, pilot and route checks. Measure the loop and crossings with the same 1080p timing and memory survey used for 0.7. Test a larger region only after reviewing the results. The practice team has isolated controller ownership and audit prototypes. Rewind is still a host integration task. Real-aircraft reference data is still absent.
 
 ### 2026-12-26 09:28 UTC · Workbench package installed
 

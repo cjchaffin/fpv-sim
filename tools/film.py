@@ -130,6 +130,9 @@ def encode(ffmpeg, work, names, dest, title="Northbank Works"):
         if title == "Violet City":
             require(info["name"] in {"Prism pass", "Neon chute"}, "Choose a Violet City line")
             require(all(old["name"] != info["name"] for old in reviews), "Repeated Violet City line")
+        elif title == "Estuary Quays":
+            require(info["name"] in {"Quay circuit", "Fan sprint", "Beacon reach"}, "Choose an Estuary guide")
+            require(all(old["name"] != info["name"] for old in reviews), "Repeated Estuary guide")
         reviews.append(info)
         inputs += ["-framerate", str(FPS), "-i", location/"%05d.jpg",
                    "-f","f32le","-ar",str(RATE),"-ac","2","-i", location/"pilot.f32"]
@@ -140,7 +143,7 @@ def encode(ffmpeg, work, names, dest, title="Northbank Works"):
     dest.mkdir()
     movie = dest/{"Northbank Works":"Northbank.mp4", "Freestyle":"Freestyle.mp4",
                   "First passes":"Approaches.mp4", "Violet City":"Violet.mp4",
-                  "Daylight":"Daylight.mp4"}[title]
+                  "Daylight":"Daylight.mp4", "Estuary Quays":"Estuary.mp4"}[title]
     base = [ffmpeg, "-nostdin","-hide_banner","-loglevel","error","-xerror","-n"]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     env = dict(os.environ,TEMP=str(work),TMP=str(work))
@@ -171,7 +174,7 @@ if __name__ == "__main__":
     parser.add_argument("--ffmpeg",type=Path)
     parser.add_argument("--output",help="New local review folder under work")
     parser.add_argument("--compare-sensors",action="store_true",help="Check one HD / SD pair without encoding")
-    parser.add_argument("--title",default="Northbank Works",choices=("Northbank Works","Freestyle","First passes","Violet City","Daylight"))
+    parser.add_argument("--title",default="Northbank Works",choices=("Northbank Works","Freestyle","First passes","Violet City","Daylight","Estuary Quays"))
     args=parser.parse_args()
     path=args.work.resolve()
     require(args.work.is_absolute() and path.name=="work" and not path.is_relative_to(ROOT), "Absolute scratch work required")

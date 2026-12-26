@@ -30,7 +30,8 @@ def itinerary(location, *routes):
              "Tideway/tide_cranes": 15300, "Tideway/tide_ship": 27000,
              "Mesa/wash": 17300, "Mesa/chimney": 21100,
              "Meridian/ribbon": 11900, "Meridian/crown": 21200,
-             "Violet/prism": 15300, "Violet/spire": 22200}
+             "Violet/prism": 15300, "Violet/spire": 22200,
+             "Estuary/foundry": 90000, "Estuary/loft": 27600, "Estuary/beacon": 109200}
     template = data["runs"][0]
     data.update(location=location, version="0.4.3", runs=[])
     for name in routes:
@@ -38,6 +39,15 @@ def itinerary(location, *routes):
         count = (end - 650) // 10
         data["runs"].append(dict(template, route=name, start_tick=650, ticks=end, clamped_us=0,
                                  frames=count, frame_us=[10000]*count))
+    return data
+
+
+def connected():
+    data = itinerary("Estuary", "Estuary/foundry", "Estuary/loft", "Estuary/beacon")
+    data.update(version="0.8.0", sky="sun")
+    for row, point in zip(data["runs"], ("(-200, 6.497477, 160)", "(-159.9715, 6.537909, -199.9784)",
+                                          "(200.0002, 6.499593, -159.9998)")):
+        row.update(frame_end_ticks=list(range(660, row["ticks"]+1, 10)), final_m=point)
     return data
 
 
@@ -149,6 +159,9 @@ class Locations(unittest.TestCase):
             self.assertEqual(run_cli([data], "--strict")[0], 0)
             for version in ("0.6", "0.6.0", "1.0.0-preview"):
                 data["version"] = version
+                if version.startswith("1."):
+                    for row in data["runs"]:
+                        row["frame_end_ticks"] = list(range(660, row["ticks"]+1, 10))
                 self.assertEqual(run_cli([data], "--strict")[0], 1)
                 dark = site == "Violet"
                 self.assertEqual(run_cli([dict(data, sky="blue" if dark else "night")], "--strict")[0], 1)
@@ -256,6 +269,89 @@ class Locations(unittest.TestCase):
                     self.assertNotIn("private", out)
                     self.assertNotIn("Mesa", out)
                     self.assertNotIn("apron", out)
+
+
+class ConnectedFlights(unittest.TestCase):
+    def test_routes_duration_position_sky_and_release(self):
+        data = connected()
+        for sky in ("sun", "cloud", "blue"):
+            code, output = run_cli([dict(data, sky=sky)], "--strict", "--json")
+            self.assertEqual(code, 0, output[:400])
+            routes = json.loads(output)[0]["routes"]
+            self.assertEqual([r["ticks"] for r in routes.values()], [90000, 27600, 109200])
+            self.assertEqual(routes["Estuary/loft"]["max_tick"], 660)
+        for bad in (dict(data, sky="night"), dict(data, version="0.7.0"), dict(data, runs=data["runs"][:1])):
+            self.assertEqual(run_cli([bad], "--strict")[0], 1)
+        for point in (None, True, "(1, 2)", "(nan, 6.497477, 160)", "(1e999, 6.497477, 160)",
+                      "(-200, 6.499, 160)", "private", data["runs"][1]["final_m"]):
+            with patch.dict(data["runs"][0], final_m=point):
+                code, output = run_cli([data], "--strict")
+                self.assertEqual(code, 1)
+                self.assertIn("final_m", output)
+                self.assertNotIn("private", output)
+        first = data["runs"][0]
+        first["ticks"] = first["frame_end_ticks"][-1] = 89999
+        self.assertEqual(run_cli([data], "--strict")[0], 1)
+
+    def test_frame_clock_on_each_map_from_08(self):
+        for site in bench.ROUTES:
+            data = itinerary(site, *bench.ROUTES[site]) if site != "Estuary" else connected()
+            data["sky"] = "night" if site == "Violet" else "cloud"
+            if site != "Estuary":
+                self.assertEqual(run_cli([dict(data, version="0.7.0")], "--strict")[0], 0)
+            data["version"] = "0.8.0"
+            data["runs"][-1].pop("frame_end_ticks", None)
+            code, text = run_cli([data], "--strict")
+            self.assertEqual(code, 1)
+            self.assertIn("frame_end_ticks", text)
+        data = connected()
+        row = data["runs"][0]
+        ticks = row["frame_end_ticks"]
+        for invalid in (None, [], ticks[:-1], [*ticks[:-1], 89999], [*ticks[:-2], 90000, 90000]):
+            with patch.dict(row, frame_end_ticks=invalid):
+                self.assertEqual(run_cli([data], "--strict")[0], 2)
+        for tick in (True, 659, 761, "670", 670.0):
+            with patch.dict(row, frame_end_ticks=[660, tick, *ticks[2:]]):
+                self.assertEqual(run_cli([data], "--strict")[0], 2)
+        del row["frame_end_ticks"]
+        row["segments"] = [dict(id="all", end_tick=90000)]
+        self.assertEqual(run_cli([data], "--strict")[0], 2)
+
+    def test_turn_and_crossing_groups_include_all_intervals(self):
+        data = connected()
+        circuit, sprint, reach = data["runs"]
+        reach["segments"] = [dict(id=name, end_tick=tick) for name, tick in zip(
+            ("north_turn","southbound","south_turn","northbound","return"), (20435,49413,55604,85752,109200))]
+        circuit["segments"] = [dict(id=f"turn{i+1}", end_tick=end)
+                               for i, end in enumerate((20001, 41000, 63005, 90000))]
+        sprint["segments"] = [dict(id="pass1", end_tick=13000), dict(id="pass2", end_tick=27600)]
+        code, text = run_cli([data], "--strict")
+        self.assertEqual(code, 0, text[:400])
+        self.assertIn("pass2 through 27600", text)
+        code, text = run_cli([data], "--strict", "--json")
+        rows = json.loads(text)[0]["routes"]
+        for row in rows.values():
+            self.assertEqual(sum(p["frames"] for p in row["segments"]), row["frames"])
+        one, two = rows["Estuary/loft"]["segments"]
+        self.assertEqual((one["end_offset_us"], two["max_tick"]), (12350000, 13010))
+        self.assertEqual(rows["Estuary/foundry"]["segments"][1]["max_tick"], 20010)
+        self.assertEqual([s["max_tick"] for s in rows["Estuary/beacon"]["segments"]],
+                         [660,20440,49420,55610,85760])
+
+    def test_duplicate_ticks_and_malformed_segments(self):
+        row = dict(frame_us=[20, 15, 11, 40, 30], frame_end_ticks=[650, 651, 651, 652, 655])
+        good = [dict(id="a", end_tick=651), dict(id="b", end_tick=655)]
+        metrics = dict(start_tick=650, ticks=655)
+        bench.tick_metrics(dict(row, segments=good), metrics)
+        self.assertEqual([p["frames"] for p in metrics["segments"]], [3, 2])
+        self.assertEqual(metrics["segments"][1]["max_at_ms"], .086)
+        for invalid in (None, [], "private", [True], good[:1], [good[0], good[0]], good[::-1],
+                        [dict(id="b", end_tick=651), good[1]], [dict(id="a", end_tick=True), good[1]],
+                        [dict(id="a", end_tick=651), dict(id="x", end_tick=651), good[1]],
+                        [dict(id="a", end_tick=652), dict(id="x", end_tick=653), good[1]],
+                        [dict(id="../private", end_tick=655)], [dict(id="a"*49, end_tick=655)]):
+            with self.subTest(parts=invalid), self.assertRaises(ValueError):
+                bench.tick_metrics(dict(row, segments=invalid), metrics)
 
 
 class Audit(unittest.TestCase):

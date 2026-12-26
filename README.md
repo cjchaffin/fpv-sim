@@ -1,8 +1,12 @@
 # FPV Sim
 
-**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza or a neon skyline. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the five locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
+**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or four connected waterfronts. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
+
+### Fly the waterfront
+
+Press **M → Estuary Quays → 1** to follow the double stripe across four bridges and back to Foundry quay. Press **Tab** to slow down at the yellow hoops. **3** from the Estuary map takes you through the hoops in both directions, with a fast turn over the south bank. Try **Enter** to fly the same launch with your own aircraft.
 
 ### Build a second quad
 
@@ -18,7 +22,7 @@ To try self-leveling, assign **Angle** to **Mid** and **Horizon** to **High** un
 
 Choose **Settings → Daylight** for Late sun, High cloud or Blue hour. Try the same roll above the ship at Tideway and watch how the crane shadows move. Violet City keeps its night lighting. See [lighting and visibility](docs/Lighting.md).
 
-Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab** to change maps. Pick one of 27 launch pads or watch a stock K5 line with stick positions and timing cues. During playback **Tab** toggles half speed and **B** switches simulated signal breakup on or off. **Enter** puts your own aircraft on the starting pad, disarmed.
+Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab** to change maps. Pick one of 31 launch pads or watch a stock K5 line with stick positions and timing cues. During playback **Tab** toggles half speed and **B** switches simulated signal breakup on or off. **Enter** puts your own aircraft on the starting pad, disarmed.
 
 | Location | Press 1 | Press 2 | Press 3 |
 | --- | --- | --- | --- |
@@ -27,6 +31,7 @@ Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab**
 | Red Mesa | Double arch | [Window loop](docs/MesaRun.md) | |
 | Meridian Plaza | Art walk | [Crown dive](docs/CrownDive.md) | |
 | [Violet City](docs/Violet.md) | Prism pass | [Neon chute](docs/VioletDive.md) | |
+| [Estuary Quays](docs/Estuary.md) | [Quay circuit](docs/EstuaryCircuit.md) | [Fan sprint](docs/EstuarySprint.md) | [Beacon reach](docs/EstuaryReach.md) |
 
 For a quick [latency comparison](docs/Latency.md), select Violet City, return to the hangar and open **Settings → Latency lab → Neon chute**. Choose **35 ms** and **Delayed FPV**. Tap **Tab** to see how much the view changes during the pull out of the dive. **L** pauses a flight for a comparison at your own moment.
 
@@ -34,7 +39,7 @@ For a quick [latency comparison](docs/Latency.md), select Violet City, return to
 
 Describe a line you want to fly or something that feels off. No code required. On Windows with Python 3 and Tk, run [Open Dashboard.cmd](outputs/Open%20Dashboard.cmd) from a checkout. GitHub activity needs a signed-in GitHub CLI. The Ideas tab saves locally. Use GitHub Issues to share suggestions publicly.
 
-- [Current playable and test ledger](outputs/Build-Status.md) · [Version roadmap](docs/Roadmap.md) · [Eleven flight timings](docs/Night-Flights.md) · [Flight contact checks](docs/Route-Contacts.md) · [Earlier timings](docs/Nine-Flights.md) · [Northbank timings](docs/Release.md)
+- [Current playable and test ledger](outputs/Build-Status.md) · [Version roadmap](docs/Roadmap.md) · [Fourteen flight timings](docs/Connected-World.md) · [Night flights](docs/Night-Flights.md) · [Flight contact checks](docs/Route-Contacts.md) · [Earlier timings](docs/Nine-Flights.md) · [Northbank timings](docs/Release.md)
 - [Pilot experience](docs/Design.md) · [Radio calibration](docs/Radio.md) · [Virtual controller](docs/Virtual-Controller.md) · [Troubleshooting](docs/Known-Issues.md)
 - [Parts catalog](docs/Catalog.md) · [Flight model](docs/Flight.md) · [Handling tests](docs/Validation.md) · [Compare a trace](docs/Trace-Comparison.md)
 - [Architecture](docs/Architecture.md) · [Decisions](docs/Decisions.md) · [Asset and dependency records](docs/Provenance.md) · [Project instructions](AGENTS.md)

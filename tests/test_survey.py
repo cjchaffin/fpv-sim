@@ -15,17 +15,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import survey
 
 
-def fixture(site="Mesa"):
-    data = dict(version="0.5.0", location=site, resolution="(1920, 1080)", quality="high",
+def fixture(site="Mesa", version="0.5.0"):
+    data = dict(version=version, location=site, resolution="(1920, 1080)", quality="high",
                 limit=165, audio="Test", cpu="private-cpu", gpu="private-gpu", seed=198604.0,
                 triangles=12345, runs=[], failures=[], bench_us=1_000_000)
     begin = 2_000_000
+    if survey.bench.release(version) >= (0, 6):
+        data["sky"] = survey.sky_for(site)
     for route, ticks in survey.bench.ROUTES[site].items():
         intervals = [10000] * ((ticks-650)//10)
         intervals[8] = 23000
         summary = survey.bench.summarize(intervals)
         fields = {k: summary[k] for k in ("frames", "fps", "p50_ms", "p95_ms", "p99_ms",
                                           "max_ms", *survey.bench.SAVED)}
+        if survey.bench.release(version) >= (0, 8):
+            fields["frame_end_ticks"] = list(range(660, ticks+1, 10))
+        if site == "Estuary":
+            fields["final_m"] = str(survey.bench.ENDPOINTS[route])
+            fields["segments"] = [dict(id="entry", end_tick=700), dict(id="turn", end_tick=741),
+                                  dict(id="exit", end_tick=ticks)]
         data["runs"].append(dict(route=route, frame_us=intervals, sample_begin_us=begin,
                                  ticks=ticks, start_tick=650, skips=0, sim_drops=0,
                                  clamped_us=0, contacts=0, extra="ignored", **fields))
@@ -44,6 +52,29 @@ def cli(*args):
 
 
 class WindowsAndFrames(unittest.TestCase):
+    def test_memory_windows_use_frame_offsets_and_do_not_overlap(self):
+        data, memory = fixture("Estuary", "0.8.0")
+        result = survey.summarize(data, memory, 0)
+        self.assertFalse(result["issues"])
+        line = result["routes"]["Estuary/foundry"]
+        entry, turn, end = line["segments"]
+        self.assertEqual((entry["end_offset_us"], turn["end_offset_us"]), (50000, 103000))
+        self.assertEqual((entry["memory"]["samples"], turn["memory"]["samples"]), (1, 2))
+        self.assertEqual(turn["memory"]["private_at_ms"], 2050)
+        self.assertEqual(end["memory"]["working_set_at_ms"], 2150)
+        self.assertEqual((turn["max_tick"], turn["max_at_ms"], turn["max_ms"]), (740, 103, 23))
+        self.assertEqual(end["gt8_33"], end["frames"])
+        self.assertEqual(sum(p["memory"]["samples"] for p in line["segments"]), line["memory"]["samples"])
+        self.assertEqual(line["max_tick"], 740)
+        data["runs"][0]["segments"][1]["end_tick"] = 710
+        sparse = [r for r in memory if r[0] != 2050000]
+        result = survey.summarize(data, sparse, 0)
+        self.assertIsNone(result["routes"]["Estuary/foundry"]["segments"][1]["memory"])
+        del data["bench_us"], data["runs"][0]["sample_begin_us"]
+        result = survey.summarize(data, memory, 0)
+        self.assertIn("missing bench_us", result["issues"])
+        self.assertIn("Estuary/foundry missing sample_begin_us", result["issues"])
+
     def test_legacy_sky_inference_only(self):
         data, samples = fixture()
         self.assertEqual(survey.summarize(data, samples, 0)["sky"], "sun")
@@ -124,6 +155,7 @@ class SurveyFiles(unittest.TestCase):
         self.exe.write_bytes(b"fixture only")
         self.status = 0
         self.profiles = []
+        self.version = "0.8.0"
 
     def fake(self, command, exe, work, log, env, seconds):
         self.assertEqual(command[0], survey.ROOT / "tools/run.py")
@@ -140,7 +172,9 @@ class SurveyFiles(unittest.TestCase):
         self.assertEqual(Path(env["APPDATA"]), home / "roaming")
         self.assertNotIn(home, self.profiles)
         self.profiles.append(home)
-        data, samples = fixture(site)
+        self.assertEqual(command[command.index("--seconds") + 1], str(seconds))
+        self.assertGreaterEqual(seconds, 200)
+        data, samples = fixture(site, self.version)
         for token in command:
             if str(token).startswith("--sky="):
                 data["sky"] = "night" if site=="Violet" else token.split("=", 1)[1]
@@ -176,6 +210,7 @@ class SurveyFiles(unittest.TestCase):
             report = survey.load_report(self.work / setting)
             self.assertEqual(report["Violet"]["sky"], "night")
             self.assertEqual(report["Northbank"]["sky"], setting)
+            self.assertEqual(report["Estuary"]["sky"], setting)
         self.assertEqual(cli("compare", self.work/"sun", self.work/"blue")[0], 1)
         self.assertEqual(cli("compare", self.work/"cloud", self.work/"cloud")[0], 0)
 
@@ -220,6 +255,7 @@ class SurveyFiles(unittest.TestCase):
             self.assertNotIn("private-secret", output)
 
     def test_legacy_and_extended_reports(self):
+        self.version = "0.7.0"
         self.assertEqual(self.run_fake("old", "--location", "Mesa")[0], 0)
         old = self.work/"old"
         new = self.root/"more.json"
@@ -243,6 +279,62 @@ class SurveyFiles(unittest.TestCase):
             self.assertEqual(status, 0, output)
             self.assertIn("Future/bridge", output)
             self.assertEqual(cli("compare", self.work/"extended", self.work/"extended")[0], 0)
+
+    def test_only_complete_release_sweeps_can_use_common(self):
+        for tag, release, count in (("four", "0.4.3", 4), ("five", "0.7.0", 5), ("six", "0.8.0", 6)):
+            self.version = release
+            status, text = self.run_fake(tag)
+            self.assertEqual(status, 0, text)
+            self.assertEqual(len(survey.load_report(self.work/tag)), count)
+        for tag, count in (("four", 4), ("five", 5)):
+            old, new = self.work/tag, self.work/"six"
+            self.assertEqual(cli("compare", old, new)[0], 1)
+            for paths, extra in (((old, new), "Candidate"), ((new, old), "Baseline")):
+                status, text = cli("compare", "--common", *paths)
+                self.assertEqual(status, 0, text)
+                self.assertEqual(text.count(" delta "), count)
+                self.assertIn(extra + " only", text)
+                self.assertIn("Estuary", text)
+                self.assertNotIn("Estuary delta", text)
+        self.assertEqual(self.run_fake("partial", "--location", "Mesa")[0], 0)
+        self.assertEqual(cli("compare", old, self.work/"partial", "--common")[0], 1)
+        sample = survey.read_json(new/"survey.json")
+        candidate = self.root/"incomplete.json"
+        # Even a rewritten request list must match the release itinerary.
+        sample["locations"].pop(sample["requested"].pop())
+        candidate.write_text(json.dumps(sample), encoding="ascii")
+        self.assertEqual(cli("compare", old, candidate, "--common")[0], 1)
+        sample["locations"]["Mesa"]["version"] = "0.7.0"
+        candidate.write_text(json.dumps(sample), encoding="ascii")
+        self.assertEqual(cli("compare", old, candidate)[0], 1)
+
+    def test_require_comparable_segments_and_validate_summaries(self):
+        status, output = self.run_fake("a", "--location", "Estuary")
+        self.assertEqual(status, 0, output)
+        self.assertIn("turn through 741", output)
+        self.assertIn("at tick 740", output)
+        old = self.work/"a"
+        new = self.root/"candidate.json"
+        report = survey.read_json(old/"survey.json")
+        row = report["locations"]["Estuary"]["routes"]["Estuary/foundry"]
+        part = row["segments"][1]
+        self.assertEqual(cli("compare", old, old)[0], 0)
+        for target, key, value in (
+                (part, "id", "curve"), (part, "id", "entry"), (part, "id", "../private-label"),
+                (part, "end_tick", 743), (part, "max_tick", 747), (part, "memory", None),
+                (part, "end_offset_us", 101000), (part, "frames", 35), (part, "max_ms", 30),
+                (row, "segments", []), (row, "segments", row["segments"][:-1]),
+                (row, "contacts", True), (row, "max_tick", 745), (row, "gt8_33", 2),
+                (row, "start_tick", 750), (row, "final_m", "(0,0,0)")):
+            with self.subTest(key=key), patch.dict(target, {key: value}):
+                new.write_text(json.dumps(report), encoding="ascii")
+                status, output = cli("compare", old, new)
+                self.assertEqual(status, 1, output)
+                self.assertNotIn("private-label", output)
+        del row["segments"]
+        new.write_text(json.dumps(report), encoding="ascii")
+        self.assertEqual(cli("compare", old, new)[0], 1)
+        self.assertEqual(cli("compare", new, new)[0], 0)
 
     def test_strict_audit_parity(self):
         path = self.root/"benchmark.json"

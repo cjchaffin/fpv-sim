@@ -151,7 +151,7 @@ func inspect_site(g):
 
 	# A delayed replay start must never inherit the free-flight lock.
 	g.pad_index = 0
-	g.map.routes = g.demo.RUNS if g.location == 0 else [g.map.Approach.new(key), g.map.SECOND_ROUTES[key].new()]
+	g.map.refresh_routes()
 	for i in g.map.routes.size():
 		g.demo.begin(i)
 		if not verify(g.page == "demo" and g.fc.active and not g.fc.port and not g.fc.clients, "demo " + key): return
@@ -248,7 +248,7 @@ func _initialize():
 		inspect_site(g)
 		g.site.free()
 	g.core.controller("close", "", 0)
-	verify(pad_cases == 108 and demos == 11, "coverage")
+	verify(pad_cases == 124 and demos == 14, "coverage")
 	exclusions(g.core)
 	g.free()
 	print("PAD_CHECK ", "PASS" if errors == 0 else "FAIL", " checks ", checks, " errors ", errors, " starts ", pad_cases, " lines ", demos)

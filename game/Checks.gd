@@ -16,7 +16,19 @@ static func edge_checks():
 	if not Border.outside(Vector3(NAN,1,1)) or not Border.outside(Vector3.DOWN*5.):errors+=1
 	if Border.cue(Vector3(222,20,-242),Vector3(23,0,7)).find("EAST")!=0:errors+=1
 	if Border.cue(Vector3.ZERO,Vector3(70,40,80))!="":errors+=1
-	print("PERIMETER ",23," checks, ",errors," failures")
+	var world=preload("res://site/World.gd")
+	var wide=world.limit(world.KEYS.find("Estuary"))
+	if wide!=505. or world.limit(0)!=Border.LIMIT:errors+=1
+	for i in Border.PLANES.size():
+		var limit=Border.CEILING if i==4 else wide
+		var axis=Border.PLANES[i]
+		if Border.outside(axis*limit,wide) or not Border.outside(axis*(limit+.01),wide):errors+=1
+		var p=axis*(limit-46.)
+		if Border.cue(p,Vector3.ZERO,wide)!="" or Border.cue(p,-axis*30.,wide)!="":errors+=1
+		if not Border.cue(p,axis*30.,wide).begins_with(Border.NAMES[i]):errors+=1
+	if not Border.outside(Vector3(200,6.5,440)) or Border.outside(Vector3(200,6.5,440),wide):errors+=1
+	if not Border.outside(Vector3(0,-4.01,0),wide) or Border.outside(Vector3(0,-2.4,0),wide):errors+=1
+	print("PERIMETER ",41," checks, ",errors," failures")
 	return errors
 
 static func run(core):

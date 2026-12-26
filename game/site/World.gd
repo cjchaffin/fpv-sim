@@ -5,8 +5,15 @@ const SURFACE=preload("res://site/Weather.gdshader")
 const PLANTS=preload("res://site/Foliage.gdshader")
 const Day=preload("res://site/Day.gd")
 # Only these packaged names can be selected, including from saved pad IDs.
-const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet"]
-const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City"]
+const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet","Estuary"]
+const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City","Estuary Quays"]
+
+static func map_width(index:int) -> float:
+	return 1000. if KEYS[index]=="Estuary" else 500.
+
+static func limit(index:int) -> float:
+	return map_width(index)*.5+5.
+
 const MATERIALS={
 	"rock":["aerial_grass_rock",4.9,4.6,0.,.94,.17,1.],
 	"brick":["factory_brick",1.88,1.68,.03,.72,.83,.02],
@@ -56,7 +63,7 @@ func _valid_meta(data) -> bool:
 		if location==0:
 			if "/" in pad[0]:return false
 		elif not pad[0].begins_with(KEYS[location]+"/") or pad.size()<9:return false
-		if not _numbers(pad,2,4) or preload("res://site/Boundary.gd").outside(point(pad,2)):return false
+		if not _numbers(pad,2,4) or preload("res://site/Boundary.gd").outside(point(pad,2),limit(location)):return false
 		if pad.size()>6:
 			for i in range(6,9):
 				if not pad[i] is String:return false
@@ -141,7 +148,7 @@ func material(key:String):
 		m.set_shader_parameter("ripples",preload("res://surface/aerial_grass_rock_nor_gl_1k.jpg"))
 		m.set_shader_parameter("sky_floor",sky_floor)
 		m.set_shader_parameter("contact",occlusion)
-		m.set_shader_parameter("harbor_bake",KEYS[location]=="Tideway")
+		m.set_shader_parameter("harbor_bake",KEYS[location] in ["Tideway","Estuary"])
 	elif key=="glass":
 		m=ShaderMaterial.new()
 		m.shader=preload("res://site/Glass.gdshader")
@@ -184,6 +191,11 @@ func material(key:String):
 		m.set_shader_parameter("contact",occlusion)
 	if MATERIALS.has(key):
 		m.set_shader_parameter("sky_field",sky_field)
+		if KEYS[location]=="Estuary":
+			m.set_shader_parameter("quay",true)
+			m.set_shader_parameter("sheet_metal",key=="clad")
+	if MATERIALS.has(key) or key=="water":
+		m.set_shader_parameter("sky_span",1024. if KEYS[location]=="Estuary" else 512.)
 	mats[key]=m
 	return m
 

@@ -12,7 +12,8 @@ const CATCHES={
 	"Tideway/tide_cranes":8900,"Tideway/tide_ship":4810,
 	"Mesa/wash":9400,"Mesa/chimney":14786,
 	"Meridian/ribbon":5800,"Meridian/crown":10360,
-	"Violet/prism":8900,"Violet/spire":10260
+	"Violet/prism":8900,"Violet/spire":10260,
+	"Estuary/foundry":21553,"Estuary/loft":10900,"Estuary/beacon":50400
 }
 
 static func title(demo,run):

@@ -217,6 +217,12 @@ func other_locations(sim):
 			var tick=sim.state.tick
 			expect(sim.demo.run.PAD==route.PAD and sim.Delay.title(sim.demo,sim.demo.run)==route.title,key+" correct line")
 			expect(tick==sim.Delay.CATCHES.get(route.PAD,-1),key+" authored replay moment")
+			if route.PAD=="Estuary/foundry":
+				expect(tick==21553 and sim.inspection.distance(35)>.48,"Quay circuit first turn")
+			if route.PAD=="Estuary/loft":
+				expect(tick==10900 and sim.inspection.angle(35)>10. and sim.inspection.distance(35)>.9,"Fan sprint reversal")
+			if route.PAD=="Estuary/beacon":
+				expect(tick==50400 and sim.state.p.z>430. and absf(sim.inspection.angle(35)-10.845)<.02 and absf(sim.inspection.distance(35)-.54437)<.002,"Beacon reach south turn")
 			if route.PAD=="Violet/prism":
 				expect(tick==8900,"Prism pass at the avenue crossing")
 			if route.PAD=="Violet/spire":

@@ -3,7 +3,9 @@ extends RefCounted
 ## Location builds return pilot metadata only. Replay requests stop before
 ## activation of the virtual controller.
 const Flights=preload("res://FlightDemo.gd")
-const REPLAY_PADS={"Northbank":[1,9,11],"Tideway":[1,3],"Mesa":[1,4],"Meridian":[1,2],"Violet":[1,2]}
+const REPLAY_PADS={"Northbank":[1,9,11],"Tideway":[1,3],"Mesa":[1,4],"Meridian":[1,2],"Violet":[1,2],"Estuary":[1,2,3]}
+const QUAY_PADS=[["Estuary/foundry","Foundry quay"],["Estuary/loft","Sail loft"],
+	["Estuary/beacon","Beacon steps"],["Estuary/sluice","Sluice house"]]
 const VIOLET_PADS=[["Violet/prism","Prism Walk"],["Violet/spire","Spire roof"],
 	["Violet/arcade","Night market"],["Violet/orbit","Orbit deck"]]
 
@@ -64,6 +66,9 @@ func map_rows(suite,single=false):
 		var tape=sim.map.routes[i]
 		var number=numbers[i]
 		suite.expect(sim.site.meta.pads[number-1][0]==tape.PAD,"Demo pad for "+tape.PAD)
+		if sim.World.KEYS[sim.location]=="Estuary":
+			suite.expect(tape.title==["Quay circuit","Fan sprint","Beacon reach"][i],"Quay demo title "+str(i+1))
+			suite.expect(tape.DURATION_MS==[90000,27600,109200][i],"Quay demo duration "+str(i+1))
 		if sim.World.KEYS[sim.location]=="Violet":
 			suite.expect(tape.title==["Prism pass","Neon chute"][i],"Violet demo title "+str(i+1))
 			suite.expect(tape.DURATION_MS>0 and (i!=0 or tape.DURATION_MS==15300),"Violet demo duration "+str(i+1))
@@ -89,6 +94,12 @@ func pad_controls(suite,i):
 		if entry[0].has_point(current):hits.append(entry[1])
 	suite.expect(hits==["pin/"+str(i)] and deck.label_in(pad[1],row).has_area(),"Selectable pin and row "+pad[0])
 	suite.expect(sim.pad_index==i and sim.World.for_pad(pad[0])==sim.location,"Map pad "+pad[0])
+	var width=1000. if sim.World.KEYS[sim.location]=="Estuary" else 500.
+	suite.expect(sim.map.overview.size==width and deck.has_phrase("%d m"%roundi(width*.1)),"Map scale "+pad[0])
+	if sim.World.KEYS[sim.location]=="Estuary":
+		suite.expect(pad.slice(0,2)==QUAY_PADS[i],"Estuary pad ID and name "+str(i+1))
+		var offset=Vector2(pad[2],pad[4])*.001*sim.map.plan_size
+		suite.expect(current.is_equal_approx(sim.map.chart_rect.get_center()+offset),"Quay pin position "+pad[0])
 	if sim.World.KEYS[sim.location]=="Violet":
 		suite.expect(pad.slice(0,2)==VIOLET_PADS[i],"Violet pad ID and name "+str(i+1))
 		var pitch=pad[9] if pad.size()>9 else 8.
@@ -235,12 +246,24 @@ func transition(suite,index):
 func city_wrap(suite):
 	var sim=suite.sim
 	var deck=suite.deck
-	# A missing fifth site must not silently replace the pilot's current map.
+	# A failed reverse wrap must preserve the launch and active geometry.
+	var quay=sim.core.maps.Estuary
+	sim.core.maps.erase("Estuary")
+	var original_site=sim.site
+	suite.key(KEY_TAB,true)
+	suite.expect(sim.location==0 and sim.site==original_site and "Estuary Quays" in sim.note,"Missing quays on reverse wrap")
+	sim.core.maps.Estuary=quay
+	suite.key(KEY_TAB,true)
+	suite.expect(sim.location==5 and sim.note=="","Reverse wrap retries Estuary")
+	sim.map.here(3)
+	var saved_quay=sim.Profiles.new(sim.saves.file_path)
+	suite.expect(saved_quay.restore() and saved_quay.global_settings.pad=="Estuary/sluice","Sluice house reloads by namespaced ID")
+	sim.map.here(0)
 	var city=sim.core.maps.Violet
 	sim.core.maps.erase("Violet")
 	var before=sim.site
 	suite.key(KEY_TAB,true)
-	suite.expect(sim.location==0 and sim.site==before and "Violet City" in sim.note,"Missing city on reverse wrap")
+	suite.expect(sim.location==5 and sim.site==before and "Violet City" in sim.note,"Missing city on reverse transition")
 	sim.core.maps.Violet=city
 	suite.key(KEY_TAB,true)
 	suite.expect(sim.location==4 and sim.note=="","Reverse wrap retries the fifth site")
@@ -263,8 +286,8 @@ func city_wrap(suite):
 	# Several keys and a click can arrive before the next draw. Ignore every
 	# target from the previous layout, including the launch and demo buttons.
 	for reverse in [false,true]:
-		for step in 5:
-			var target=posmod(4+(-1 if reverse else 1)*(step+1),5)
+		for step in sim.World.KEYS.size():
+			var target=posmod(4+(-1 if reverse else 1)*(step+1),sim.World.KEYS.size())
 			suite.key(KEY_TAB,reverse)
 			for old in old_targets:deck.activate(old)
 			suite.expect(sim.location==target and sim.site.location==target and deck.targets.is_empty(),"Rapid map change "+str(target))
@@ -279,6 +302,8 @@ func city_wrap(suite):
 	sim.saves.warning=warning
 	sim.map.here(1)
 	suite.expect(sim.note=="" and saved.restore() and saved.global_settings.pad=="Violet/spire","Spire roof retry saved")
+	suite.key(KEY_TAB)
+	suite.expect(sim.location==5 and sim.pad_index==0,"Forward to Estuary")
 	suite.key(KEY_TAB)
 	suite.expect(sim.location==0 and sim.pad_index==0 and sim.pilot.pad=="apron","Forward wrap to Northbank")
 
@@ -298,7 +323,7 @@ func run(suite):
 	sim.pad_index=0
 	sim.last_pad.clear()
 	sim.navigate("map")
-	suite.expect(sim.World.KEYS==REPLAY_PADS.keys() and sim.World.NAMES.size()==5 and sim.World.NAMES[4]=="Violet City","Five location order")
+	suite.expect(sim.World.KEYS==REPLAY_PADS.keys() and sim.World.NAMES.slice(4)==["Violet City","Estuary Quays"],"Six location order")
 	var min_gap=INF
 	for index in sim.World.KEYS.size():
 		var pads=sim.site.meta.pads

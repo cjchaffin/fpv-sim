@@ -1,5 +1,6 @@
 """Survey packaged Kiln benchmarks on Windows x64, or compare two surveys offline."""
 import argparse
+from bisect import bisect_left
 import csv
 import ctypes as ct
 from ctypes import wintypes as wt
@@ -234,6 +235,9 @@ def summarize(data, samples, exit_code):
         return value
 
     load = timestamp(data, "bench_us")
+    current = bench.release(info["version"]) >= (0, 8)
+    if current and load is None:
+        issues.append("missing bench_us")
     startup = None if load is None else peaks([s for s in samples if s[0] < load])
     if load is not None and startup is None:
         issues.append("startup not sampled")
@@ -247,6 +251,8 @@ def summarize(data, samples, exit_code):
             issues.extend(f"{name} {group}: {item}" for item in row[group])
         frames = raw["frame_us"]
         begin = timestamp(raw, "sample_begin_us")
+        if current and begin is None:
+            issues.append(name + " missing sample_begin_us")
         readings = []
         if begin is not None:
             end = begin + sum(frames)
@@ -257,10 +263,20 @@ def summarize(data, samples, exit_code):
             previous = end
             steady.extend(readings)
         line = {k: row[k] for k in ("ticks", "start_tick", "frames", "fps", "sample_ms", "p99_ms",
-                                    "max_ms", "gt16_67", "gt33_33", "sim_drops", "skips", "clamped_us")}
+                                    "max_ms", *bench.PUBLISHED, "contacts", "sim_drops", "skips",
+                                    "clamped_us", "max_tick", "final_m") if k in row}
         line["max_at_ms"] = sum(frames[:frames.index(max(frames))+1]) / 1000
         line["sample_begin_ms"] = None if begin is None else begin / 1000
         line["memory"] = peaks(readings)
+        if "segments" in row:
+            # Same non-overlapping windows as the frame groups. No interpolation.
+            offsets = [s[0] - begin for s in readings]
+            index = 0
+            line["segments"] = []
+            for part in row["segments"]:
+                stop = bisect_left(offsets, part["end_offset_us"], lo=index)
+                line["segments"].append(dict(part, memory=peaks(readings[index:stop])))
+                index = stop
         routes[name] = line
 
     hardware = [data.get(k) for k in ("cpu", "gpu", "audio")]
@@ -334,6 +350,13 @@ def run(args):
         path = work / site / "benchmark.json"
         require(path.is_file(), f"{site} runner did not produce benchmark.json")
         info = summarize(read_json(path), samples, status)
+        if i == 0:
+            version = info["version"]
+            if args.location == "all" and bench.release(version):
+                # The first benchmark identifies the package before later launches.
+                sites[:] = bench.itinerary(version)
+        elif info["version"] != version:
+            info["issues"].append("version changed during survey")
         if (info["location"], info["resolution"], info["quality"], info["cap"]) != (
                 site, args.size, args.quality, 0 if args.uncapped else 165):
             info["issues"].append("benchmark settings differ from request")
@@ -362,6 +385,17 @@ def show(info, baseline=None):
     def memory(new, old):
         return "/".join(metric(new, old, k+"_bytes", 1 << 20) for k in ("working_set", "private"))
 
+    def line(label, item, previous):
+        peaks_mib = memory(item["memory"], previous["memory"] if previous else None)
+        detail = ""
+        if not previous and "max_tick" in item:
+            detail = f' at tick {item["max_tick"]}'
+        if "gt8_33" in item and (not previous or "gt8_33" in previous):
+            count = str(item["gt8_33"]) if not previous else f'{item["gt8_33"]-previous["gt8_33"]:+d}'
+            detail += f'   >8.33 ms {count}'
+        print(f'  {label}   p99 {metric(item, previous, "p99_ms")} ms'
+              f'   max {metric(item, previous, "max_ms")} ms{detail}   memory {peaks_mib}')
+
     old = baseline or {}
     load = metric(info, old, "load_ms")
     phase = "delta" if baseline else "observed"
@@ -372,26 +406,72 @@ def show(info, baseline=None):
         print(f'  longest memory sample gap {info["process"]["max_gap_ms"]:.3f} ms')
     for name, row in info["routes"].items():
         prior = old.get("routes", {}).get(name)
-        peaks_mib = memory(row["memory"], prior["memory"] if prior else None)
-        print(f'  {name}   p99 {metric(row, prior, "p99_ms")} ms   max {metric(row, prior, "max_ms")} ms'
-              f'   memory {peaks_mib}')
+        line(name, row, prior)
+        for i, part in enumerate(row.get("segments", [])):
+            line(f'  {part["id"]} through {part["end_tick"]}', part, prior["segments"][i] if prior else None)
     for issue in info["issues"]:
         print("  FAIL", issue)
 
 
-def load_report(path):
-    def check_memory(peak):
-        require(all(type(peak[k]) is int and peak[k] > 0
-                    for k in ("samples", "private_bytes", "working_set_bytes")), "invalid peak")
+def check_memory(peak):
+    require(all(type(peak[k]) is int and peak[k] > 0
+                for k in ("samples", "private_bytes", "working_set_bytes")), "invalid peak")
 
+
+def check_intervals(row, lower, upper):
+    require(type(row["frames"]) is int and row["frames"] > 0 and
+            valid(row["sample_ms"]) and valid(row["max_at_ms"]) and
+            valid(row["p99_ms"]) and valid(row["max_ms"]) and
+            0 < row["p99_ms"] <= row["max_ms"] <= row["sample_ms"] and
+            type(row["max_tick"]) is int and lower <= row["max_tick"] <= upper and
+            type(row["gt8_33"]) is int and 0 <= row["gt8_33"] <= row["frames"],
+            "invalid frame summary")
+
+
+def check_segments(row):
+    parts = row["segments"]
+    require(isinstance(parts, list) and parts, "missing segment summaries")
+    lower, offset = row["start_tick"], 0
+    seen, peaks_found = set(), []
+    for part in parts:
+        end = part["end_tick"]
+        require(bench.segment_id(part["id"]) and part["id"] not in seen and
+                type(end) is int and lower < end <= row["ticks"], "invalid segment boundary")
+        check_intervals(part, lower + 1 if seen else lower, end)
+        seen.add(part["id"])
+        require(type(part["end_offset_us"]) is int and
+                part["end_offset_us"] == offset + round(part["sample_ms"]*1000) and
+                offset + round(part["max_ms"]*1000) <= round(part["max_at_ms"]*1000) <= part["end_offset_us"],
+                "invalid segment time")
+        if part["memory"] is not None:
+            check_memory(part["memory"])
+            peaks_found.append(part["memory"])
+        lower, offset = end, part["end_offset_us"]
+    largest = max(parts, key=lambda part: part["max_ms"])
+    require(lower == row["ticks"] and offset == round(row["sample_ms"]*1000) and
+            all(sum(p[k] for p in parts) == row[k] for k in ("frames", "gt8_33")) and
+            all(largest[k] == row[k] for k in ("max_ms", "max_tick", "max_at_ms")),
+            "segment coverage differs from route")
+    total = row["memory"]
+    require(bool(total) == bool(peaks_found) and (not total or (
+            sum(p["samples"] for p in peaks_found) == total["samples"] and
+            all(max(p[k] for p in peaks_found) == total[k] for k in ("working_set_bytes", "private_bytes")))),
+            "segment memory differs from route")
+
+
+def load_report(path):
     report = read_json(path / "survey.json" if path.is_dir() else path)
     locations = report["locations"]
     require(report["format"] == 1 and report["period_ms"] == PERIOD_MS and locations and
             report["requested"] == list(locations), "incomplete or incompatible survey")
+    require(len({info["version"] for info in locations.values()}) == 1, "mixed versions in survey")
     for name, info in locations.items():
         require(name in bench.ROUTES and name == info["location"] and info["issues"] == [],
                 "unknown location or unsuccessful run")
         require(re.fullmatch("[0-9a-f]{64}", info["device_key"]), "missing device settings")
+        version = bench.release(info["version"])
+        require(version and name in bench.itinerary(info["version"]), "location unavailable in release")
+        current = version >= (0, 8)
         info["sky"] = bench.lighting(info, name, info["version"])
         require(info["quality"] in ("low", "high", "ultra") and type(info["cap"]) is int
                 and re.fullmatch("[0-9]+x[0-9]+", info["resolution"])
@@ -399,18 +479,35 @@ def load_report(path):
                 "invalid comparison settings")
         check_memory(info["process"])
         require((info["load_ms"] is None) == (info["startup"] is None), "missing startup metrics")
+        require(not current or info["load_ms"] is not None, "missing load time")
         if info["startup"] is not None:
             require(valid(info["load_ms"]), "invalid load time")
             check_memory(info["startup"])
         require(set(info["routes"]) == set(bench.ROUTES[name]), "incomplete route set")
         for route, row in info["routes"].items():
-            require(row["ticks"] == bench.ROUTES[name][route], "route duration changed")
-            require(all(row[k] == 0 for k in ("skips", "sim_drops", "clamped_us"))
+            require(type(row["ticks"]) is int and row["ticks"] == bench.ROUTES[name][route],
+                    "route duration changed")
+            require(all(type(row[k]) is int and row[k] == 0 for k in ("skips", "sim_drops", "clamped_us"))
                     and valid(row["p99_ms"]) and valid(row["max_ms"])
                     and 0 < row["p99_ms"] <= row["max_ms"], "invalid route metrics")
             require((row["sample_begin_ms"] is None) == (row["memory"] is None), "missing route memory")
             if row["memory"] is not None:
                 check_memory(row["memory"])
+            if "gt8_33" in row:
+                require(type(row["gt8_33"]) is int and 0 <= row["gt8_33"] <= row["frames"],
+                        "invalid interval count")
+            if current:
+                require(valid(row["sample_begin_ms"]) and row["sample_begin_ms"] >= info["load_ms"] and
+                        type(row["contacts"]) is int and row["contacts"] == 0, "invalid route sample")
+            if current or "segments" in row or "max_tick" in row:
+                require(type(row["start_tick"]) is int and 650 <= row["start_tick"] < 750,
+                        "invalid warmup")
+                check_intervals(row, row["start_tick"], row["ticks"])
+                require(row["max_ms"] <= row["max_at_ms"] <= row["sample_ms"], "invalid spike time")
+            if route in bench.ENDPOINTS:
+                require(bench.endpoint_matches(route, row["final_m"]), "route endpoint changed")
+            if "segments" in row:
+                check_segments(row)
         require((info["steady"] is not None) == all(r["memory"] for r in info["routes"].values()),
                 "missing steady metrics")
         if info["steady"] is not None:
@@ -418,17 +515,34 @@ def load_report(path):
     return locations
 
 
-def compare(before, after):
+def compare(before, after, common=False):
+    def boundaries(line):
+        return [(p["id"], p["end_tick"]) for p in line.get("segments", [])]
+
     first, second = load_report(before), load_report(after)
-    require(list(first) == list(second), "different location order or coverage")
-    for name, old in first.items():
+    if common:
+        for locations in (first, second):
+            version = next(iter(locations.values()))["version"]
+            require(list(locations) == bench.itinerary(version), "--common requires complete ordered sweeps")
+    else:
+        require(list(first) == list(second), "different location order or coverage")
+    matched = [name for name in first if name in second]
+    require(matched, "no matching locations")
+    for name in matched:
+        old = first[name]
         new = second[name]
         for key in ("device_key", "resolution", "quality", "cap", "seed", "sky"):
             require(old[key] == new[key], name + " differs in " + key)
         require(list(old["routes"]) == list(new["routes"]), name + " route order differs")
+        for route, row in old["routes"].items():
+            require(boundaries(row) == boundaries(new["routes"][route]), route + " segment layout differs")
+    for label, locations in (("Baseline", first), ("Candidate", second)):
+        extra = [site for site in locations if site not in matched]
+        if extra:
+            print(label + " only (excluded from deltas): " + ", ".join(extra))
     print("Deltas are candidate minus baseline. Negative times mean shorter intervals.")
-    for name, old in first.items():
-        show(second[name], old)
+    for name in matched:
+        show(second[name], first[name])
     return 0
 
 
@@ -444,14 +558,16 @@ def main(argv=None):
     measure.add_argument("--quality", choices=["low", "high", "ultra"], default="high")
     measure.add_argument("--sky", choices=["sun", "cloud", "blue"], default="sun",
                          help="daylight preset, ignored by Violet City")
-    measure.add_argument("--seconds", type=int, default=150, help="timeout per location")
+    measure.add_argument("--seconds", type=int, default=300, help="timeout per location")
     measure.add_argument("--uncapped", action="store_true")
     comparison = sub.add_parser("compare", allow_abbrev=False)
     comparison.add_argument("baseline", type=Path)
     comparison.add_argument("candidate", type=Path)
+    comparison.add_argument("--common", action="store_true",
+                            help="compare shared locations from two complete release sweeps")
     args = parser.parse_args(argv)
     try:
-        return run(args) if args.action == "run" else compare(args.baseline, args.candidate)
+        return run(args) if args.action == "run" else compare(args.baseline, args.candidate, args.common)
     except FileExistsError:
         print("SURVEY FAIL Use a new tag. Existing results were preserved.", file=sys.stderr)
     except (OSError, subprocess.SubprocessError) as exc:

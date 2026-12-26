@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -115,6 +116,17 @@ static void negativeControl(const flight::Config& config) {
             && !observer.floorOnly() && s.rpm[1] < 10800, "missed low-speed panel contact");
 }
 
+// The Python driver emits this immutable plan from ROUTES, independently
+// of the per-site replay files. A renamed or reordered trace must fail even
+// when its site, stick values and endpoint still match each other.
+struct Line {
+    const char *site, *id;
+    int duration;
+};
+static constexpr Line plan[] = {
+#include "RoutePlan.inc"
+};
+
 struct Event {
     int start;
     float roll, pitch, yaw, throttle;
@@ -154,17 +166,25 @@ static void tick(Controller& fc, const kiln::World& world, flight::Model& m, con
     world.resolve(m,start,before);
 }
 
-static void replay(std::istream& in, const kiln::World& world, const flight::Config& c) {
+static void replay(std::istream& in, const kiln::World& world, const flight::Config& c,
+                   const Line& line) {
     std::string name;
     int duration{}, count{};
     float x{}, y{}, z{};
     double yaw{};
     Vec3 expected;
     in >> name >> duration >> x >> y >> z >> yaw >> expected.x >> expected.y >> expected.z >> count;
-    require(!!in && count>0 && count<=duration && duration<60000, "route header");
+    require(!!in && duration>400 && duration<=180000 && count>=2 && count<=duration, "route header");
+    require(name == line.id && duration == line.duration, "wrong route identity");
     std::vector<Event> events(count);
-    for (auto& e: events) in >> e.start >> e.roll >> e.pitch >> e.yaw >> e.throttle;
-    require(!!in && events.front().start==0, "stick events");
+    for (auto& e: events) {
+        in >> e.start >> e.roll >> e.pitch >> e.yaw >> e.throttle;
+        require(!!in && std::abs(e.roll)<=1 && std::abs(e.pitch)<=1 && std::abs(e.yaw)<=1
+                && e.throttle>=0 && e.throttle<=1, "stick events");
+    }
+    const auto& idle = events.front();
+    require(idle.start==0 && idle.roll==0 && idle.pitch==0 && idle.yaw==0 && idle.throttle==0
+            && events[1].start==400, "pre-arm events");
     for (int i=1; i<count; ++i) {
         require(events[i].start>events[i-1].start && events[i].start<duration, "stick order");
     }
@@ -212,16 +232,21 @@ int main(int argc, char** argv) {
         const auto c=stock();
         negativeControl(c);
         require(argc>1, "expected location names from contacts.py");
+        std::set<std::string> seen;
         for (int i=1; i<argc; ++i) {
             const std::string prefix=std::string(argv[i]) + "/";
             std::ifstream in(prefix + "routes.txt");
             int triangles{}, routes{};
-            in >> triangles >> routes;
-            require(!!in && triangles>0 && triangles<=1000000 && routes>0 && routes<=32, "site header");
+            std::string site;
+            in >> site >> triangles >> routes;
+            std::vector<const Line*> schedule;
+            for (const auto& line: plan) if (site == line.site) schedule.push_back(&line);
+            require(!!in && site==argv[i] && seen.insert(site).second && triangles>0 && triangles<=1000000
+                    && routes>0 && routes<=32 && std::size_t(routes)==schedule.size(), "site header");
             std::cout << argv[i] << " triangles=" << triangles << " routes=" << routes << '\n';
             kiln::World world;
             loadGeometry(world,prefix,triangles);
-            for (int n=0; n<routes; ++n) replay(in,world,c);
+            for (const Line* line: schedule) replay(in,world,c,*line);
             in >> std::ws;
             require(in.eof(), "extra route data");
         }

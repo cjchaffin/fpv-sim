@@ -4,7 +4,8 @@ from importlib import import_module
 from pathlib import Path
 from works import Works
 
-LOCATIONS = {"Tideway": "tideway", "Mesa": "mesa", "Meridian": "meridian", "Violet": "violet"}
+LOCATIONS = {"Tideway": "tideway", "Mesa": "mesa", "Meridian": "meridian", "Violet": "violet",
+             "Estuary": "estuary"}
 
 
 def make_site(key, seed):

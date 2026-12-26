@@ -5,9 +5,12 @@ intervals between process-frame callbacks after warmup. GPU and input latency
 require separate measurements. Older files without a location use Northbank.
 For 0.4.3 and later, --strict also checks the complete map itinerary, the
 warmup boundary, the recorded tick count and the replay clamp counter.
+From 0.8, check the frame end ticks and Estuary endpoints. Optional segment
+summaries are calculated from measured frames on the same replay clock.
 """
 
 import argparse
+from bisect import bisect_right
 from itertools import accumulate
 import json
 import math
@@ -29,7 +32,34 @@ ROUTES = {
     "Mesa": {"Mesa/wash": 17300, "Mesa/chimney": 21100},
     "Meridian": {"Meridian/ribbon": 11900, "Meridian/crown": 21200},
     "Violet": {"Violet/prism": 15300, "Violet/spire": 22200},
+    "Estuary": {"Estuary/foundry": 90000, "Estuary/loft": 27600, "Estuary/beacon": 109200},
 }
+INTRODUCED = {"Tideway": (0, 4, 2), "Mesa": (0, 4, 2), "Meridian": (0, 4, 2),
+              "Violet": (0, 4, 4), "Estuary": (0, 8)}
+ENDPOINTS = {"Estuary/foundry": (-200., 6.497477, 160.),
+             "Estuary/loft": (-159.971548, 6.537909, -199.978436),
+             "Estuary/beacon": (200.0002, 6.499593, -159.9998)}
+
+
+def release(version):
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}", version):
+        return ()
+    return tuple(map(int, version.split(".")))
+
+
+def itinerary(version):
+    number = release(version)
+    return [site for site in ROUTES if number >= INTRODUCED.get(site, ())]
+
+
+def endpoint_matches(name, value):
+    # Godot prints Vector3 at limited precision. Allow one millimetre in 3D.
+    if not isinstance(value, str) or not re.fullmatch(r"\([-+0-9.eE, ]{5,96}\)", value):
+        return False
+    try:
+        return math.dist(tuple(map(float, value[1:-1].split(","))), ENDPOINTS[name]) <= .001
+    except ValueError:
+        return False
 
 
 def slowest_second(intervals):
@@ -75,7 +105,58 @@ def counter(row, key):
     return value
 
 
-def audit_row(row, resolution, expected_ticks=None):
+def segment_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}", value)
+
+
+def tick_metrics(row, metrics):
+    """Assign each interval to the segment containing its recorded end tick."""
+    ticks, frames = row["frame_end_ticks"], row["frame_us"]
+    start, finish = metrics["start_tick"], metrics["ticks"]
+    if start is None or finish is None or not isinstance(ticks, list) or len(ticks) != len(frames):
+        raise ValueError("expected one end tick per frame and a route clock")
+    previous = start
+    for tick in ticks:
+        # Uncapped rendering can complete multiple frames within a 1 ms step.
+        if type(tick) is not int or not previous <= tick <= previous + 100 or previous >= finish:
+            raise ValueError("invalid frame end tick")
+        previous = tick
+    if previous != finish:
+        raise ValueError("end tick differs from route completion")
+    metrics["max_tick"] = ticks[frames.index(max(frames))]
+    if "segments" not in row:
+        return
+    parts = row["segments"]
+    if not isinstance(parts, list) or not parts:
+        raise ValueError("expected ordered route segments")
+    seen, summaries = set(), []
+    lower, index, elapsed = start, 0, 0
+    for part in parts:
+        label = part.get("id") if isinstance(part, dict) else None
+        if not segment_id(label) or label in seen:
+            raise ValueError("invalid or repeated segment ID")
+        seen.add(label)
+        end = part.get("end_tick")
+        if type(end) is not int or not lower < end <= finish:
+            raise ValueError("invalid segment end tick")
+        stop = bisect_right(ticks, end, lo=index)
+        if stop == index:
+            raise ValueError("segment has no measured intervals")
+        values = frames[index:stop]
+        summary = summarize(values)
+        spike = values.index(max(values))
+        summary.update(id=label, end_tick=end, max_tick=ticks[index+spike],
+                       max_at_ms=(elapsed+sum(values[:spike+1]))/1000)
+        elapsed += sum(values)
+        summary["end_offset_us"] = elapsed
+        summaries.append(summary)
+        lower, index = end, stop
+    if lower != finish:
+        raise ValueError("incomplete segment coverage")
+    metrics["segments"] = summaries
+
+
+def audit_row(row, resolution, expected_ticks=None, require_clock=False):
     metrics = summarize(row.get("frame_us"))
     failures, warnings, missing = [], [], []
     for key in ("frames", "fps", "p50_ms", "p95_ms", "p99_ms", "max_ms", *SAVED):
@@ -113,6 +194,17 @@ def audit_row(row, resolution, expected_ticks=None):
             failures.append("start_tick")
     if metrics["over100"]:
         warnings.append("interval over 100 ms")
+    if "frame_end_ticks" in row:
+        tick_metrics(row, metrics)
+    elif "segments" in row:
+        raise ValueError("segments require frame_end_ticks")
+    elif require_clock:
+        missing.append("frame_end_ticks")
+    if row.get("route") in ENDPOINTS:
+        if not endpoint_matches(row["route"], row.get("final_m")):
+            failures.append("final_m")
+        else:
+            metrics["final_m"] = row["final_m"]
     if "work_us" in row:
         work = row["work_us"]
         if not isinstance(work, dict):
@@ -152,8 +244,7 @@ def lighting(data, site, version):
     """Only builds older than 0.6 had no lighting choice to report."""
     night = site == "Violet"
     if "sky" not in data:
-        if (isinstance(version, str) and re.fullmatch(r"\d{1,5}(?:\.\d{1,5}){1,3}", version)
-                and tuple(map(int, version.split("."))) < (0, 6)):
+        if () < release(version) < (0, 6):
             return "night" if night else "sun"
         raise ValueError("missing lighting preset")
     value = data["sky"]
@@ -184,7 +275,10 @@ def audit(data, reference):
         info["sky"] = lighting(data, info["location"], info["version"])
     except ValueError as exc:
         info["warnings"].append(str(exc))
-    current = info["version"] != "?" and tuple(map(int, info["version"].split("."))) >= (0, 4, 3)
+    version = release(info["version"])
+    current = version >= (0, 4, 3)
+    if info["location"] == "Estuary" and version < INTRODUCED["Estuary"]:
+        info["warnings"].append("Estuary requires version 0.8 or later")
     if current and "location" not in data:
         info["warnings"].append("location missing")
     expected = ROUTES[info["location"]]
@@ -195,7 +289,8 @@ def audit(data, reference):
             raise ValueError("expected a demo route ID for this location")
         if name in info["routes"]:
             raise ValueError("duplicate route")
-        info["routes"][name] = audit_row(row, data.get("resolution"), expected[name] if current else None)
+        info["routes"][name] = audit_row(row, data.get("resolution"), expected[name] if current else None,
+                                         require_clock=version >= (0, 8))
     if current and info["routes"].keys() != expected.keys():
         info["warnings"].append("incomplete route set")
     if set(info["routes"]) != {r["route"] for r in reference["runs"]}:
@@ -227,6 +322,12 @@ def display(reports):
                       *(row[k] for k in PUBLISHED), worst, row["sim_drops"], row["skips"],
                       row["start_tick"], row["clamped_us"]]
             print("| " + " | ".join(map(shown, fields)) + " |")
+            if "max_tick" in row:
+                notes.append(f'  - {route} longest interval ends at tick {row["max_tick"]}')
+            for part in row.get("segments", []):
+                notes.append(f'    - {part["id"]} through {part["end_tick"]} / {part["frames"]} intervals / '
+                             f'p99 {part["p99_ms"]:.3f} ms / max {part["max_ms"]:.3f} ms '
+                             f'at tick {part["max_tick"]} / {part["gt8_33"]} over 8.33 ms')
             for issue in ("mismatch", "missing", "warnings"):
                 if row[issue]:
                     notes.append(f'  - {route} {issue} / ' + ", ".join(row[issue]))

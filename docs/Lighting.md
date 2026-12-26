@@ -8,6 +8,7 @@ Open **Settings → Daylight**. Use the arrows to pick a light, then choose **Do
 | High cloud | Red Mesa, **1** for Double arch | Follow the sandy wash under the first arch. Look for the darker central bay under the railway as the distance closes. |
 | Blue hour | Tideway Docks, **2** for the ship line | Watch the sun cross the water during the roll. The lower exit is beside the bow. |
 | Blue hour | Meridian Plaza, **2** for the tower line | The gold and orange rings change silhouette against the pale horizon. |
+| All three | Estuary Quays, **1** for Quay circuit | Compare the foreground hoop with the one beyond Beacon lock at 50.5 seconds. |
 
 Press **Tab** during a demonstration for half speed. **B** toggles the simulated video link. **Esc** takes you back to the map. Compare the same demonstration after changing the light. The stick commands, weather forces, pilot aircraft and delays stay the same.
 

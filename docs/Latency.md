@@ -14,7 +14,12 @@ to a specific maneuver, such as the first roll on Vesper loop or the recovery
 on Neon chute. The four-map latency build uses the halfway point outside
 Northbank. Closing a preview keeps your selected location and launch pad.
 
-For a second comparison, select **Violet City** in Maps and press **Esc**.
+On **Estuary Quays**, try **Beacon reach** at the south bank, 50.400 s.
+At 35 ms the quad has travelled 54 cm and rotated nearly 11 degrees.
+Compare **Quay circuit** in its wider first turn and **Fan sprint** as it
+reverses beyond the bridge.
+
+For a night comparison, select **Violet City** in Maps and press **Esc**.
 Open **Settings → Latency lab → Neon chute**. Compare the street markings
 at 10.260 s with the same scene 35 ms earlier as the quad pulls out of
 the dive. The difference in pitch makes the bridge move across the image.

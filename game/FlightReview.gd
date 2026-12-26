@@ -198,7 +198,7 @@ func benchmark(sim):
 	print("KILN_BENCH ",JSON.stringify(measurement))
 	sim.navigate("map")
 	var state=sim.demo
-	require(sim.map.routes.size()==(3 if sim.location==0 else 2),"complete location itinerary")
+	require(sim.map.routes.size()==(3 if measurement.location in ["Northbank","Estuary"] else 2),"complete location itinerary")
 	for mode in sim.map.routes.size():
 		sim.action("play/"+str(mode))
 		if not require(sim.page=="demo","benchmark launched"):break
@@ -206,6 +206,7 @@ func benchmark(sim):
 		for frame in 65:await sim.get_tree().process_frame
 		state.restart()
 		var samples=PackedInt64Array()
+		var frame_end_ticks=PackedInt64Array()
 		var previous=0
 		var skips=0
 		var start_tick=0
@@ -213,12 +214,14 @@ func benchmark(sim):
 		var counters={}
 		var stalls=0
 		var then=Time.get_ticks_usec()
-		while not state.frozen and Time.get_ticks_usec()-then<45000000:
+		var watchdog=maxi(45_000_000,state.run.DURATION_MS*1000+30_000_000)
+		while not state.frozen and Time.get_ticks_usec()-then<watchdog:
 			await sim.get_tree().process_frame
 			var now=Time.get_ticks_usec()
 			if state.tick>=650:
 				if previous:
 					samples.append(now-previous)
+					frame_end_ticks.append(state.tick)
 					if now-previous>100000:stalls+=1
 				else:
 					start_tick=state.tick
@@ -249,6 +252,25 @@ func benchmark(sim):
 		print("ROUTE ",JSON.stringify(row))
 		require(row.sim_drops==0 and row.contacts==0 and row.over100==0 and row.clamped_us==0,"controller completion with no clamps or contacts")
 		row.frame_us=Array(samples)
+		row.frame_end_ticks=Array(frame_end_ticks)
+		if row.route=="Estuary/foundry":
+			# Start each quay after rolling out of the previous turn.
+			row.segments=[{"id":"copper_span","end_tick":23300},
+				{"id":"fan_bridge","end_tick":43800},
+				{"id":"beacon_lock","end_tick":64300},
+				{"id":"tide_lift","end_tick":84800},
+				{"id":"return","end_tick":row.ticks}]
+		elif row.route=="Estuary/loft":
+			row.segments=[{"id":"outbound","end_tick":9600},
+				{"id":"reversal","end_tick":15600},
+				{"id":"inbound","end_tick":22100},
+				{"id":"return","end_tick":row.ticks}]
+		elif row.route=="Estuary/beacon":
+			row.segments=[{"id":"north_turn","end_tick":20435},
+				{"id":"southbound","end_tick":49413},
+				{"id":"south_turn","end_tick":55604},
+				{"id":"northbound","end_tick":85752},
+				{"id":"return","end_tick":row.ticks}]
 		measurement.runs.append(row)
 		state.leave()
 	measurement.checks=count

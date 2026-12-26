@@ -8,7 +8,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.7.0"
+const BUILD="0.8.0"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -455,7 +455,7 @@ func apply_display():
 	site.sun.directional_shadow_max_distance=[92.,156.,230.][pilot.quality]
 	site.env.ssao_enabled=pilot.quality>0
 	Day.set_light(site,light_setting())
-	site.env.ssr_enabled=pilot.quality>0 and World.KEYS[location]=="Tideway"
+	site.env.ssr_enabled=pilot.quality>0 and World.KEYS[location] in ["Tideway","Estuary"]
 	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][pilot.quality]
 	player.volume_db=linear_to_db(maxf(.0001,pilot.volume*.01))
 
@@ -752,7 +752,7 @@ func flight(dt):
 
 func render_flight(dt,bench,bench2):
 	flight_clock+=dt
-	if page=="flight" and Boundary.outside(state.p):
+	if page=="flight" and Boundary.outside(state.p,World.limit(location)):
 		reset_craft()
 		notify("Outside "+World.NAMES[location]+". Returned to launch.")
 	pilot_view()

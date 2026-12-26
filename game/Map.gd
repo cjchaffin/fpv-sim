@@ -1,11 +1,14 @@
 extends RefCounted
 const Approach=preload("res://lines/Approach.gd")
+const Circuit=preload("res://lines/EstuaryCircuit.gd")
+const Reach=preload("res://lines/EstuaryReach.gd")
 const Flights=preload("res://FlightDemo.gd")
 const SECOND_ROUTES={
 	"Tideway":preload("res://lines/DockRun.gd"),
 	"Mesa":preload("res://lines/MesaRun.gd"),
 	"Meridian":preload("res://lines/CrownDive.gd"),
-	"Violet":preload("res://lines/VioletDive.gd")
+	"Violet":preload("res://lines/VioletDive.gd"),
+	"Estuary":preload("res://lines/EstuarySprint.gd")
 }
 ## The overview and preview render the same scene the pilot flies. Both
 ## cameras draw once on demand and stay inactive during regular flight.
@@ -24,6 +27,7 @@ const PADS={
 }
 var sim
 var chart:SubViewport
+var overview:Camera3D
 var view:SubViewport
 var preview:Camera3D
 var landscape:Camera3D
@@ -51,15 +55,16 @@ func refresh_routes():
 		routes=Flights.RUNS
 	else:
 		var key=sim.World.KEYS[sim.location]
-		routes=[Approach.new(key),SECOND_ROUTES[key].new()]
+		routes=[Circuit.new() if key=="Estuary" else Approach.new(key),SECOND_ROUTES[key].new()]
+		if key=="Estuary":routes.append(Reach.new())
 
 func open():
 	refresh_routes()
 	if not chart:
 		var top=camera_for(Vector2i(1440,1440))
+		overview=top
 		chart=top.get_parent()
 		top.projection=Camera3D.PROJECTION_ORTHOGONAL
-		top.size=500.
 		top.position=Vector3(0,251,0)
 		top.rotation_degrees=Vector3(-90,0,0)
 		top.near=5.
@@ -76,6 +81,7 @@ func open():
 		preview.fov=57
 		preview.far=1600.
 		preview.near=.035
+	overview.size=sim.World.map_width(sim.location)
 	if sim.location!=0:
 		if not landscape:
 			landscape=camera_for(Vector2i(960,540))
@@ -111,7 +117,7 @@ func marker_pos(pad):
 	return origin_for(pad)+offset
 
 func origin_for(pad):
-	return chart_rect.get_center()+Vector2(pad[2],pad[4])*plan_size/500.
+	return chart_rect.get_center()+Vector2(pad[2],pad[4])*plan_size/sim.World.map_width(sim.location)
 
 func location_tabs(d,y,usable):
 	var span=(usable+10.)/sim.World.NAMES.size()
@@ -122,8 +128,10 @@ func location_tabs(d,y,usable):
 		var over=d.hit(x,y,span-10,45,id)
 		var glow=d.glass.feedback(id,over)
 		d.surface(Rect2(x,y,span-10,45),d.LIME if selected else Color("ffffff10").lerp(Color("ffffff39"),glow),13)
-		d.label("%02d"%(index+1),x+17,y+29,16,d.INK if selected else d.MUTED,d.MONO)
-		d.label(sim.World.NAMES[index],x+52,y+30,22,d.INK if selected else d.WHITE,d.BOLD,0,span-78)
+		var tight=span<244.
+		var inset=35. if tight else 52.
+		d.label("%02d"%(index+1),x+(9 if tight else 17),y+29,15 if tight else 16,d.INK if selected else d.MUTED,d.MONO)
+		d.label(sim.World.NAMES[index],x+inset,y+30,20 if tight else 22,d.INK if selected else d.WHITE,d.BOLD,0,span-inset-(19 if tight else 26))
 
 func draw(d):
 	var entries=sim.site.meta.pads
@@ -266,4 +274,4 @@ func preview_map(d,entries,chosen):
 	d.tile(x+14,y+size-61,bar+25,48,d.DARK)
 	d.line(x+26,y+size-25,x+26+bar,y+size-25,d.WHITE,2.)
 	for a in [x+26,x+26+bar]:d.line(a,y+size-31,a,y+size-22,d.WHITE,2.)
-	d.label("50 m",x+26,y+size-36,15,d.WHITE,d.MONO)
+	d.label("%d m"%roundi(sim.World.map_width(sim.location)/10.),x+26,y+size-36,15,d.WHITE,d.MONO)
