@@ -1,8 +1,20 @@
 # Kiln FPV
 
-**Kiln FPV · Windows · 1.0.0** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
+**Kiln FPV · Windows · 1.5.0** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
+
+## Roadmap
+
+**1.5.0 is the current release.** Full details are in the [version roadmap](docs/Roadmap.md).
+
+| Release | Status | Highlights |
+| --- | --- | --- |
+| **1.5.0** | Shipped | Multi-class open-prop fleet (3″ Micro, 5″ Freestyle, 5″ Racer, 7″ Cruiser) with matched Betaflight profiles · Race Modes and Fly-to-Build Track Creator · Wind and Turbulence · Multiplayer 2.0 Prep · Wireless Wi-Fi UDP joystick input (ELRS 3.4+ and TBS) |
+| **1.5.1** | In progress | Flight, race and UX polish: solid race-gate collisions, clearer gate cues, wind controls on the Maps screen, optional no-drain battery testing with live sag, unified Workbench Aircraft and Presets menu, and the community 3D live flight-tracer ([Issue #4](https://github.com/cjchaffin/fpv-sim/issues/4)) |
+| **2.0** | Planned | Live Multiplayer · class-based modular parts catalog · iOS port reusing the Wi-Fi UDP radio input backend |
+| **2.5** | Planned | 65/75 mm ducted whoops and indoor maps |
+| **3.0** | Planned | Road-aware, collision-aware moving chase targets |
 
 ### First flight
 

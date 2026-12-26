@@ -18,7 +18,49 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 | 0.9 | [Local DVR, rewind, saved spots and ghosts](Practice.md) | Compare playback to the recorded flight. Check seeking, time alignment, storage, re-entry and safe control transfer. See the [Windows checks](Practice-Release.md). |
 | 1.0 (released) | A polished, validated Windows simulator | Repeat the acceptance flights, input checks, performance survey and recovery tests on the release package. Report hardware and data limits explicitly. |
 
-**1.0.0 is released.** The plan for the next releases, **1.5** (multi-class open-prop fleet, race modes with the Fly-to-Build track creator, wind and turbulence, and multiplayer groundwork), **2.0** (live multiplayer) and **2.5** (whoops and indoor flight), is in the [1.5–2.5 roadmap](Roadmap-1.5.md).
+**1.5.0 is released.** The current release and the upcoming releases are summarized below. The detailed 1.5–2.5 feature plan is in the [1.5–2.5 roadmap](Roadmap-1.5.md).
+
+## Upcoming releases
+
+| Release | Status | Focus |
+| --- | --- | --- |
+| [1.5.0](#150--shipped) | Shipped | Fleet, race modes, wind, multiplayer prep and Wi-Fi UDP input |
+| [1.5.1](#151--in-progress-flight-race--ux-polish) | In progress | Flight, race and UX polish |
+| [2.0](#20--planned) | Planned | Live Multiplayer |
+| [2.5](#25--planned) | Planned | Whoops and indoor flight |
+| [3.0](#30--planned) | Planned | Moving chase targets |
+
+### 1.5.0 · Shipped
+
+- **Multi-Class Open-Prop Fleet:** 3″ Micro, 5″ Freestyle, 5″ Racer and 7″ Cruiser, each with a matched virtual Betaflight profile. The 5″ K5 Freestyle baseline is unchanged.
+- **Race Modes & Fly-to-Build Track Creator:** Looped racetracks, ghost and personal-best timing, DVR spline auto-gates with review and nudge, and shareable course JSON.
+- **Wind & Turbulence:** Per-map wind speed, heading and turbulence, off by default.
+- **Multiplayer 2.0 Prep:** N-drone remote renderer, network-ready snapshot schema, and Ghost/Course/Tune pack export and import.
+- **Wireless Wi-Fi UDP Joystick Input:** ELRS 3.4+ and TBS Tango 2 / Crossfire / Tracer, with automatic discovery.
+
+### 1.5.1 · In progress: Flight, Race & UX Polish
+
+- **Solid Race Gates:** Physical collision hitboxes on race gate posts, crossbars and flag poles.
+- **Clearer Race Cues:** Unmistakable directional entry cues on gates, sharp-turn next-gate cues, cleared-gate dimming with a start/finish lap reset, inside-apex flags, and removal of the double split-S gate.
+- **Wind on the Maps Screen:** Wind, wind heading and turbulence controls move to the Maps screen.
+- **No-Drain Battery Testing:** An optional Settings toggle for battery testing without drain, with live voltage sag. Real battery drain stays on by default.
+- **Workbench & Radio Setup:** A unified Workbench Aircraft and Presets menu, Betaflight-style Radio Setup AUX switch mapping, and a class-by-class build and connector realism pass.
+- **Community 3D Live Flight-Tracer:** Integration of the community flight-tracer contribution ([Issue #4](https://github.com/cjchaffin/fpv-sim/issues/4)).
+
+### 2.0 · Planned
+
+- **Live Multiplayer:** Live lobbies built on the 1.5 remote-drone renderer and snapshot schema.
+- **Class-Based Modular Parts Catalog:** Mix-and-match parts within each physical class.
+- **iOS Port:** A post-1.5 iOS port that reuses the Wi-Fi UDP radio input backend.
+
+### 2.5 · Planned
+
+- **65/75 mm Whoops:** Ducted aero, wall-bounce and turtle-mode physics knobs. A community contribution is in progress.
+- **Indoor Maps:** Purpose-built maps for whoop-scale flight.
+
+### 3.0 · Planned
+
+- **Moving Chase Targets:** Road-aware, collision-aware moving vehicles to chase, deferred from 1.5.
 
 ## 0.5 · Simulated Betaflight screens
 
