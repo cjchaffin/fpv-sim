@@ -1,14 +1,14 @@
-# FPV Sim · Persistent build plan
+# Kiln FPV · Persistent build plan
 
-**Start condition** — CJ sends the [kickoff prompt](Agent-Kickoff.md) in a separate implementation chat. This document is a plan. No build, hardware test or engine choice is implied.
+**Start condition** — This document records the original build plan for the first persistent run. No build, hardware test or engine choice is implied.
 
-**Target experience** — Pick a five-inch quad, configure it, lift off in Acro, find an unmarked gap through a turbine hall, dive past the silos and try another way back. Change the battery and feel the difference. CJ decides whether the result feels right. The agent owns the work.
+**Target experience** — Pick a five-inch quad, configure it, lift off in Acro, find an unmarked gap through a turbine hall, dive past the silos and try another way back. Change the battery and feel the difference. The pilot decides whether the result feels right.
 
 ## Scope of the first persistent run
 
 Deliver milestones 0–5 below. Ship a first playable at 2 and keep it accessible throughout. Complete the supported work even when a hardware test is pending. The proposed site is about 500 × 500 m. A larger region, traffic, physical goggle output, other aircraft classes, public distribution and multiplayer are future decisions. See [pilot preferences](Five-Inch.md).
 
-Use an estimated five-inch profile, monitor view and quiet industrial site until better evidence is available. Label these defaults. Never invent CJ's hardware, rates, measured performance or preferred video system. Design for fast restarts, clear sightlines and low input latency. No forced races or progression.
+Use an estimated five-inch profile, monitor view and quiet industrial site until better evidence is available. Label these defaults. Never invent a pilot's hardware, rates, measured performance or preferred video system. Design for fast restarts, clear sightlines and low input latency. No forced races or progression.
 
 ## Parallel team
 
@@ -16,7 +16,7 @@ The lead owns project files, interfaces, dependency versions, shared assets, int
 
 | Wave | Specialist 1 | Specialist 2 | Specialist 3 |
 | --- | --- | --- | --- |
-| A · Evidence | Standalone Betaflight and libfpv feasibility | Renderer, Windows packaging and license review | Read-only review of house input, flight and test patterns |
+| A · Evidence | Standalone Betaflight and libfpv feasibility | Renderer, Windows packaging and license review | Review of existing input, flight and test patterns |
 | B · Core | Flight backend and telemetry | Radio calibration, arm and failsafe | Industrial blockout, collision and spawn |
 | C · Experience | Configuration and save isolation | Video, OSD and camera | Workshop, parts and battery effects |
 | D · World | Seeded structures and terrain | Lighting, materials, audio and readability | Collision sweeps and streaming stress tests |
@@ -26,8 +26,8 @@ Each assignment includes objective, dependencies, exclusive files, scratch subfo
 
 ## 0 · Establish the baseline
 
-- Follow CJ's startup route. Inspect repository status and protect existing changes. Create a current-session work directory under the exact writable visualization root plus Windows subfolder work. If unavailable use a unique local CodexScratch work directory under LOCALAPPDATA. Pass the resolved absolute path to every worker. Never put scratch in Drive-backed folders or create links back to scratch.
-- Verify engine, compiler, SDK, disk and GPU availability. Record versions. Keep the house checkout, game, assets and saves read-only. Use independent project identity, map, user data, build paths and save slots. Keep private files and real aircraft configs out of commits.
+- Inspect repository status and protect existing changes. Create a current-session work directory under the exact writable visualization root plus Windows subfolder work. If unavailable use a unique local CodexScratch work directory under LOCALAPPDATA. Pass the resolved absolute path to every worker. Never put scratch in Drive-backed folders or create links back to scratch.
+- Verify engine, compiler, SDK, disk and GPU availability. Record versions. Use independent project identity, map, user data, build paths and save slots. Keep private files and real aircraft configs out of commits.
 - Start outputs/Build-Status.md with the current milestone, owners and next action. Settle units, coordinate conversions, monotonic timestamps, normalized channels, fixed simulation ticks, contact ownership and profile IDs before workers integrate. One simulation owns flight state.
 
 **Exit** — A clean baseline inventory, assigned work and a reversible test path. Start technical experiments immediately.
@@ -62,7 +62,7 @@ Provide a small editable catalog with a frame, motors, props, battery choices, c
 
 Test ballast separately from battery changes. Compare hover, coast, roll reversal, sag, acceleration and recovery with identical input traces. Record expected direction, measured result and anomalies. Compare fixed-tick traces at 30, 60, 120 and 144 render FPS where feasible. Log dropped ticks and drift. Distinguish simulated schedules from achieved frame rates. Use real logs only when available and reserve a separate maneuver for validation.
 
-**Exit** — A component change has measurable, explainable consequences. Record unknowns and identify what still needs CJ's judgment.
+**Exit** — A component change has measurable, explainable consequences. Record unknowns and identify what still needs pilot judgment.
 
 ## 5 · Expand, polish and verify
 
@@ -70,13 +70,13 @@ Develop the industrial site around reusable seeded structural bays, pipework, ve
 
 Benchmark the packaged route at a recorded resolution and quality setting. Report median and 95th/99th percentile frame times, hitches, hardware and any missing measurements. Inspect moving footage for pop-in, blur and exposure shifts. Fix reproducible crashes, invisible blockers and save corruption before release.
 
-**Final delivery** — Retest a fresh versioned package, provide an executable, pilot guide, parts and dependency provenance, known limitations, reproducible test summary and next pilot questions. Confirm no dependency on scratch paths or House build. Retain the last verified build. Mark the run complete or explicitly partial.
+**Final delivery** — Retest a fresh versioned package, provide an executable, pilot guide, parts and dependency provenance, known limitations, reproducible test summary and next pilot questions. Confirm no dependency on scratch paths or unrelated projects. Retain the last verified build. Mark the run complete or explicitly partial.
 
 ## Continuity and recovery
 
 Update outputs/Build-Status.md after each integration, release, failure that changes direction and before any pause. Keep raw logs in scratch. Preserve concise evidence and reproducible commands in the project. Record build ID, source revision or change inventory, verified executable, test outcomes, active workers, blockers, assumptions, and exact next action. Never record secrets.
 
-On resume, inspect the working tree and current agent state, reconcile the ledger and rerun a small smoke test. Recreate missing scratch from source. Avoid duplicate workers. Do not overwrite CJ's edits or remove prior builds. If a decision blocks only one feature, continue unrelated work. Ask CJ only for consequential choices, necessary permissions or pilot observations. A planned feature is never a passed test.
+On resume, inspect the working tree and current agent state, reconcile the ledger and rerun a small smoke test. Recreate missing scratch from source. Avoid duplicate workers. Do not overwrite the maintainer's edits or remove prior builds. If a decision blocks only one feature, continue unrelated work. Ask the maintainer only for consequential choices, necessary permissions or pilot observations. A planned feature is never a passed test.
 
 ## Approved continuation after the six stages
 

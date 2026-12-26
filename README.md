@@ -1,4 +1,4 @@
-# FPV Sim
+# Kiln FPV
 
 **Kiln FPV · Windows · 1.0.0** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
 
@@ -59,23 +59,17 @@ Describe a line you want to fly or something that feels off. No code required. O
 - [Architecture](docs/Architecture.md) · [Decisions](docs/Decisions.md) · [Asset and dependency records](docs/Provenance.md) · [Project instructions](AGENTS.md)
 - [Contributing from another agent or computer](CONTRIBUTING.md)
 
-The public Git repository holds the source, selected licensed art, tests, build tools and project docs. Playable folders, local history, pilot settings and raw pilot measurements stay on the development PC. Links into the Play directory and earlier local notes work on that PC only.
+The public Git repository holds the source, selected licensed art, tests, build tools and project docs. Packaged builds, pilot settings and pilot measurements are not stored in the repository.
 
 ## Original brief
 
 - [Build plan and acceptance tests](outputs/Build-Plan.md)
 - [Five-inch simulator vision and feasibility plan](outputs/Five-Inch.md)
 
-The earlier house simulator served as a flight reference. Private handoffs, the original kickoff and the superseded whoop proposal remain local.
-
 ## How we work
 
-CJ wants to learn how to direct AI-assisted game development. CJ describes the experience, sets priorities, flies builds and gives feedback in pilot language. Codex turns that direction into proposals, handles all engineering, assets, editor work, tests and packaging, and explains decisions through their effect on play. No coding or editor assignments for CJ. This supersedes the teaching roles in the original handoff.
-
-The kickoff moved development into implementation on December 25, 2026 local time. The earlier plans remain historical context. Current builds and observed test results are tracked in the build ledger.
+Kiln FPV is maintained by @cjchaffin. Contributions, with or without AI assistance, are welcome through issues and pull requests; see [CONTRIBUTING.md](CONTRIBUTING.md). Current builds and observed test results are tracked in the build ledger.
 
 ## Scope
-
-Keep House build read-only, including its source, packaged game, map and pilot save. Keep private house geometry, photos and deployment files out of this repository. Kiln uses its own project ID, map, save slot and build directory.
 
 Prioritize accurate handling, configuration and the pilot's view. The practice library supports rewind, saved launch points and a local ghost. Guided runs use recorded stick inputs and a fixed simulation clock.

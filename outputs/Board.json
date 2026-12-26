@@ -167,7 +167,7 @@
     ["Delivered", 3, 3, "Firmware", "Betaflight App", "Saved 820°/s, 3.62 V warning and profile 3 visibility in the official App. Verified 13 checks at restart."],
     ["Delivered", 3, 3, "Profiles", "Import & OSD layouts", "Imported onto a new aircraft. Verified distinct HD and PAL locations, voltage changes and source isolation."],
     ["Delivered", 3, 3, "Video", "HD & analog views", "Checked PAL framing, HD and SD signal effects and optional estimated delays in the release package."],
-    ["Delivered", 0, 0, "Platform", "Isolated baseline", "Separate game identity, user data and test profile established. House build remains read-only."],
+    ["Delivered", 0, 0, "Platform", "Isolated baseline", "Separate game identity, user data and test profile established."],
     ["Delivered", 1, 2, "Flight", "Virtual flight loop", "Godot and native 1 ms physics with virtual Betaflight and independent Acro fallback passed packaged flight checks."],
     ["Delivered", 2, 2, "Release", "First Windows build", "0.2.0 shipped locally with six pads, keyboard and joystick support. Scripted reset took 37.6 ms."],
     ["Delivered", 4, 5, "Flight", "Launch map and replay", "122 Vulkan checks across 11 pins and three virtual Betaflight flights. Handoff at the selected pad preserved the custom aircraft, disarmed."],
