@@ -17,6 +17,7 @@ const Day=preload("res://site/Day.gd")
 const WindConfig=preload("res://world/WindConfig.gd")
 const ChasePaths=preload("res://world/ChasePaths.gd")
 const ChaseWorld=preload("res://world/ChaseWorld.gd")
+const UdpJoystick=preload("res://input/UdpJoystick.gd")
 const Match=preload("res://aircraft/Match.gd")
 const Modes=preload("res://aircraft/ModesView.gd")
 const StickMenu=preload("res://aircraft/StickMenu.gd")
@@ -85,6 +86,9 @@ var args=OS.get_cmdline_user_args()
 var out_dir=OS.get_environment("KILN_SHOTS")
 var trace=[]
 var radio_active=false
+var udp:UdpJoystick=UdpJoystick.new()
+var udp_active:bool=false
+var _udp_prev_arm:bool=false
 var profile={"core_us":0,"sound_us":0,"osd_us":0,"frames":0}
 var slot=0
 var origin_page="home"
@@ -317,18 +321,40 @@ func _ready():
 	elif "--film" in args and auto_mode:
 		await preload("res://Film.gd").new().capture(self)
 
+func configure_udp():
+	if not out_dir.is_empty():
+		udp.stop()
+		udp_active=false
+		return
+	var mode:String=UdpJoystick.normalize_mode(pilot.get("udp_mode","off"))
+	var port:int=UdpJoystick.normalize_port(pilot.get("udp_port",UdpJoystick.DEFAULT_PORT))
+	udp.configure(mode,port)
+	if pilot.input=="udp":
+		udp.poll()
+		udp_active=udp.is_active()
+		radio_active=udp_active
+	else:
+		udp_active=false
+
 func refresh_radio():
 	# Export checks and footage use isolated keyboard or scripted sticks.
 	# Keep USB enumeration out of these runs even if a radio is plugged in.
 	if not out_dir.is_empty():
 		rx=core.receiver("","",0)
+		udp.stop()
+		udp_active=false
 		radio_active=false
 		return
 	var handle=DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
 	rx=core.receiver("scan","",handle)
 	if pilot.radio!="":rx=core.receiver("load",pilot.radio,0)
-	radio_active=pilot.input=="radio" and rx.calibrated
-	if pilot.input=="radio" and not radio_active:notify("Radio unavailable. Reconnect or select keyboard.")
+	configure_udp()
+	if pilot.input=="udp":
+		radio_active=udp_active
+		if not udp.is_listening() and not udp.bind_error.is_empty():notify(udp.bind_error)
+	else:
+		radio_active=pilot.input=="radio" and rx.calibrated
+		if pilot.input=="radio" and not radio_active:notify("Radio unavailable. Reconnect or select keyboard.")
 
 func update_radio(command:String) -> bool:
 	rx=core.receiver(command,"",1)
@@ -625,6 +651,12 @@ func navigate(next):
 	deck.queue_redraw()
 
 func flight_input_ready() -> bool:
+	if pilot.input=="udp":
+		configure_udp()
+		udp.poll()
+		udp_active=udp.is_active()
+		radio_active=udp_active
+		return udp_active
 	if pilot.input!="radio":return true
 	# Pause and menu pages deliberately do not poll the active sticks. Check
 	# the device before changing the held pose, selected pad or audio state.
@@ -795,20 +827,40 @@ func stick_input(dt,arm_requested,wants_radio):
 	return true
 
 func flight(dt):
-	var wants_radio=pilot.input=="radio"
-	if wants_radio and not radio_active:
+	var wants_udp:bool=pilot.input=="udp"
+	var wants_radio:bool=pilot.input=="radio"
+	if wants_udp:
+		udp.poll()
+		if not udp.is_active():
+			udp_active=false
+			radio_active=false
+			_udp_prev_arm=false
+			sampled=core.sample(0.,false,Vector4.ZERO,false)
+			pause_flight("Wi-Fi UDP signal lost. Flight frozen.")
+			return
+		udp_active=true
+		radio_active=true
+	elif wants_radio and not radio_active:
 		pause_flight("Radio disconnected. Reconnect and rescan.")
 		return
-	var values=Vector4.ZERO if wants_radio else _keyboard(dt)
+	var values:Vector4=udp.sticks if wants_udp else (Vector4.ZERO if wants_radio else _keyboard(dt))
 	# Two presses can arrive between frames. A queued disarm wins over
 	# an arm, including when a bound switch rises in the same sample.
-	var use_edge=arm_edge and (not arm_repeated or sampled.armed or sampled.get("bound",false))
-	var requested=arm_edge or key_down(KEY_F)
+	var use_edge:bool=arm_edge and (not arm_repeated or sampled.armed or sampled.get("bound",false))
+	if wants_udp and udp.has_aux_arm():
+		var sw_on:bool=udp.arm_switch_on
+		if sw_on and not _udp_prev_arm and not sampled.armed:use_edge=true
+		elif not sw_on and sampled.armed:use_edge=true
+		_udp_prev_arm=sw_on
+	if wants_udp and udp.has_aux_mode() and modes_enabled():
+		set_aux(udp.aux_mode_us())
+	var requested:bool=arm_edge or key_down(KEY_F)
 	sampled=core.sample(dt,wants_radio,values,use_edge)
 	arm_edge=false
 	arm_repeated=false
 	if not sampled.ok:
 		radio_active=false
+		udp_active=false
 		pause_flight("Radio disconnected. Flight frozen.")
 		return
 	requested=requested or sampled.armed or state.armed or not sampled.get("safe",true)
@@ -885,6 +937,11 @@ func _process(delta):
 			preview_view()
 			studio.pose(preview_clock,page!="home")
 		"radio":
+			if udp.is_listening():
+				udp.poll()
+				if pilot.input=="udp":
+					udp_active=udp.is_active()
+					radio_active=udp_active
 			if active_window:
 				var committed=update_radio("hold" if rx.calibrating else ("center_tick" if rx.get("checking",false) else ""))
 				if committed and not saves.store():notify(saves.warning)
@@ -893,6 +950,7 @@ func _process(delta):
 	deck.queue_redraw()
 
 func _exit_tree():
+	udp.stop()
 	if DisplayServer.get_name()=="headless":return
 	# Godot 4.8 can strand sleeping workers during shutdown when low-priority
 	# work is still queued (godotengine/godot#126038). Submit pending render
@@ -1301,15 +1359,42 @@ func action(id:String):
 		"keys":
 			if rx.calibrating or rx.get("checking",false) or rx.get("checked",false):update_radio("cancel")
 			radio_active=false
+			udp_active=false
 			pilot.input="keys"
 			notify("Keyboard selected.")
 		"use":
 			if rx.calibrated:
 				pilot.radio=rx.preset
 				pilot.input="radio"
+				udp_active=false
 				radio_active=true
 				notify("USB radio saved and selected.")
 			else:notify("Complete calibration first.")
+		"use_udp":
+			if rx.calibrating or rx.get("checking",false) or rx.get("checked",false):update_radio("cancel")
+			if UdpJoystick.normalize_mode(pilot.get("udp_mode","off"))=="off":
+				pilot["udp_mode"]="auto"
+			pilot.input="udp"
+			configure_udp()
+			notify(udp.bind_error if not udp.bind_error.is_empty() else "Wi-Fi UDP joystick selected.")
+		"udp_mode-","udp_mode+":
+			var next_mode:String=UdpJoystick.cycle_mode(str(pilot.get("udp_mode","off")),dir)
+			if next_mode=="off":
+				pilot.erase("udp_mode")
+				if pilot.input=="udp":
+					pilot.input="keys"
+					udp_active=false
+					radio_active=false
+			else:
+				pilot["udp_mode"]=next_mode
+			configure_udp()
+			if not udp.bind_error.is_empty():notify(udp.bind_error)
+		"udp_port-","udp_port+":
+			var next_port:int=UdpJoystick.cycle_port(UdpJoystick.normalize_port(pilot.get("udp_port",UdpJoystick.DEFAULT_PORT)),dir)
+			if next_port==UdpJoystick.DEFAULT_PORT:pilot.erase("udp_port")
+			else:pilot["udp_port"]=next_port
+			configure_udp()
+			if not udp.bind_error.is_empty():notify(udp.bind_error)
 		"center","center_cancel":
 			if page=="radio" and not rx.calibrating and (active_window or auto_mode):
 				update_radio(id)

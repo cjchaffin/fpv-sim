@@ -201,7 +201,16 @@ func home():
 		match i:
 			0:metric(xx,flybot+34,Fleet.badge(Fleet.detect_class(spec)),a.name,"%d g    /    %.1f″ props    /    %d KV"%[roundi(spec.grams),spec.prop_inches,spec.kv],width-14)
 			1:metric(xx,flybot+34,"FLIGHT PACK","%dS   %d mAh"%[spec.cells,spec.capacity_mah],"%s    /    %d° camera"%["HD" if spec.hd else "Analog",a.tilt],width-14)
-			2:metric(xx,flybot+34,"INPUT",("USB radio" if sim.radio_active else "Radio offline") if g.input=="radio" else "Keyboard","Open radio setup" if not sim.radio_active else str(sim.rx.name),width-14)
+			2:
+				var in_title:String="Keyboard"
+				var in_sub:String="Open radio setup"
+				if g.input=="udp":
+					in_title="Wi-Fi UDP" if sim.udp.is_active() else "UDP listening"
+					in_sub=sim.udp.status_text()
+				elif g.input=="radio":
+					in_title="USB radio" if sim.radio_active else "Radio offline"
+					in_sub=str(sim.rx.name) if sim.radio_active else "Open radio setup"
+				metric(xx,flybot+34,"INPUT",in_title,in_sub,width-14)
 			3:
 				var offline=a.controller=="firmware" and sim.fc.get("supplied",sim.fc.available) and not sim.fc.active
 				var title_text="Offline" if offline else ("Betaflight" if sim.fc.active else "Kiln Acro")
@@ -273,81 +282,115 @@ func bench():
 	label("F2 Rename    Ctrl+D Duplicate    M Match    C Compare    A Accent    Enter Fly",w-65,h-15,15,MUTED,MONO,2,ww)
 
 func radio():
-	title("INPUT   /   USB JOYSTICK","RADIO SETUP")
+	title("INPUT   /   USB & WI-FI UDP","RADIO SETUP")
 	var r=sim.rx
+	var u=sim.udp
+	var is_udp:bool=sim.pilot.input=="udp"
 	var x=65.
 	var right=w*.536
 	var span=right-131
-	button(x,250,span*.45,51,"keys","Use keyboard",sim.pilot.input=="keys")
-	button(x+span*.47,250,span*.53,51,"use","Use radio",sim.radio_active,not r.calibrated)
-	metric(x,353,"USB DEVICE",r.name if r.connected else "No radio detected","Select USB joystick mode on your transmitter.",span)
-	button(x,445,200,45,"scan","Rescan")
-	button(x+212,445,200,45,"cycle","Next device",false,r.count<2)
-	if r.calibrating:
-		marker(x,548,"CALIBRATION    /    %d OF 9"%(r.step+1))
-		label("HOLD   %.1f s"%maxf(.1,ceilf((r.hold_time-r.held)*10.)*.1),x+span,548,17,LIME,MONO,2)
-		label(r.prompt,x,598,29,WHITE,BOLD,0,span)
-		var hint="Hold still until the bar fills."
-		if r.step>=3:hint="Keep throttle low. Hold still until the bar fills."
-		label(r.status if r.status!="" else hint,x,634,20,MUTED,BODY,0,span)
-		tile(x,653,span,8,LINE)
-		tile(x,653,span*r.held/r.hold_time,8,LIME)
-		button(x,686,span*.62,58,"calibrate","Reset calibration")
-		button(x+span*.64,686,span*.36,58,"cancel","Cancel")
-		label("Enter   /   Capture manually",x,787,17,MUTED,MONO,0,span)
-	elif r.calibrated and (r.get("checking",false) or r.get("checked",false) or r.get("center_hint","")!=""):
-		var peak=r.center_axes*100
-		marker(x,548,"STICK CENTER    /    BEFORE DEADBAND")
-		label("%.1f s   /   2 s"%r.center_time,x+span,548,17,LIME,MONO,2)
-		label("Roll %.2f%%     Pitch %.2f%%     Yaw %.2f%%"%[peak.x,peak.y,peak.z],x,595,23,WHITE,BOLD,0,span)
-		label(r.center_hint,x,635,20,MUTED,BODY,0,span)
-		tile(x,653,span,8,LINE)
-		tile(x,653,span*clampf(r.center_time*.5,0,1),8,LIME)
-		if r.checked:
-			button(x,686,span*.47,58,"center_apply","Apply %.1f%% deadband"%(r.suggestion*100),true,not sim.saves.allow_write)
-		elif not r.checking:
-			button(x,686,span*.47,58,"center","Retry check",true)
-		button(x+span*.50,686,span*.5,58,"center_cancel","Cancel test" if r.checking else "Done")
-		label("A suggestion only. Apply saves a new deadband.",x,787,17,MUTED,BODY,0,span)
+	button(x,250,span*.31,51,"keys","Keyboard",sim.pilot.input=="keys")
+	button(x+span*.33,250,span*.32,51,"use","USB radio",sim.pilot.input=="radio" and sim.radio_active,not r.calibrated)
+	button(x+span*.67,250,span*.33,51,"use_udp","Wi-Fi UDP",is_udp)
+	if is_udp:
+		var udp_mode:String=sim.UdpJoystick.normalize_mode(sim.pilot.get("udp_mode","off"))
+		var udp_port:int=sim.UdpJoystick.normalize_port(sim.pilot.get("udp_port",sim.UdpJoystick.DEFAULT_PORT))
+		metric(x,353,"WI-FI UDP JOYSTICK",u.status_text(),"ELRS 3.4+ (UDP 11000) or TBS Tango 2 / Crossfire / Tracer.",span)
+		line(x,482,x+span,482)
+		label("Protocol",x,465,21)
+		stepper(x+span-290,458,290,"udp_mode",sim.UdpJoystick.mode_label(udp_mode))
+		line(x,536,x+span,536)
+		label("UDP Port",x,519,21)
+		stepper(x+span-290,512,290,"udp_port",str(udp_port))
+		marker(x,588,"LINK TELEMETRY",LIME if u.is_active() else AMBER)
+		var src_text:String=u.source_ip if not u.source_ip.is_empty() else "Waiting for packets"
+		var proto_text:String="TBS / CRSF" if u.detected_protocol=="tbs" else ("ELRS 3.4+" if u.detected_protocol=="elrs" else "Auto-detect")
+		label("Source   %s    /    %s"%[src_text,proto_text],x,634,21,WHITE,BOLD,0,span)
+		label("Packets   %d    /    Rate   %d Hz    /    Dropped   %d"%[u.packet_count,roundi(u.packet_rate_hz),u.dropped_packets],x,672,18,MUTED,MONO,0,span)
+		label("AETR sticks on CH1–4   •   AUX1 Arm (CH5)   •   AUX2 Mode (CH6)",x,728,18,MUTED,BODY,0,span)
+		label("Failsafe drops link after 500 ms without packets.",x,764,17,MUTED,BODY,0,span)
 	else:
-		marker(x,548,"CALIBRATION    /    "+("SAVED" if r.calibrated else "SETUP"))
-		var prompt="Check the live channels." if r.calibrated else "Center all four axes, including throttle."
-		var hint="Hold center, then each end stop for %d seconds. Leave the arm switch off."%r.hold_time
-		if r.calibrated:hint="Lower throttle and center the other sticks before arming."
-		label(prompt if r.connected else "Connect a USB transmitter and rescan.",x,598,29,WHITE,BOLD,0,span)
-		label((r.status if r.status!="" else hint) if r.connected else "You can fly now with the keyboard.",x,639,20,MUTED,BODY,0,span)
-		button(x,686,span*.62,58,"calibrate","Recalibrate" if r.calibrated else "Start calibration",true,not r.connected)
-		if r.calibrated:button(x+span*.64,686,span*.36,58,"center","Check center",false,not r.connected)
-		label(r.mapping,x,787,17,MUTED,MONO,0,span)
+		metric(x,353,"USB DEVICE",r.name if r.connected else "No radio detected","Select USB joystick mode on your transmitter.",span)
+		button(x,445,200,45,"scan","Rescan")
+		button(x+212,445,200,45,"cycle","Next device",false,r.count<2)
+		if r.calibrating:
+			marker(x,548,"CALIBRATION    /    %d OF 9"%(r.step+1))
+			label("HOLD   %.1f s"%maxf(.1,ceilf((r.hold_time-r.held)*10.)*.1),x+span,548,17,LIME,MONO,2)
+			label(r.prompt,x,598,29,WHITE,BOLD,0,span)
+			label(r.hint,x,639,20,MUTED,BODY,0,span)
+			var hold=clampf(r.held/maxf(.1,r.hold_time),0,1)
+			tile(x,653,span,8,LINE)
+			tile(x,653,span*hold,8,LIME)
+			button(x,686,span*.62,58,"calibrate","Reset calibration")
+			button(x+span*.64,686,span*.36,58,"cancel","Cancel")
+			label("Enter   /   Capture manually",x,787,17,MUTED,MONO,0,span)
+		elif r.calibrated and (r.get("checking",false) or r.get("checked",false) or r.get("center_hint","")!=""):
+			var peak=r.center_axes*100
+			marker(x,548,"STICK CENTER    /    BEFORE DEADBAND")
+			label("%.1f s   /   2 s"%r.center_time,x+span,548,17,LIME,MONO,2)
+			label("Roll %.2f%%     Pitch %.2f%%     Yaw %.2f%%"%[peak.x,peak.y,peak.z],x,595,23,WHITE,BOLD,0,span)
+			label(r.center_hint,x,635,20,MUTED,BODY,0,span)
+			tile(x,653,span,8,LINE)
+			tile(x,653,span*clampf(r.center_time*.5,0,1),8,LIME)
+			if r.checked:
+				button(x,686,span*.47,58,"center_apply","Apply %.1f%% deadband"%(r.suggestion*100),true,not sim.saves.allow_write)
+			elif not r.checking:
+				button(x,686,span*.47,58,"center","Retry check",true)
+			button(x+span*.50,686,span*.5,58,"center_cancel","Cancel test" if r.checking else "Done")
+			label("A suggestion only. Apply saves a new deadband.",x,787,17,MUTED,BODY,0,span)
+		else:
+			marker(x,548,"CALIBRATION    /    "+("SAVED" if r.calibrated else "SETUP"))
+			var prompt="Check the live channels." if r.calibrated else "Center all four axes, including throttle."
+			var hint="Hold center, then each end stop for %d seconds. Leave the arm switch off."%r.hold_time
+			if r.calibrated:hint="Lower throttle and center the other sticks before arming."
+			label(prompt if r.connected else "Connect a USB transmitter and rescan.",x,598,29,WHITE,BOLD,0,span)
+			label((r.status if r.status!="" else hint) if r.connected else "You can fly now with the keyboard or Wi-Fi UDP.",x,639,20,MUTED,BODY,0,span)
+			button(x,686,span*.62,58,"calibrate","Recalibrate" if r.calibrated else "Start calibration",true,not r.connected)
+			if r.calibrated:button(x+span*.64,686,span*.36,58,"center","Check center",false,not r.connected)
+			label(r.mapping,x,787,17,MUTED,MONO,0,span)
 	line(right-37,183,right-37,h-66)
 	var len_x=w-right-65
-	label("LIVE AXES",right,205,17,WHITE,MONO)
+	var show_udp_axes:bool=is_udp
+	label("LIVE UDP CHANNELS" if show_udp_axes else "LIVE AXES",right,205,17,WHITE,MONO)
 	for i in 8:
 		var y=248+i*35
-		var enabled=r.connected and (int(r.mask)&(1<<i))!=0
-		var amount=r.axes[i] if enabled else 0.
-		label(["X","Y","Z","R","U","V","S1","S2"][i],right,y+7,17,MUTED,MONO)
+		var enabled:bool=u.is_active() if show_udp_axes else (r.connected and (int(r.mask)&(1<<i))!=0)
+		var amount:float=(u.axes[i] if enabled and i<u.axes.size() else 0.) if show_udp_axes else (r.axes[i] if enabled else 0.)
+		var slot_label:String=["R","P","T","Y","A1","A2","A3","A4"][i] if show_udp_axes else ["X","Y","Z","R","U","V","S1","S2"][i]
+		label(slot_label,right,y+7,17,MUTED,MONO)
 		var wi=len_x-125
 		tile(right+50,y-3,wi,6,Color("ffffff21"))
 		var center=right+50+wi*.5
 		if enabled:tile(min(center,center+amount*wi*.5),y-4,abs(amount)*wi*.5,8,LIME)
 		line(center,y-9,center,y+9,MUTED)
 		label("%+.2f"%amount if enabled else "—",right+len_x,y+6,16,MUTED,MONO,2)
-	if r.calibrated:
-		var v=r.sticks
-		label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[v.x,v.y,v.z,roundi(100*v.w)],right,529,16,LIME,MONO,0,len_x)
-	label("Deadband",right,569,22,WHITE if r.calibrated else MUTED)
-	if r.calibrated:stepper(right+len_x-287,554,287,"dead","%.1f %%"%(r.deadband*100))
-	else:label("Available after calibration",right+len_x,569,19,MUTED,BODY,2)
-	label("Arm switch",right,627,22,WHITE if r.calibrated else MUTED)
-	if r.calibrated:
-		label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,627,21,LIME,BOLD,2)
-	label("Record off, then hold the switch on and bind." if r.calibrated else "You can assign an arm switch after calibration.",right,669,19,MUTED,BODY,0,len_x)
-	for i in 3:button(right+i*len_x/3,697,len_x/3-9,48,["off","bind","unbind"][i],["Record off","Bind on","Clear"][i],false,not r.calibrated)
-	var guidance="Calibrate to enable radio input." if r.connected else "Connect your radio before calibration."
-	if r.calibrating:guidance="Keep the arm switch off during calibration."
-	elif r.calibrated:guidance="To arm, lower throttle and center roll, pitch and yaw."
-	label(guidance,right,789,18,MUTED,BODY,0,len_x)
+	if show_udp_axes:
+		if u.is_active():
+			var uv:Vector4=u.sticks
+			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[uv.x,uv.y,uv.z,roundi(100*uv.w)],right,529,16,LIME,MONO,0,len_x)
+		label("Arm switch (CH5)",right,585,22,WHITE if u.is_active() else MUTED)
+		var u_arm:String=("ON" if u.arm_switch_on else ("OFF" if u.arm_switch_safe else "MID")) if u.has_aux_arm() else "Keyboard F"
+		label(u_arm,right+len_x,585,21,LIME if u.is_active() else MUTED,BOLD,2)
+		label("Mode switch (CH6)",right,640,22,WHITE if u.is_active() else MUTED)
+		label("%d µs"%u.aux_mode_us() if u.has_aux_mode() else "—",right+len_x,640,20,LIME if u.is_active() else MUTED,MONO,2)
+		var u_guidance:String="To arm, lower throttle and center roll, pitch and yaw." if u.is_active() else "Enable Wi-Fi Joystick on your ELRS 3.4+ or TBS transmitter."
+		label(u_guidance,right,789,18,MUTED,BODY,0,len_x)
+	else:
+		if r.calibrated:
+			var v=r.sticks
+			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[v.x,v.y,v.z,roundi(100*v.w)],right,529,16,LIME,MONO,0,len_x)
+		label("Deadband",right,569,22,WHITE if r.calibrated else MUTED)
+		if r.calibrated:stepper(right+len_x-287,554,287,"dead","%.1f %%"%(r.deadband*100))
+		else:label("Available after calibration",right+len_x,569,19,MUTED,BODY,2)
+		label("Arm switch",right,627,22,WHITE if r.calibrated else MUTED)
+		if r.calibrated:
+			label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,627,21,LIME,BOLD,2)
+		label("Record off, then hold the switch on and bind." if r.calibrated else "You can assign an arm switch after calibration.",right,669,19,MUTED,BODY,0,len_x)
+		for i in 3:button(right+i*len_x/3,697,len_x/3-9,48,["off","bind","unbind"][i],["Record off","Bind on","Clear"][i],false,not r.calibrated)
+		var guidance="Calibrate to enable radio input." if r.connected else "Connect your radio before calibration."
+		if r.calibrating:guidance="Keep the arm switch off during calibration."
+		elif r.calibrated:guidance="To arm, lower throttle and center roll, pitch and yaw."
+		label(guidance,right,789,18,MUTED,BODY,0,len_x)
 
 func options():
 	title("PILOT VIEW    /    DISPLAY","SETTINGS")
@@ -397,17 +440,19 @@ func controller():
 	preload("res://TuningView.gd").draw(self)
 
 func help():
-	var radio_selected=sim.pilot.input=="radio"
-	title(("VIRTUAL BETAFLIGHT" if sim.fc.active else "KILN ACRO")+"    /    "+("USB RADIO" if radio_selected else "KEYBOARD"),"FLIGHT CONTROLS")
+	var radio_selected=sim.pilot.input in ["radio","udp"]
+	var input_badge:String="WI-FI UDP" if sim.pilot.input=="udp" else ("USB RADIO" if sim.pilot.input=="radio" else "KEYBOARD")
+	title(("VIRTUAL BETAFLIGHT" if sim.fc.active else "KILN ACRO")+"    /    "+input_badge,"FLIGHT CONTROLS")
 	label("G  Watch a line       M  Maps",w-66,181,18,LIME,MONO,2,w-708)
 	label("Hangar shortcuts",w-66,208,18,MUTED,BODY,2,w-708)
 	var start="Release the flight keys. Press F to arm, then tap Space to lift off. Throttle returns near hover."
 	if radio_selected:
 		if sim.radio_active:
-			var bound=sim.rx.bound
+			var is_udp_in:bool=sim.pilot.input=="udp"
+			var bound:bool=sim.udp.has_aux_arm() if is_udp_in else bool(sim.rx.get("bound",false))
 			help_column(66,w*.46,[["Arm","Switch ON" if bound else "F"],["Disarm","Switch OFF or F" if bound else "F"],["Pitch, roll and yaw","Center to arm"],["Direct throttle","Low to arm"]])
-			marker(66,557,"CALIBRATED CHANNELS")
-			label(sim.rx.mapping,66,597,19,WHITE,MONO,0,w*.46-66)
+			marker(66,557,"WI-FI UDP LINK" if is_udp_in else "CALIBRATED CHANNELS")
+			label(sim.udp.status_text() if is_udp_in else str(sim.rx.get("mapping","")),66,597,19,WHITE,MONO,0,w*.46-66)
 			start="Lower throttle and center the other axes. "
 			start+=("Move the arm switch from OFF to ON" if bound else "Press F to arm")+", then raise throttle slowly."
 		else:
