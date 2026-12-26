@@ -36,7 +36,10 @@ func verify_profiles_roundtrip() -> void:
 		expect(idx >= 0, "restored find_class " + cid)
 		if idx >= 0:
 			var a: Dictionary = p2.airframes[idx]
-			expect(Fleet.detect_class(Parts.spec(a.parts)) == cid, "restored detect_class " + cid)
+			p2.index = idx
+			expect(p2.store() and p2.restore() and p2.active().id == a.id, "persist preset selection " + cid)
+			expect(Fleet.detect_class(Parts.spec(p2.active().parts)) == cid, "select restored " + cid)
+			expect(not Fleet.short_label(cid).is_empty(), "preset menu label " + cid)
 
 
 func verify_fleet_and_firmware() -> void:

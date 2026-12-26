@@ -10,7 +10,7 @@ const MAX_HANGAR_BYTES=1024*1024
 const MAX_RADIO_BYTES=1024 # Same limit as the native calibration reader.
 const DEFAULT_OPTIONS={
 	"input":"keys","radio":"","pad":"apron","volume":55,"sticks":true,"osd":true,
-	"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
+	"infinite_battery":false,"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
 	"custom_delay":false,"video_ms":0,"input_ms":0,
 	"fps":false,"active":"k5","launches":0,"daylight":0
 }
@@ -295,6 +295,7 @@ func store():
 	global_settings.active=active().id
 	var options=global_settings.duplicate()
 	# Preserve the last distinct backup when opening an unchanged older save.
+	if not is_same(options.get("infinite_battery"),true):options.erase("infinite_battery")
 	for key in ["daylight","wind_dir","wind_gust"]:
 		if int(options.get(key,0))==0:options.erase(key)
 	var save_udp_mode:String=str(options.get("udp_mode","off")).strip_edges().to_lower()

@@ -106,7 +106,7 @@ func logo(x,y):
 	label("Kiln FPV",x+49,y+27,33,WHITE,HEAD)
 
 func nav(id,text,x,wi):
-	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare","match","parts"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
+	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare","match","parts","aircraft"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
 	var hot=hit(x,23,wi,56,id)
 	if on:glass.select_tab(self,Rect2(x,27,wi,48))
 	elif hot:surface(Rect2(x,27,wi,48),Color("ffffff17"),24)
@@ -219,6 +219,20 @@ func home():
 	label("KILN   /   "+sim.BUILD+"     •     WINDOWS   /   x64",67,h-24,14,Color("d7c8bc"),MONO)
 	label("M    Choose map & launch point       /       ←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
 
+func aircraft_menu():
+	var span=(w-130.+16.)/4.
+	var active_class=Fleet.detect_class(sim.spec)
+	marker(65,135,"PRESETS    /    1 – 4")
+	for i in Fleet.ORDER.size():
+		var cid=Fleet.ORDER[i]
+		var disabled=not sim.saves.allow_write and sim.saves.find_class(cid)<0
+		button(65+i*span,155,span-16.,54,"fleet/"+cid,Fleet.short_label(cid),cid==active_class,disabled)
+	marker(65,255,"SAVED AIRCRAFT    /    PgUp PgDn  Switch build")
+	var pitch=minf(63.,(h-300.)/8.)
+	for i in sim.saves.airframes.size():
+		var a=sim.saves.airframes[i]
+		button(65+(i%4)*span,276+floori(i/4.)*pitch,span-16.,pitch-8.,"saved/"+str(i),a.name,i==sim.saves.index)
+
 func bench():
 	var a=sim.aircraft
 	var s=sim.spec
@@ -226,8 +240,13 @@ func bench():
 	var item=Parts.part(which,a.parts[which])
 	var width=minf(627,w*.403)
 	var status="AUTO-SAVE" if sim.saves.allow_write else "READ ONLY"
-	label("AIRCRAFT   %02d / %02d    •    %s"%[sim.saves.index+1,sim.saves.airframes.size(),status],67,125,15,LIME if sim.saves.allow_write else AMBER,MONO)
-	stepper(65,165,width*.59,"bike",a.name)
+	label("AIRCRAFT  %02d / %02d  •  %s"%[sim.saves.index+1,sim.saves.airframes.size(),status],67,125,15,LIME if sim.saves.allow_write else AMBER,MONO)
+	button(65+width-192,101,192,34,"aircraft","List & presets   /   B")
+	var name_text=a.name
+	if width<627. and BOLD.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x>width*.59-95:
+		name_text=a.name.left(16)+"…"
+	stepper(65,165,width*.59,"bike",name_text)
+	hit(107,144,width*.59-84,42,"aircraft")
 	button(65+width*.61,143,width*.17,44,"rename","Rename")
 	button(65+width*.79,143,width*.21,44,"copy","Duplicate",false,not sim.workshop.can_copy())
 	var row=199.
@@ -250,19 +269,17 @@ func bench():
 	var ww=w-x-65
 	var active_class=Fleet.detect_class(s)
 	marker(x,127,Fleet.badge(active_class)+"    /    "+("HD" if s.hd else "ANALOG"))
-	var fy=218.
-	var fw=(ww-24.)/4.
-	for ci in Fleet.ORDER.size():
-		var cid=Fleet.ORDER[ci]
-		button(x+ci*(fw+8.),fy,fw,36,"fleet/"+cid,Fleet.short_label(cid),cid==active_class,not sim.saves.allow_write and sim.saves.find_class(cid)<0)
-	label("%d g"%roundi(s.grams),x,194,69,WHITE,HEAD)
+	var actions=maxf(x+208.,w-535.)
+	var action_width=(w-66.-actions-22.)/3.
+	label("%d g"%roundi(s.grams),x,194,69,WHITE,HEAD,0,actions-x-10.)
 	var source="PILOT MASS" if a.get("match_data",{}).has("grams") else "ALL-UP WEIGHT"
-	label(source,x+222,185,15,LIME if source=="PILOT MASS" else MUTED,MONO)
-	button(w-535,128,118,44,"match","Match")
-	button(w-242,128,176,44,"accent","Accent color")
-	button(w-406,128,153,44,"compare","Compare")
-	var size_x=minf(ww*.98,(h-386.)*1360./880.)
-	preview(x+(ww-size_x)*.5,h*.5-61-size_x*.3235,size_x)
+	label(source,x+222,194,15,LIME if source=="PILOT MASS" else MUTED,MONO)
+	button(actions,128,action_width,44,"match","Match")
+	button(actions+action_width+11,128,action_width,44,"compare","Compare")
+	button(actions+2*(action_width+11),128,action_width,44,"accent","Accent color")
+	var room=h-468.
+	var size_x=minf(ww*.98,room*1360./880.)
+	preview(x+(ww-size_x)*.5,208.+(room-size_x*880./1360.)*.5,size_x)
 	var y=h-229
 	label("Orbit   /   Drag or Shift + arrows",w-67,y-8,17,MUTED,BODY,2)
 	line(x,y, x+ww,y)
@@ -392,6 +409,13 @@ func radio():
 		elif r.calibrated:guidance="To arm, lower throttle and center roll, pitch and yaw."
 		label(guidance,right,789,18,MUTED,BODY,0,len_x)
 
+func toggle(edge,y,key):
+	var over=hit(edge-162,y-22,162,44,key)
+	var amount=glass.feedback("toggle/"+key,sim.pilot[key])
+	surface(Rect2(edge-79,y-19,78,38),Color("ffffff40").lerp(Color("ed924d"),amount),19)
+	draw_circle(Vector2(edge-60+40*amount,y),17 if over else 15,WHITE)
+	label("On" if sim.pilot[key] else "Off",edge-96,y+7,19,MUTED,BODY,2)
+
 func options():
 	title("PILOT VIEW    /    DISPLAY","SETTINGS")
 	var g=sim.pilot
@@ -399,40 +423,39 @@ func options():
 	var rows=[
 		["Camera tilt","tilt","%d°"%a.tilt],["Horizontal FOV","fov","%d°"%a.fov],
 		["Motor volume","volume","%d %%"%g.volume],
-		["Wind","wind",sim.WindConfig.preset_label(int(g.get("wind",0)))],
-		["Wind heading","wind_dir",sim.WindConfig.dir_label(int(g.get("wind_dir",0)),sim.location)],
-		["Turbulence","wind_gust",sim.WindConfig.gust_label(int(g.get("wind_gust",0)),int(g.get("wind",0)))],
 		["Daylight","daylight",sim.Day.LABELS[g.daylight]],
 		["Graphics","quality",["Low","High","Ultra"][g.quality]],["Frame limit","cap",str(g.limit) if g.limit else "Unlimited"]]
 	var left=65.
 	var right=w*.537
 	var wide=right-152
+	var pitch=minf(59.,(h-390.)/7.)
 	for i in rows.size():
 		var row=rows[i]
-		var y=246+50*i
-		line(left,y+24,left+wide,y+24)
+		var y=246+pitch*i
+		line(left,y+pitch*.5,left+wide,y+pitch*.5)
 		label(row[0],left,y+7,21)
 		stepper(left+wide-303,y,303,row[1],row[2])
+	var battery_y=246+pitch*rows.size()
+	label("Infinite battery (keep sag)",left,battery_y+7,21)
+	toggle(left+wide,battery_y,"infinite_battery")
+	label("Preference only. Battery drain remains active.",left,battery_y+39,17,AMBER,BODY,0,wide)
 	for i in 8:
 		var key=["format","lens","video_fx","latency","osd","sticks","fps","fullscreen"][i]
-		var y=278+59*i
+		var y=246+pitch*i
 		label(["Video system","Lens distortion","Signal effects","Simulated delay","On-screen display","Live sticks","Frame counter","Fullscreen"][i],right,y+8,22)
 		if key=="latency":button(w-432,y-22,190,44,"delay/open","Latency lab   /   L")
 		if i==0:
 			button(w-294,y-22,229,44,key,"HD   /   16∶9" if sim.spec.hd else "Analog   /   4∶3")
 		else:
-			var over=hit(w-227,y-22,162,44,key)
-			var amount=glass.feedback("toggle/"+key,g[key])
-			surface(Rect2(w-144,y-19,78,38),Color("ffffff40").lerp(Color("ed924d"),amount),19)
-			draw_circle(Vector2(w-125+40*amount,y),17 if over else 15,WHITE)
-			label("On" if g[key] else "Off",w-161,y+7,19,MUTED,BODY,2)
-		line(right,y+30,w-65,y+30)
-	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,758,15,LIME,MONO)
-	label("Changing video system matches the camera, VTX and goggles.",left,793,20,MUTED,BODY,0,wide)
-	label(sim.Delay.summary(sim),left,829,19,MUTED,BODY,0,wide)
-	label("SIGNAL EFFECTS",right,758,15,LIME,MONO)
-	label("Simulate breakup from distance and obstacles.",right,793,19,MUTED,BODY,0,w-right-324)
-	label("This affects video only.",right,829,19,MUTED,BODY,0,w-right-324)
+			toggle(w-65,y,key)
+		line(right,y+pitch*.5,w-65,y+pitch*.5)
+	var info=246+pitch*7+54
+	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,info,15,LIME,MONO)
+	label("Changing video system matches the camera, VTX and goggles.",left,info+35,20,MUTED,BODY,0,wide)
+	label(sim.Delay.summary(sim),left,info+71,19,MUTED,BODY,0,wide)
+	label("SIGNAL EFFECTS",right,info,15,LIME,MONO)
+	label("Simulate breakup from distance and obstacles.",right,info+35,19,MUTED,BODY,0,w-right-324)
+	label("This affects video only.",right,info+71,19,MUTED,BODY,0,w-right-324)
 	button(w-297,h-113,232,53,"back","Done",true)
 
 func controller():
@@ -603,6 +626,7 @@ func _draw():
 		"map":sim.map.draw(self)
 		"flight","demo":flight()
 		"bench":bench()
+		"aircraft":aircraft_menu()
 		"parts":sim.part_review.draw(self)
 		"rename":sim.workshop.rename_view(self)
 		"compare":sim.workshop.comparison(self)
@@ -617,14 +641,21 @@ func _draw():
 		var y=32 if sim.page=="flight" else h-94
 		var center=w*.5
 		var width=690
+		var height=49.
 		if sim.page=="home":
 			y=h-220
 		elif sim.page=="map":
-			center=sim.map.chart_rect.get_center().x
-			# Keep the notice between the Drydock and Airfield rows.
+			# Leave the compass clear. Estuary also has a pin at the north
+			# edge, so use the gap between Grandstand and Sail loft there.
+			var chart=sim.map.chart_rect
+			center=chart.get_center().x+32.
+			width=minf(560.,chart.size.x-84.)
+			y=chart.position.y+12.
 			if sim.World.KEYS[sim.location]=="Estuary":
-				y=sim.map.chart_rect.position.y+sim.map.chart_rect.size.y*.79
-			width=minf(560.,sim.map.chart_rect.size.x-20.)
+				center=chart.get_center().x
+				width=minf(560.,chart.size.x-20.)
+				height=minf(height,chart.size.y*.175-38.)
+				y=chart.position.y+chart.size.y*.3625-height*.5
 		elif sim.page in ["options","delay","help"]:
 			y=116
 			center=w-410
@@ -642,8 +673,8 @@ func _draw():
 			y=147
 			width=minf(690.,w-935.)
 			center=w-390.-width*.5
-		tile(center-width*.5,y,width,49,Color("291f1af5"))
-		label(sim.note,center,y+31,19,LIME,BOLD,1,width-26)
+		tile(center-width*.5,y,width,height,Color("291f1af5"))
+		label(sim.note,center,y+height*.5+6.5,19,LIME,BOLD,1,width-26)
 	_draw_trail_status()
 	_update_pointer()
 

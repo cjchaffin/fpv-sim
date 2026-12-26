@@ -86,6 +86,7 @@ func flight(panel, name: String) -> Dictionary:
 	core.configure(spec)
 	core.reset(Vector3(0, .072+maxf(0.,spec.cg.y), 0), 0.)
 	check(absf(core.telemetry().volts-panel.voltage_at(0.)) < .000001, "starting open circuit")
+	var initial_soc: float = core.telemetry().soc
 	var volts := []
 	var states := []
 	var warned := false
@@ -108,6 +109,9 @@ func flight(panel, name: String) -> Dictionary:
 		check(s.tick == elapsed and s.drops == 0 and s.armed == phase[0] and s.firmware, "schedule and arming")
 		volts.append(s.volts)
 		states.append(core.firmware_state().battery)
+	var end: Dictionary = core.telemetry()
+	check(end.mah > 0. and end.soc < initial_soc, "native charge drains under load")
+	check(is_equal_approx(end.soc, initial_soc - end.mah / spec.capacity_mah), "mAh agrees with remaining charge")
 	check(states[0] == 0 and states[5] == 0 and states[6] == 0 and cleared, "low-load recovery")
 	check(volts[4] < volts[3] and volts[5] > volts[4], "sag and recovery")
 	print("%s. %.3f V idle, %.3f V at 70%%, %.3f V at 95%%, %.3f V at cut. States %s. Low %s, critical %s." %

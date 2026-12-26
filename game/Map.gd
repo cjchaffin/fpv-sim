@@ -143,6 +143,18 @@ func location_tabs(d,y,usable):
 		d.label("%02d"%(index+1),x+(9 if tight else 17),y+29,15 if tight else 16,d.INK if selected else d.MUTED,d.MONO)
 		d.label(sim.World.NAMES[index],x+inset,y+30,20 if tight else 22,d.INK if selected else d.WHITE,d.BOLD,0,span-inset-(19 if tight else 26))
 
+func conditions(d,y,width):
+	var g=sim.pilot
+	var rows=[
+		["Wind","wind",sim.WindConfig.preset_label(g.wind)],
+		["Wind heading","wind_dir",sim.WindConfig.dir_label(g.get("wind_dir",0),sim.location)],
+		["Turbulence","wind_gust",sim.WindConfig.gust_label(g.get("wind_gust",0),g.wind)]]
+	var span=(width+24.)/3.
+	for i in rows.size():
+		var x=66.+i*span
+		d.label(rows[i][0],x+(span-24.)*.5,y+17,17,d.LIME,d.BOLD,1)
+		d.stepper(x,y+47,span-24.,rows[i][1],rows[i][2])
+
 func draw(d):
 	var entries=sim.site.meta.pads
 	var chosen=sim.pad_index
@@ -151,21 +163,27 @@ func draw(d):
 	if pad.size()>=9:info=pad.slice(6,9)
 	var northbank=sim.location==0
 	var usable=d.w-132.
-	plan_size=minf(d.h-248.,usable*.462)
+	# The chart and pad list share a bottom strip. The scout and guides
+	# keep the entire column height, including on six-route maps.
+	var column_height=minf(d.h-248.,usable*.462+80.)
+	plan_size=column_height-80.
 	var left=floorf((usable-plan_size-74.)*.44)
 	var x=66.+left+37.
-	var y=(d.h-plan_size)*.5+54.
+	var y=(d.h-column_height)*.5+54.
 	location_tabs(d,y-68.,usable)
 	var right=x+plan_size+37.
 	var width=d.w-right-66.
 	chart_rect=Rect2(x,y,plan_size,plan_size)
-	var gap=minf(51. if northbank else 65.,(plan_size-113.)/entries.size())
+	conditions(d,y+plan_size+10.,x+plan_size-66.)
+	var short_list=plan_size<510. and entries.size()>8
+	var heading=65. if short_list else 111.
+	var gap=minf(51. if northbank else 65.,(plan_size-heading-2.)/entries.size())
 	# Give the long pad list the full column on narrower canvases. The
 	# selected pad's preview remains visible next to the chart.
 	var panorama=not northbank and (entries.size()<=8 or plan_size>=718.)
-	if panorama and entries.size()>4:
-		gap=minf(54.,(plan_size-284.)/entries.size())
-	var first=y+111.
+	if panorama and (entries.size()>4 or plan_size<500.):
+		gap=minf(54.,(plan_size-minf(284.,plan_size*.52))/entries.size())
+	var first=y+heading
 	var pointer=d.pointer
 	hot=-1
 	for i in entries.size():
@@ -173,7 +191,7 @@ func draw(d):
 			hot=i
 			break
 	d.marker(66,y+14,"FREE FLIGHT     /     %02d PADS"%entries.size())
-	d.label("Launch map",63,y+78,63,d.WHITE,d.TITLE,0,left)
+	d.label("Launch map",63,y+(44 if short_list else 78),28 if short_list else 63,d.WHITE,d.TITLE,0,left)
 	d.line(66,first-12,66+left,first-12)
 	for i in entries.size():
 		var top=first+i*gap
@@ -193,10 +211,11 @@ func draw(d):
 		d.marker(66,photo.position.y-14,"AREA VIEW")
 	preview_map(d,entries,chosen)
 	var slots=routes.size()
-	var compact=slots>4 and plan_size<752.
-	var row_step=42. if compact else 52.
-	var replay_top=y+plan_size+5.-row_step*slots
-	var controls=192. if compact else 245.
+	var tight=slots>4 and column_height<570.
+	var compact=column_height<540. or (slots>4 and column_height<752.)
+	var row_step=34. if tight else (42. if compact else 52.)
+	var replay_top=y+column_height+5.-row_step*slots
+	var controls=145. if tight else (192. if compact else 245.)
 	# Reserve the complete launch panel plus a heading above the guides.
 	var area=Rect2(right,y,width,minf(width*.5625,replay_top-y-controls-40.))
 	# Cover the frame even with a wide monitor. Never stretch the view.
@@ -205,21 +224,29 @@ func draw(d):
 	d.tile(right,y,width,32,Color("201914db"))
 	d.label("SCOUT VIEW  %02d"%(chosen+1),right+12,y+21,15,d.LIME,d.MONO)
 	d.label("FPV  %d° tilt / %d° FOV"%[sim.aircraft.tilt,sim.aircraft.fov],right+width-12,y+21,15,d.WHITE,d.MONO,2,width-158)
-	var sy=area.end.y+(25 if compact else 35)
-	d.marker(right,sy,info[0])
-	d.label(str(pad[1]),right-1,sy+(43 if compact else 57),42 if compact else 55,d.WHITE,d.TITLE,0,width)
-	d.label(info[1],right,sy+(72 if compact else 94),20,d.MUTED,d.BODY,0,width)
-	d.label(info[2],right,sy+(96 if compact else 121),20,d.MUTED,d.BODY,0,width)
-	var launch_height=52 if compact else 59
+	if tight:
+		# Share one heading line so all six guides still leave a usable preview.
+		d.label(pad[1],right,area.end.y+31,30,d.WHITE,d.TITLE,0,width-156.)
+		d.label(info[0],right+width,area.end.y+29,15,d.LIME,d.MONO,2,146.)
+		d.label(info[1],right,area.end.y+58,18,d.MUTED,d.BODY,0,width)
+		d.label(info[2],right,area.end.y+80,18,d.MUTED,d.BODY,0,width)
+	else:
+		var sy=area.end.y+(25 if compact else 35)
+		d.marker(right,sy,info[0])
+		d.label(str(pad[1]),right-1,sy+(43 if compact else 57),42 if compact else 55,d.WHITE,d.TITLE,0,width)
+		d.label(info[1],right,sy+(72 if compact else 94),20,d.MUTED,d.BODY,0,width)
+		d.label(info[2],right,sy+(96 if compact else 121),20,d.MUTED,d.BODY,0,width)
+	var launch_height=45 if tight else (52 if compact else 59)
 	d.button(right,area.end.y+controls-launch_height,width,launch_height,"launch","Fly here     /     Enter",true)
 	var coords="EAST  %+.1f m     NORTH  %+.1f m"%[pad[2],-pad[4]]
 	if not northbank:
 		coords="HEIGHT  %.1f m     HDG  %03d°     "%[pad[3],posmod(roundi(pad[5]),360)]+coords
 	# Reserve the full instrument readout, including three-digit heights
 	# and signed coordinates, before fitting the keyboard hints.
-	var readout=d.label(coords,d.w-66,d.h-22,15,d.MUTED,d.MONO,2)
+	var narrow=d.w<1450.
+	var readout=d.label(coords,d.w-66,d.h-22,13 if narrow else 15,d.MUTED,d.MONO,2)
 	var keys="Tab  Switch map  /  ↑ ↓  Pad  /  Click pin"
-	if slots>4:keys="Tab  Map  /  ↑ ↓  Pad  /  Click pin"
+	if slots>4 or narrow:keys="Tab  Map  /  ↑ ↓  Pad  /  Click pin"
 	var shortcuts=PackedStringArray()
 	for i in slots:
 		var start_pad=0
@@ -239,7 +266,9 @@ func draw(d):
 		d.label(Flights.NAMES[i] if northbank else routes[i].title,right+49,top+31,21,d.WHITE,d.BOLD,0,width-218)
 		d.label("PAD %02d  ·  %.1f s"%[start_pad,routes[i].DURATION_MS*.001],right+width-15,top+30,15,d.MUTED,d.MONO,2)
 	if not shortcuts.is_empty():keys+="   /   "+"  ".join(shortcuts)+"    Watch a line"
-	d.label(keys+"   /   M  Back",66,d.h-22,15,d.MUTED,d.MONO,0,usable-readout-32.)
+	keys+="   /   M  Back"
+	if narrow:keys=" ".join(keys.split(" ",false))
+	d.label(keys,66,d.h-22,15,d.MUTED,d.MONO,0,usable-readout-32.)
 
 func preview_map(d,entries,chosen):
 	var x=chart_rect.position.x

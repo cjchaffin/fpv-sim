@@ -101,6 +101,7 @@ func make_fixture(minor: int, writer: bool) -> void:
 
 func inspect_options(p, minor: int) -> void:
 	var expected: Dictionary = original(minor).options
+	expected.infinite_battery = false
 	if minor == 5:
 		expected.daylight = 0
 	check(p.global_settings == expected, "global options including lens effect and daylight")

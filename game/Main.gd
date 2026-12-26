@@ -442,14 +442,17 @@ func abort_copy():
 	saves.abort_copy()
 	rebuild()
 
+func select_saved(index:int):
+	if index==saves.index or index<0 or index>=saves.airframes.size():return
+	saves.index=index
+	rebuild()
+	if not saves.store():notify(saves.warning)
+
 func select_fleet(class_id:String):
 	var key=Fleet.normalize_class(class_id)
 	var existing=saves.find_class(key)
 	if existing>=0:
-		if saves.index!=existing:
-			saves.index=existing
-			rebuild()
-			if not saves.store():notify(saves.warning)
+		select_saved(existing)
 		return
 	if fc.port or saves.copying() or not saves.allow_write:
 		notify("Cannot add a fleet class while the hangar is busy or read only.")
@@ -1142,6 +1145,9 @@ func _input(event):
 				elif page=="home":open_menu("radio")
 			KEY_B:
 				if page=="home":open_menu("bench")
+				elif page=="bench" and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):action("aircraft")
+			KEY_PAGEUP,KEY_PAGEDOWN:
+				if page=="aircraft":action("bike+" if event.keycode==KEY_PAGEDOWN else "bike-")
 			KEY_M:
 				if page=="home":open_menu("map")
 				elif page=="map":navigate("home")
@@ -1152,8 +1158,10 @@ func _input(event):
 				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					set_aux(1000+500*(event.keycode-KEY_7))
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:
-				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-					demo.begin(event.keycode-KEY_1)
+				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+					var index=event.keycode-KEY_1
+					if page=="map":demo.begin(index)
+					elif page=="aircraft" and index<Fleet.ORDER.size():action("fleet/"+Fleet.ORDER[index])
 			KEY_G:
 				if page=="home" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					action("watch")
@@ -1291,8 +1299,17 @@ func action(id:String):
 		tuning.press(id.substr(2))
 		return
 	if page=="fc" and id not in ["fullscreen","fc"] and not tuning.can_leave():return
+	if id.begins_with("saved/"):
+		if page!="aircraft":return
+		navigate("bench")
+		select_saved(id.trim_prefix("saved/").to_int())
+		return
 	if id.begins_with("fleet/"):
-		select_fleet(id.trim_prefix("fleet/"))
+		var cid=id.trim_prefix("fleet/")
+		if page=="aircraft":
+			if not saves.allow_write and saves.find_class(cid)<0:return
+			navigate("bench")
+		select_fleet(cid)
 		return
 	if id.begins_with("slot"):
 		slot=id.substr(4).to_int()
@@ -1305,7 +1322,7 @@ func action(id:String):
 		"home","back":
 			if page=="pause":reset_craft()
 			if id=="back" and page=="delay":navigate("options")
-			else:navigate("bench" if id=="back" and page in ["rename","compare"] else "home")
+			else:navigate("bench" if id=="back" and page in ["rename","compare","aircraft"] else "home")
 			if not saves.store():notify(saves.warning)
 		"launch":launch()
 		"practice":
@@ -1356,7 +1373,11 @@ func action(id:String):
 			var copied=begin_copy() and commit_copy()
 			notify("Saved a separate copy." if copied else copy_error)
 			return
+		"aircraft":
+			if page=="bench":navigate("aircraft")
+			return
 		"bike-","bike+":
+			if page=="aircraft":navigate("bench")
 			saves.index=posmod(saves.index+dir,saves.airframes.size())
 			rebuild()
 		"tilt-","tilt+":
@@ -1385,6 +1406,8 @@ func action(id:String):
 			elif select_part("camera",camera_id):
 				notify("%s camera, VTX and goggles   /   %d° tilt   /   %d° FOV"%["HD" if spec.hd else "Analog",aircraft.tilt,aircraft.fov])
 			return
+		# Preference only until KilnCore can hold charge independently of sag.
+		"infinite_battery":pilot.infinite_battery=not pilot.infinite_battery
 		"lens":pilot.lens=not pilot.lens
 		"video_fx":pilot.video_fx=not pilot.video_fx
 		"latency":

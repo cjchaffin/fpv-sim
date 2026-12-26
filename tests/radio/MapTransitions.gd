@@ -106,6 +106,73 @@ func check_link():
 	g.action("back")
 	print("MAP_LINK verified bundle and loopback lifecycle ",passed)
 
+func has_target(id):
+	for t in g.deck.targets:
+		if t[1]==id:return true
+	return false
+
+func battery_trace():
+	g.rebuild()
+	var trace=[]
+	for phase in [[false,0.,40],[true,0.,12],[true,.6,35]]:
+		for i in phase[2]:
+			g.core.tick(.01,Vector4(0,0,0,phase[1]),phase[0],false)
+		var t=g.core.telemetry()
+		trace.append([t.volts,t.amps,t.mah,t.soc,t.armed])
+	expect(trace[2][4] and trace[2][0]<trace[0][0] and trace[2][2]>trace[0][2] and trace[2][3]<trace[0][3],"native sag and drain")
+	return trace
+
+func check_settings():
+	g.action("options")
+	await redraw()
+	for id in ["wind","wind_dir","wind_gust"]:
+		expect(not has_target(id+"-") and not has_target(id+"+"),"no Settings stepper "+id)
+	expect(not g.pilot.infinite_battery,"real drain by default")
+	var baseline=battery_trace()
+	var spec=g.spec.duplicate(true)
+	click(target("infinite_battery"))
+	var reader=Profiles.new()
+	expect(g.pilot.infinite_battery and reader.restore() and reader.global_settings.infinite_battery,"battery preference enabled and saved")
+	expect(battery_trace()==baseline and g.spec==spec,"preference leaves flight spec, drain and sag unchanged")
+	click(target("infinite_battery"))
+	expect(not g.pilot.infinite_battery and reader.restore() and not reader.global_settings.infinite_battery,"battery preference disabled and saved")
+	g.reset_craft()
+	tap(KEY_ESCAPE)
+
+func check_aircraft():
+	tap(KEY_B)
+	await redraw()
+	for cid in g.Fleet.ORDER:
+		expect(not has_target("fleet/"+cid),"no separate Workbench preset "+cid)
+	click(target("aircraft"))
+	expect(g.page=="aircraft" and g.deck.targets.is_empty(),"aircraft menu clears Workbench targets")
+	g.saves.allow_write=false
+	await redraw()
+	expect(has_target("fleet/freestyle5") and not has_target("fleet/micro3"),"read-only presets limited to saved classes")
+	tap(KEY_1)
+	expect(g.page=="aircraft" and g.saves.airframes.size()==1,"keyboard respects disabled preset")
+	g.saves.allow_write=true
+	tap(KEY_ESCAPE)
+	expect(g.page=="bench","escape closes selector")
+	for cid in g.Fleet.ORDER:
+		tap(KEY_B)
+		await redraw()
+		click(target("fleet/"+cid))
+		expect(g.page=="bench" and g.Fleet.detect_class(g.spec)==cid and g.fc.active,"select preset "+cid)
+		if cid!="freestyle5":expect(g.fc.p==g.Fleet.info(cid).pid.p,"class tune "+cid)
+	tap(KEY_B)
+	tap(KEY_1)
+	expect(g.page=="bench" and g.Fleet.detect_class(g.spec)=="micro3" and g.saves.airframes.size()==4,"keyboard reuses saved preset")
+	tap(KEY_B)
+	await redraw()
+	click(target("saved/0"))
+	expect(g.page=="bench" and g.aircraft.id=="k5","return to saved K5")
+	tap(KEY_PAGEDOWN)
+	expect(g.saves.index==1,"next saved build")
+	tap(KEY_PAGEUP)
+	expect(g.saves.index==0,"previous saved build")
+	tap(KEY_ESCAPE)
+
 func check_map():
 	tap(KEY_M)
 	await redraw()
@@ -154,7 +221,20 @@ func configure_pilot():
 	g.select_part("battery","rl5")
 	for id in ["tilt+","fov-","back","fc","t/rate_01+","t/save","t/battery","t/power/warn+","t/save","back"]:
 		g.action(id)
-	for id in ["options","latency","wind+","osd","sticks","back"]:g.action(id)
+	for id in ["options","latency","osd","sticks","back"]:g.action(id)
+	tap(KEY_M)
+	await redraw()
+	for key in ["wind","wind_dir","wind_gust"]:
+		click(target(key+"+"))
+		expect(g.pilot[key]==1,"increase "+key)
+		click(target(key+"-"))
+		expect(g.pilot[key]==0,"decrease "+key)
+		click(target(key+"+"))
+	var reader=Profiles.new()
+	expect(reader.restore() and reader.global_settings.wind==1 and reader.global_settings.wind_dir==1 and reader.global_settings.wind_gust==1,"map conditions saved")
+	var env=g.WindConfig.compute(1,1,1,g.location)
+	expect(g.page=="map" and g.spec.wind==env.wind and g.spec.gust==env.gust,"live wind spec")
+	tap(KEY_M)
 	expect(g.aircraft.id!="k5" and not g.spec.hd and g.fc.srate.x==71 and g.fc.warn==351,"distinct analog aircraft and pilot tune")
 	var preset=await calibrate()
 	sample("0 0 0 0 -1 0 0")
@@ -407,6 +487,8 @@ func exercise():
 		quit(1)
 		return
 	if "--link" in OS.get_cmdline_user_args():await check_link()
+	await check_settings()
+	await check_aircraft()
 	await check_map()
 	await configure_pilot()
 	await check_lines()
