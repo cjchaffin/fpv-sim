@@ -1,5 +1,5 @@
 extends RefCounted
-## The three introductory lines start facing north on level pads. Fly one
+## The introductory lines start facing north on level pads. Fly one
 ## repeatable throttle and pitch sequence through each set of landmarks.
 ## These are synthetic stick inputs. The virtual controller computes the pose.
 const Tape=preload("res://lines/StickTape.gd")
@@ -27,7 +27,12 @@ const LINES={
 	"Meridian":["Meridian/ribbon","Art walk",11900,[
 		[0,"Lift over the centre stripe"],[2400,"Align the three rings"],
 		[5200,"Hold height through the sculpture"],[6700,"Aim below the lowest bridge"],
-		[9400,"Keep the towers either side"],[10400,"Skim below the elevated track"]]]
+		[9400,"Keep the towers either side"],[10400,"Skim below the elevated track"]]],
+	"Violet":["Violet/prism","Prism pass",15300,[
+		[0,"Lift from Prism Walk"],[2200,"Line up the folded lights"],
+		[5450,"Hold the centre through all three"],[6900,"Fly under the skyrail"],
+		[8700,"Thread the sunburst"],[11100,"Aim through the low arch"],
+		[13700,"Leave room to brake"]]]
 }
 var PAD:String
 var title:String

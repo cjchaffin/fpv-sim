@@ -3,12 +3,26 @@ extends RefCounted
 ## Location builds return pilot metadata only. Replay requests stop before
 ## activation of the virtual controller.
 const Flights=preload("res://FlightDemo.gd")
-const REPLAY_PADS={"Northbank":[1,9,11],"Tideway":[1,3],"Mesa":[1,4],"Meridian":[1,2]}
+const REPLAY_PADS={"Northbank":[1,9,11],"Tideway":[1,3],"Mesa":[1,4],"Meridian":[1,2],"Violet":[1,2]}
+const VIOLET_PADS=[["Violet/prism","Prism Walk"],["Violet/spire","Spire roof"],
+	["Violet/arcade","Night market"],["Violet/orbit","Orbit deck"]]
 
 class Picker extends RefCounted:
 	var picks=[]
 	func begin(i):
 		picks.append(i)
+
+func tabs(suite):
+	var sim=suite.sim
+	var deck=suite.deck
+	var edge=0.
+	for index in sim.World.NAMES.size():
+		var name=sim.World.NAMES[index]
+		var tab=deck.rect_for("location/"+str(index))
+		suite.expect(tab.has_area() and tab.position.x>edge and tab.end.x<=deck.size.x,"Separate tab "+name)
+		suite.expect(deck.label_in(name,tab).has_area() and deck.label_in("%02d"%(index+1),tab).has_area(),"Full tab label "+name)
+		edge=tab.end.x
+	suite.expect(not deck.has_action("location/"+str(sim.World.NAMES.size())),"No extra map tab")
 
 func map_rows(suite,single=false):
 	var sim=suite.sim
@@ -50,6 +64,9 @@ func map_rows(suite,single=false):
 		var tape=sim.map.routes[i]
 		var number=numbers[i]
 		suite.expect(sim.site.meta.pads[number-1][0]==tape.PAD,"Demo pad for "+tape.PAD)
+		if sim.World.KEYS[sim.location]=="Violet":
+			suite.expect(tape.title==["Prism pass","Neon chute"][i],"Violet demo title "+str(i+1))
+			suite.expect(tape.DURATION_MS>0 and (i!=0 or tape.DURATION_MS==15300),"Violet demo duration "+str(i+1))
 		var badge=deck.label_in(str(i+1),Rect2(row.position+Vector2(12,11),Vector2(25,25)))
 		var title=deck.label_in(Flights.NAMES[i] if northbank else tape.title,row)
 		var meta=deck.label_in("PAD %02d  ·  %.1f s"%[number,tape.DURATION_MS*.001],row)
@@ -72,6 +89,10 @@ func pad_controls(suite,i):
 		if entry[0].has_point(current):hits.append(entry[1])
 	suite.expect(hits==["pin/"+str(i)] and deck.label_in(pad[1],row).has_area(),"Selectable pin and row "+pad[0])
 	suite.expect(sim.pad_index==i and sim.World.for_pad(pad[0])==sim.location,"Map pad "+pad[0])
+	if sim.World.KEYS[sim.location]=="Violet":
+		suite.expect(pad.slice(0,2)==VIOLET_PADS[i],"Violet pad ID and name "+str(i+1))
+		var pitch=pad[9] if pad.size()>9 else 8.
+		suite.expect(absf(sim.map.preview.rotation_degrees.x-pitch)<.001,"Scout pitch "+pad[0])
 	suite.expect(sim.map.preview.position.is_equal_approx(sim.site.point(pad,2)+Vector3.UP*1.66),"Scout position "+pad[0])
 	var yaw=sim.map.preview.rotation_degrees.y
 	suite.expect(absf(wrapf(yaw+pad[5],-180.,180.))<.001,"Compass and scout agree "+pad[0])
@@ -211,6 +232,56 @@ func transition(suite,index):
 	suite.key(KEY_M)
 	suite.expect(sim.page=="map" and sim.location==next,"Return from editor to "+name)
 
+func city_wrap(suite):
+	var sim=suite.sim
+	var deck=suite.deck
+	# A missing fifth site must not silently replace the pilot's current map.
+	var city=sim.core.maps.Violet
+	sim.core.maps.erase("Violet")
+	var before=sim.site
+	suite.key(KEY_TAB,true)
+	suite.expect(sim.location==0 and sim.site==before and "Violet City" in sim.note,"Missing city on reverse wrap")
+	sim.core.maps.Violet=city
+	suite.key(KEY_TAB,true)
+	suite.expect(sim.location==4 and sim.note=="","Reverse wrap retries the fifth site")
+	sim.map.here(3)
+	var saved=sim.Profiles.new(sim.saves.file_path)
+	suite.expect(saved.restore() and saved.global_settings.pad=="Violet/orbit" and sim.World.for_pad(saved.global_settings.pad)==4,
+		"Orbit deck reloads by namespaced ID")
+	await suite.draw_page("map")
+	var old_targets=[]
+	for id in ["launch","play/0","play/1","pin/2","location/1"]:
+		old_targets.append(deck.rect_for(id).get_center())
+	var replay=sim.demo
+	var picker=Picker.new()
+	sim.demo=picker
+	var original=FileAccess.get_file_as_bytes(sim.saves.file_path)
+	var backup=FileAccess.get_file_as_bytes(sim.saves.file_path+".bak")
+	var warning=sim.saves.warning
+	sim.saves.warning="Hangar storage unavailable. Temporary Acro only."
+	sim.saves.allow_write=false
+	# Several keys and a click can arrive before the next draw. Ignore every
+	# target from the previous layout, including the launch and demo buttons.
+	for reverse in [false,true]:
+		for step in 5:
+			var target=posmod(4+(-1 if reverse else 1)*(step+1),5)
+			suite.key(KEY_TAB,reverse)
+			for old in old_targets:deck.activate(old)
+			suite.expect(sim.location==target and sim.site.location==target and deck.targets.is_empty(),"Rapid map change "+str(target))
+			suite.expect(sim.pilot.pad==("Violet/orbit" if target==4 else sim.site.meta.pads[0][0]),"Restore pad on rapid map change")
+			suite.expect(not sim.launched and picker.picks.is_empty() and sim.page=="map","Ignore stale map buttons")
+	sim.demo=replay
+	await notice(suite,sim.saves.warning)
+	suite.key(KEY_UP)
+	suite.expect(sim.pilot.pad=="Violet/arcade" and FileAccess.get_file_as_bytes(sim.saves.file_path)==original and
+		FileAccess.get_file_as_bytes(sim.saves.file_path+".bak")==backup,"Read-only city keeps both saved generations")
+	sim.saves.allow_write=true
+	sim.saves.warning=warning
+	sim.map.here(1)
+	suite.expect(sim.note=="" and saved.restore() and saved.global_settings.pad=="Violet/spire","Spire roof retry saved")
+	suite.key(KEY_TAB)
+	suite.expect(sim.location==0 and sim.pad_index==0 and sim.pilot.pad=="apron","Forward wrap to Northbank")
+
 func run(suite):
 	var sim=suite.sim
 	var deck=suite.deck
@@ -227,6 +298,7 @@ func run(suite):
 	sim.pad_index=0
 	sim.last_pad.clear()
 	sim.navigate("map")
+	suite.expect(sim.World.KEYS==REPLAY_PADS.keys() and sim.World.NAMES.size()==5 and sim.World.NAMES[4]=="Violet City","Five location order")
 	var min_gap=INF
 	for index in sim.World.KEYS.size():
 		var pads=sim.site.meta.pads
@@ -234,6 +306,7 @@ func run(suite):
 		for i in pads.size():
 			sim.aircraft.fov=[75,118,150][i%3]
 			await suite.draw_page("map")
+			if i==0:tabs(suite)
 			suite.expect(deck.has_phrase("SCOUT VIEW  %02d"%(i+1)),"Scout view")
 			suite.expect(deck.has_phrase("FPV  25° tilt / %d° FOV"%sim.aircraft.fov),"Actual FPV angles")
 			min_gap=minf(min_gap,map_rows(suite))
@@ -242,6 +315,7 @@ func run(suite):
 		if index!=0:await limited_routes(suite)
 		await save_retry(suite)
 		await transition(suite,index)
+	await city_wrap(suite)
 	print("Map %s minimum footer gap %.1f"%[deck.size,min_gap])
 	sim.aircraft.fov=118
 	suite.key(KEY_M)

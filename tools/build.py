@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCATIONS = ('Northbank', 'Tideway', 'Mesa', 'Meridian')
+LOCATIONS = ('Northbank', 'Tideway', 'Mesa', 'Meridian', 'Violet')
 SITE = ('Northbank-canopy.png', 'Northbank-ground.site') + tuple(
     name + suffix for name in LOCATIONS for suffix in ('.site', '-light.site'))
 GAME_TYPES = {'.gd','.gdshader','.gdextension','.godot','.tscn','.tres','.res','.ttf',

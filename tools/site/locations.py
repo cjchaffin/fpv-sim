@@ -1,10 +1,10 @@
-"""Bake the three free-flight locations, independently of Northbank."""
+"""Bake the additional free-flight locations, independently of Northbank."""
 import argparse
 from importlib import import_module
 from pathlib import Path
 from works import Works
 
-LOCATIONS = {"Tideway": "tideway", "Mesa": "mesa", "Meridian": "meridian"}
+LOCATIONS = {"Tideway": "tideway", "Mesa": "mesa", "Meridian": "meridian", "Violet": "violet"}
 
 
 def make_site(key, seed):

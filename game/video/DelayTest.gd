@@ -216,6 +216,10 @@ func other_locations(sim):
 				return
 			var tick=sim.state.tick
 			expect(sim.demo.run.PAD==route.PAD and sim.Delay.title(sim.demo,sim.demo.run)==route.title,key+" correct line")
+			expect(tick==sim.Delay.CATCHES.get(route.PAD,-1),key+" authored replay moment")
+			if route.PAD=="Violet/spire":
+				expect(tick==10260 and sim.inspection.angle(35)>10. and sim.inspection.distance(35)>.9,"Violet catch in motion")
+				print("DELAY_NEON ",tick," ms 35 ms ",sim.inspection.distance(35)," m ",sim.inspection.angle(35)," deg")
 			expect(sim.demo.paused and tick>120 and tick<route.DURATION_MS and sim.state.contacts==0 and sim.state.drops==0,key+" stopped in flight")
 			expect(sim.inspection.age==35 and sim.state.camera_lag==0 and sim.state.control_lag==0,key+" undelayed recording")
 			await shot(sim,key+"-"+str(sim.demo.index))
@@ -235,10 +239,26 @@ func other_locations(sim):
 	sim.select_location(0)
 	sim.navigate("delay")
 
+func finish(sim):
+	sim.set_process(false)
+	sim.set_process_input(false)
+	# Returning from inspection may already have cleared sim.playback.
+	# The stream stays alive until the mixer also retires older voices.
+	var stream_id=sim.player.stream.get_instance_id() if sim.player.stream else 0
+	sim._stop_sound()
+	sim.player.stream=null
+	if stream_id:
+		var deadline=Time.get_ticks_msec()+500
+		while is_instance_id_valid(stream_id) and Time.get_ticks_msec()<deadline:
+			await sim.get_tree().process_frame
+		expect(not is_instance_id_valid(stream_id),"released latency mixer queue")
+	print("KILN_DELAY ",checks," checks ",("PASS" if failures.is_empty() else "FAIL"))
+	end(sim)
+
 func run(sim):
 	if not sim.fc.active or sim.saves.airframes.size()!=1:
 		expect(false,"new isolated firmware profile required")
-		end(sim)
+		await finish(sim)
 		return
 	sim.set_process(false)
 	expect(not sim.pilot.latency and sim.spec.camera_lag==0 and sim.spec.control_lag==0,"opt in")
@@ -330,7 +350,7 @@ func run(sim):
 		hit(sim,"delay/watch/"+cue[0])
 		if not sim.inspection:
 			expect(false,"stock preview opened")
-			end(sim)
+			await finish(sim)
 			return
 		var view=sim.inspection
 		var tick=sim.state.tick
@@ -380,5 +400,4 @@ func run(sim):
 	await other_locations(sim)
 	await replay(sim)
 	await free_flight(sim)
-	print("KILN_DELAY ",checks," checks ",("PASS" if failures.is_empty() else "FAIL"))
-	end(sim)
+	await finish(sim)

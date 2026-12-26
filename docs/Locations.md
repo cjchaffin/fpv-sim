@@ -1,6 +1,6 @@
 # Flight locations
 
-Close any running copy of Kiln before starting [Kiln FPV 0.4.3](../outputs/Play/0.4.3/Kiln.exe) on Windows. All versions share your pilot profile. For a first flight, try **Red Mesa → Sunset Arch**. Look through the first arch for the railway opening and the second arch beyond it.
+Close any running copy of Kiln before starting [Kiln FPV 0.4.4-night](../outputs/Play/0.4.4-night/Kiln.exe) on Windows. All versions share your pilot profile. For a first flight, try **Red Mesa → Sunset Arch**. Look through the first arch for the railway opening and the second arch beyond it.
 
 In **Free flight**, press **M** or click **Maps**. Click a location across the top or use **Tab** and **Shift+Tab** to cycle. Pick a numbered pin or use the arrow keys, then press **Enter**. You start disarmed. On keyboard, release the flight keys, press **F** when ready and tap **Space** to lift. **R** resets on the same pad.
 
@@ -9,6 +9,21 @@ Press **1** on any new map to watch a stock K5 fly the first pad’s line. From 
 The guided flights start with a clear video link. Press **B** during a line to preview simulated signal loss behind obstacles. Press it again to clear the picture. This leaves your free-flight setting alone.
 
 Each location has a separate 500 m square flight area. To change locations from flight, press **Esc**, choose **Return to hangar**, then press **M**. The map remembers each location’s last pad during a session. At the next start, Kiln returns to the last location and pad you selected. Existing Northbank selections still work.
+
+## Violet City
+
+**1 · Prism pass · Pad 01 · 15.3 seconds.** Aim along the double stripe. Keep low as you fly beneath the rail, then pass through the amber sunburst and the north arch.
+
+**2 · [Neon chute](VioletDive.md) · Pad 02 · 22.2 seconds.** Start on a roof 112 m above the avenue. Roll into the shaft between the spires, pull through the gap under the skybridge and line up the three fins beyond the rail. Tap **Tab** during the pull to see the pitch change more clearly.
+
+| Pad | Line |
+| --- | --- |
+| Prism Walk | Fly north along the avenue through the glowing folds. |
+| Spire roof | Head east, roll into the shaft and recover facing south. |
+| Night market | Use the rows of lanterns to judge the low cross aisle toward the train. |
+| Orbit deck | Climb through the upright rings or dive through the centre of the observatory. |
+
+See the [city guide](Violet.md) for alternate lines. To compare a delayed and current view of the catch, use the [latency lab](Latency.md) with Violet City selected.
 
 ## Tideway Docks
 
@@ -57,11 +72,11 @@ The original [11 launch pads](Northbank.md) and the three stock K5 flights remai
 
 ## Rebuild and check
 
-The [Windows build](Building.md) generates these original sites from `tools/site/tideway.py`, `mesa.py` and `meridian.py`. The default seed is 198604. The three first passes use the same synthetic northbound stick sequence in [Approach.gd](../game/lines/Approach.gd), with separate durations and cues. Each location has its own collision mesh and skylight bake. The material scans and foliage atlas are shared. The water shader animates reflected light over fixed collision geometry. The diagrams on the map and the pad views render the active site.
+The [Windows build](Building.md) generates these original sites from `tools/site/tideway.py`, `mesa.py`, `meridian.py` and `violet.py`. The default seed is 198604. The four first passes use the same synthetic northbound stick sequence in [Approach.gd](../game/lines/Approach.gd), with separate durations and cues. Each location has its own collision mesh and skylight bake. The material scans and foliage atlas are shared. The water shader animates reflected light over fixed collision geometry. The diagrams on the map and the pad views render the active site.
 
 From the checkout, run `python -B tests/site/locations_check.py` and repeat with `--seed 42`. These checks repeat each generation and sweep the solid geometry in both directions. They include support below each pad and clear space above it.
 
-To replay the six lines on the three new maps at five simulated frame schedules, point the headless editor at the imported scratch project. The tests use volatile controller state and synthetic sticks. This block redirects test data to the work folder and restores your shell’s environment on exit. The final check tries failed switches and validates the launch space on all four sites.
+To replay the eight lines outside Northbank at five simulated frame schedules, point the headless editor at the imported scratch project. The tests use volatile controller state and synthetic sticks. This block redirects test data to the work folder and restores your shell’s environment on exit. The final check tries failed switches and validates the launch space on all five sites.
 
 ```powershell
 & {
@@ -78,6 +93,8 @@ To replay the six lines on the three new maps at five simulated frame schedules,
             & "$work\engine\Godot_v4.8-stable_win64_console.exe" --headless --path "$work\sim-bf" --log-file "$work\$name.log" --script $scriptPath
             if ($LASTEXITCODE) { throw "Replay failed for $name" }
         }
+        python -B tests/site/violet_dive.py $work
+        if ($LASTEXITCODE) { throw 'Neon chute failed' }
         python -B tests/site/switching.py $work
         if ($LASTEXITCODE) { throw 'Location switch failed' }
     } finally {
@@ -96,16 +113,16 @@ python -B tools/run.py $work restore --exe $exe --clean-path --user maptest -- -
 if ($LASTEXITCODE) { throw 'Map restoration failed' }
 ```
 
-Use `--shots --location=Mesa --views=mesa_sun,mesa_rail` after the runner’s `--` separator to inspect the desert. Other location keys are `Tideway`, `Meridian` and `Northbank`. The generated files, screenshots, controller data and logs belong in scratch.
+Use `--shots --location=Mesa --views=mesa_sun,mesa_rail` after the runner’s `--` separator to inspect the desert. Other location keys are `Tideway`, `Meridian`, `Violet` and `Northbank`. Use `--location=Violet --views=prism,spire,bridge,arcade,orbit` with `--shots` to check the night lighting. The generated files, screenshots, controller data and logs belong in scratch.
 
-## Measure all nine flights
+## Measure all eleven flights
 
 Set `$work` to the absolute local work folder outside the checkout and `$exe` to the full path of the tested Windows executable. Close any running copy first. Use a new short prefix for each pass. The runner redirects pilot files and logs into scratch. Wait for each location to finish before starting another graphics test.
 
 ```powershell
-$prefix = 'b43'
+$prefix = 'b44'
 $index = 0
-foreach ($site in 'Northbank','Tideway','Mesa','Meridian') {
+foreach ($site in 'Northbank','Tideway','Mesa','Meridian','Violet') {
     $index += 1
     $tag = "$prefix-$site"
     python -B tools/run.py $work $tag --exe $exe --user "$prefix$index" --clean-path --real-audio --seconds 150 --size 1920x1080 -- --benchmark "--location=$site"
@@ -116,6 +133,10 @@ foreach ($site in 'Northbank','Tideway','Mesa','Meridian') {
 ```
 
 ## Local build record
+
+### 2026-12-26 07:08 UTC · Five locations in 0.4.4-night
+
+The Windows package came from `kiln-044-c`. See the [eleven flight timings, restart checks and limitations](Night-Flights.md) or watch the [avenue and tower runs](../outputs/Footage/Violet-City-0.4.4-night.mp4) locally. All four earlier areas retain their starting points.
 
 ### 2026-12-26 06:12 UTC · Nine flights in 0.4.3
 

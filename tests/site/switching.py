@@ -11,11 +11,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def fixture(kind):
-    y = 0.0 if kind == 'start' else 2.0
+    y = {'start': 0.0, 'violet': 88.0}.get(kind, 2.0)
     pad = ['Mesa/test', 'Test pad', 0, y + .072, 0, 0, 'LINE', 'Fly above the floor.', 'Return here.']
-    meta = {'seed': 1, 'tests': [['support', 0, 3, 0, 0, -2, 0, .02, False]],
-            'views': [['start', 0, 3, 0, 0, 3, -1, 60]], 'pads': [pad], 'labels': []}
-    if kind == 'meta':
+    meta = {'seed': 1, 'tests': [['support', 0, y+3, 0, 0, y-2, 0, .02, False]],
+            'views': [['start', 0, y+3, 0, 0, y+3, -1, 60]], 'pads': [pad], 'labels': []}
+    if kind == 'violet':
+        pad[0:2] = ['Violet/test', 'Test roof']
+    elif kind == 'meta':
         meta = []
     elif kind == 'namespace':
         pad[0] = 'Meridian/other'
@@ -85,7 +87,7 @@ def main():
     script = Path(__file__).with_name('SiteSwap.gd').resolve()
     with tempfile.TemporaryDirectory(dir=work, prefix='site-swap-') as temp:
         folder = Path(temp)
-        for name in ('start', 'finish', 'short', 'meta', 'namespace', 'duplicate', 'marker', 'frame',
+        for name in ('start', 'finish', 'violet', 'short', 'meta', 'namespace', 'duplicate', 'marker', 'frame',
                      'empty', 'probe', 'unsupported', 'blocked', 'batch', 'indices', 'nonfinite',
                      'decoration', 'extra', 'truncated', 'normal', 'uv', 'color', 'rotor', 'wide', 'body',
                      'turned', 'mirrored'):

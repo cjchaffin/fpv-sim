@@ -26,8 +26,21 @@ func expect(value,description):
 		print("SWAP FAIL ",description)
 
 func floor_at(y):
-	var t=core.sweep(Vector3(.25,4,-.1),Vector3(.25,-4,-.1),0.)
-	return absf(4.-8.*t-y)<.00001
+	var t=core.sweep(Vector3(.25,y+4,-.1),Vector3(.25,y-4,-.1),0.)
+	return absf(4.-8.*t)<.00001
+
+func city_swap(cases,index):
+	# Verify the namespace even if the other file is perfectly flyable.
+	# Different floor heights expose a stale or prematurely committed tree.
+	for trial in [["violet",2,false,2.],["finish",index,false,2.],["violet",index,true,88.],
+			["violet",2,false,88.],["finish",2,true,2.]]:
+		var site=FixtureSite.new()
+		var label="%s on %s"%[trial[0],Site.KEYS[trial[1]]]
+		site.path=cases.path_join(trial[0]+".site")
+		expect(site.build(core,false,trial[1])==trial[2],label+" namespace")
+		expect(not core.finish_site(true),label+" no pending tree")
+		expect(floor_at(trial[3]) and not floor_at(2. if trial[3]==88. else 88.),label+" one active tree")
+		site.free()
 
 func _initialize():
 	var cases=OS.get_environment("KILN_SWAP_TESTS")
@@ -66,11 +79,22 @@ func _initialize():
 	mirror.path=cases.path_join("mirrored.site")
 	expect(mirror.build(core,false,2),"reversed panel clears the rotated frame")
 	mirror.free()
-	for index in [0,1,3,2,0]:
+	var city=Site.KEYS.find("Violet")
+	if city<0:
+		printerr("SWAP FAIL Violet not registered")
+		quit(3)
+		return
+	city_swap(cases,city)
+	for index in [0,1,3,2,city,0]:
 		var real_site=Site.new()
-		expect(real_site.build(core,false,index),Site.KEYS[index]+" verified")
+		var loaded=real_site.build(core,false,index)
+		expect(loaded,Site.KEYS[index]+" verified")
+		if not loaded:
+			real_site.free()
+			continue
 		for pad in real_site.meta.pads:
 			var p=Site.point(pad,2)
+			expect(Site.for_pad(pad[0])==index,pad[0]+" belongs to current site")
 			expect(core.sweep(p,p+Vector3.DOWN*.12,0.)>=0,pad[0]+" supported")
 			expect(core.sweep(p,p+Vector3.UP*1.45,.064)<0,pad[0]+" clear")
 		real_site.free()

@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SWITCHES = ('--test-maps', '--tour', '--drive', '--settings-write', '--film', '--video',
-            '--benchmark', '--test-lines')
+            '--benchmark', '--test-lines', '--test-delay')
 DENIED = 'KILN_QA_PROFILE_REQUIRED'
 
 
@@ -89,7 +89,8 @@ def check(cmd, folder, switch, case):
     if case == 'valid':
         ok = result.returncode == 0 and built and DENIED not in body
     else:
-        ok = result.returncode == 8 and DENIED in body and 'NORTHBANK ' not in body
+        marker = 'KILN_DELAY Use tools/run.py' if switch == '--test-delay' else DENIED
+        ok = result.returncode == 8 and marker in body and 'NORTHBANK ' not in body
     if not ok or any(s in body for s in ('ERROR:', 'KILN_PROFILE_BLOCKED', 'KILN_READY', 'KILN_BOOT')):
         raise AssertionError(f'{switch} {case} returned {result.returncode}\n{body[-900:]}')
 
@@ -112,7 +113,8 @@ def main():
             parser.error('Use an imported Kiln project with a baked site')
         cmd += ['--path', project]
     cases = [(s, c) for s in SWITCHES for c in ('absent', 'wrong-root', 'nested')]
-    cases += [('--tour', 'wrong-name'), ('--tour', 'wrong-leaf'), ('--test-lines', 'valid')]
+    cases += [('--tour', 'wrong-name'), ('--tour', 'wrong-leaf'),
+              ('--test-delay', 'existing'), ('--test-lines', 'valid')]
     with tempfile.TemporaryDirectory(prefix='.qa-', dir=scratch) as directory:
         # A leading dot alone does not hide a temporary directory on Win64.
         root = Path(directory)

@@ -4,6 +4,7 @@ const Inspect=preload("res://Inspection.gd")
 
 static func key(k,pressed):
 	var e=InputEventKey.new()
+	e.set_meta("kiln_fixture",true)
 	e.keycode=k
 	e.physical_keycode=k
 	e.pressed=pressed

@@ -28,6 +28,7 @@ ROUTES = {
     "Tideway": {"Tideway/tide_cranes": 15300, "Tideway/tide_ship": 27000},
     "Mesa": {"Mesa/wash": 17300, "Mesa/chimney": 21100},
     "Meridian": {"Meridian/ribbon": 11900, "Meridian/crown": 21200},
+    "Violet": {"Violet/prism": 15300, "Violet/spire": 22200},
 }
 
 

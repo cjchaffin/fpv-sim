@@ -4,7 +4,7 @@ const World=preload("res://site/World.gd")
 const Parts=preload("res://catalog/Catalog.gd")
 const Approach=preload("res://lines/Approach.gd")
 # Finish beyond the last obstacle on each northbound line.
-const EXIT_Z={"Tideway":-125,"Mesa":-145,"Meridian":-80}
+const EXIT_Z={"Tideway":-125,"Mesa":-145,"Meridian":-80,"Violet":-120}
 
 func _initialize():
 	var core=KilnCore.new()

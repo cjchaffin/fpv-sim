@@ -62,6 +62,9 @@ def encode(ffmpeg, work, names, dest, title="Northbank Works"):
         location = (work / name / "frames").resolve()
         require(location.parent.parent == work, "Expected a direct capture directory")
         info = review(location)
+        if title == "Violet City":
+            require(info["name"] in {"Prism pass", "Neon chute"}, "Choose a Violet City line")
+            require(all(old["name"] != info["name"] for old in reviews), "Repeated Violet City line")
         reviews.append(info)
         inputs += ["-framerate", str(FPS), "-i", location/"%05d.jpg",
                    "-f","f32le","-ar",str(RATE),"-ac","2","-i", location/"pilot.f32"]
@@ -71,7 +74,7 @@ def encode(ffmpeg, work, names, dest, title="Northbank Works"):
     filters.append("".join(labels)+f"concat=n={len(names)}:v=1:a=1[vout][aout]")
     dest.mkdir()
     movie = dest/{"Northbank Works":"Northbank.mp4", "Freestyle":"Freestyle.mp4",
-                  "First passes":"Approaches.mp4"}[title]
+                  "First passes":"Approaches.mp4", "Violet City":"Violet.mp4"}[title]
     base = [ffmpeg, "-nostdin","-hide_banner","-loglevel","error","-xerror","-n"]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     env = dict(os.environ,TEMP=str(work),TMP=str(work))
@@ -101,7 +104,7 @@ if __name__ == "__main__":
     parser.add_argument("tags",nargs="+")
     parser.add_argument("--ffmpeg",required=True,type=Path)
     parser.add_argument("--output",required=True,help="New local review folder under work")
-    parser.add_argument("--title",default="Northbank Works",choices=("Northbank Works","Freestyle","First passes"))
+    parser.add_argument("--title",default="Northbank Works",choices=("Northbank Works","Freestyle","First passes","Violet City"))
     args=parser.parse_args()
     path=args.work.resolve()
     require(args.work.is_absolute() and path.name=="work" and not path.is_relative_to(ROOT), "Absolute scratch work required")

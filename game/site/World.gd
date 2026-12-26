@@ -4,8 +4,8 @@ const MAIN_FONT=preload("res://fonts/BarlowCondensed-Bold.ttf")
 const SURFACE=preload("res://site/Weather.gdshader")
 const PLANTS=preload("res://site/Foliage.gdshader")
 # Only these packaged names can be selected, including from saved pad IDs.
-const KEYS=["Northbank","Tideway","Mesa","Meridian"]
-const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza"]
+const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet"]
+const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City"]
 const MATERIALS={
 	"rock":["aerial_grass_rock",4.9,4.6,0.,.94,.17,1.],
 	"brick":["factory_brick",1.88,1.68,.03,.72,.83,.02],
@@ -139,8 +139,12 @@ func material(key:String):
 	elif key=="glass":
 		m=ShaderMaterial.new()
 		m.shader=preload("res://site/Glass.gdshader")
+		m.set_shader_parameter("night",KEYS[location]=="Violet")
 		m.set_shader_parameter("frost",preload("res://surface/concrete_wall_006_diff_1k.jpg"))
 		m.set_shader_parameter("ripples",preload("res://surface/metal_plate_nor_gl_1k.jpg"))
+	elif key=="lamp" and KEYS[location]=="Violet":
+		m=ShaderMaterial.new()
+		m.shader=preload("res://site/Neon.gdshader")
 	elif key in ["lamp","bark"]:
 		m=StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo=true
@@ -168,6 +172,7 @@ func material(key:String):
 		m.set_shader_parameter("age",a[5])
 		m.set_shader_parameter("tint_mix",a[6])
 		m.set_shader_parameter("kind",1 if key in ["floor","crack","asphalt"] else 0)
+		m.set_shader_parameter("night",KEYS[location]=="Violet")
 	if key=="yard" or MATERIALS.has(key):
 		m.set_shader_parameter("sky_floor",sky_floor)
 		m.set_shader_parameter("contact",occlusion)
@@ -259,7 +264,7 @@ func _load_site(core,render:bool) -> bool:
 			signboard.font_size=128
 			signboard.text=data[3]
 			signboard.modulate=Color(data[6])
-			signboard.shaded=true
+			signboard.shaded=KEYS[location]!="Violet"
 			signboard.double_sided=false
 			signboard.alpha_cut=Label3D.ALPHA_CUT_DISCARD
 			signboard.position=point(data,0)
@@ -359,6 +364,9 @@ func lighting():
 		"Meridian":
 			env.fog_density=.00146
 			sun.light_color=Color("ffe7d0")
+			return
+		"Violet":
+			preload("res://site/Night.gd").light(self)
 			return
 	# Surviving sodium work lights pick out columns on either side of the
 	# aisle. The fixtures themselves are already part of the structure.

@@ -8,9 +8,15 @@ the amber quad moves from the current pose. Select **Delayed FPV** and tap **Tab
 to alternate between the two camera views. The timestamp follows the displayed
 pose. Try **Dispatch roll** next. Less distance can still mean more rotation.
 
-The lab lists the current map’s replays. On Northbank, the buttons jump to
-the three selected maneuvers. Other locations preview halfway along each
-available line. Closing a preview keeps your selected location and launch pad.
+The lab lists the current map’s replays. In the night build each button jumps
+to a specific maneuver, such as the first roll on Vesper loop or the recovery
+on Neon chute. The four-map latency build uses the halfway point outside
+Northbank. Closing a preview keeps your selected location and launch pad.
+
+For a second comparison, select **Violet City** in Maps and press **Esc**.
+Open **Settings → Latency lab → Neon chute**. Compare the street markings
+at 10.260 s with the same scene 35 ms earlier as the quad pulls out of
+the dive. The difference in pitch makes the bridge move across the image.
 
 Use **L** during any stock line or free flight to freeze the moment you choose.
 The pause menu also has **Inspect delay**. Stock examples require the virtual

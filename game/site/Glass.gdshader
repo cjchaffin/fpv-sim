@@ -5,6 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // deposits diffuse the reflection. The holes are actual cuts in the mesh.
 uniform sampler2D frost : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool night = false;
 varying vec3 place;
 void vertex(){
     place=VERTEX;
@@ -27,4 +28,20 @@ void fragment(){
     METALLIC=.32-.21*dirt;
     ROUGHNESS=.106+.48*dirt;
     SPECULAR=.68;
+    if (night) {
+        // Keep closed, reflective faces distinct from the dark open air.
+        vec2 pane = vec2(place.x + place.z, place.y) / vec2(1.64, 4.);
+        vec2 gap = abs(fract(pane + .5) - .5);
+        vec2 s = fwidth(pane);
+        vec2 post = smoothstep(vec2(.012, .032) - s, vec2(.03, .067) + s, gap);
+        float glass = mix(post.x * post.y, .87, smoothstep(.15, .72, s.x));
+        float low = 1. - smoothstep(0., 24., place.y);
+        vec3 bounce = mix(vec3(.003, .058, .12), vec3(.109, .009, .053),
+            .5 + .5 * sin((place.x + place.z) * .117));
+        ALBEDO = (.28 + .36 * glass) * glaze + .16 * dirt * vec3(.15,.16,.18);
+        EMISSION = (.18 + .82 * glass) * (vec3(.006, .011, .04) * (.6 + grazing)
+            + bounce * (.14 + .5 * low) * (.67 + bloom));
+        ROUGHNESS = .15 + .11 * dirt;
+        SPECULAR = .32;
+    }
 }

@@ -1,15 +1,15 @@
 {
-  "checkpoint": "2026-12-26 06:13 UTC · Kiln 0.4.3 installed and verified",
-  "as_of": "26 Dec 2026  •  06:13 UTC",
+  "checkpoint": "2026-12-26 07:15 UTC · Violet City installed and verified",
+  "as_of": "26 Dec 2026  •  07:15 UTC",
   "paths": {
     "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt","tools/bootstrap.py","docs/Building.md","tests/PackageAudit.py","docs/Provenance.md","CONTRIBUTING.md","docs/Getting-Started.md","tests/BootstrapTests.py","docs/RuntimeCheck.md","docs/Known-Issues.md","outputs/Dashboard.pyw","tests/test_dashboard_play.py","tests/test_dashboard_versions.py","docs/Roadmap.md"],
     "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd","game/FlightDemo.gd","src/Sound.hpp","tests/audio/","tests/AudioTests.cpp","docs/Trace-Comparison.md","docs/Route-Contacts.md"],
     "Radio": ["src/radio/","tests/radio/","docs/Radio.md","game/Deck.gd"],
-    "Firmware": ["firmware/","src/Firmware.inc","game/LocalApp.gd","tools/companion.py"],
+    "Firmware": ["firmware/","src/Firmware.inc","game/LocalApp.gd","tools/companion.py","game/TuningView.gd","docs/Virtual-Controller.md"],
     "Profiles": ["game/Profiles.gd","game/Tuning","game/SetupTest.gd","src/ProfileLock.hpp","tests/profiles/","game/HangarNotice.gd","tests/HangarProcesses.py"],
-    "World": ["tools/site/","game/site/","src/world/","game/Inspection.gd","game/site/Boundary.gd","docs/Northbank.md","docs/Locations.md","game/LocationReview.gd","game/Map.gd","docs/CrownDive.md","docs/DockRun.md","docs/MesaRun.md"],
-    "Video": ["game/video/","src/FlightHistory.hpp","tests/HistoryTests.cpp","game/Afterglow.gd","game/Interface.gdshader","game/Film.gd"],
-    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md","tests/profiles/notice.py","src/Kiln.cpp","docs/Nine-Flights.md","docs/PilotReview.md"]
+    "World": ["tools/site/","game/site/","src/world/","game/Inspection.gd","game/site/Boundary.gd","docs/Northbank.md","docs/Locations.md","game/LocationReview.gd","game/Map.gd","docs/CrownDive.md","docs/DockRun.md","docs/MesaRun.md","tools/site/violet.py","game/site/Night.gd","game/site/Dusk.gdshader","game/site/Neon.gdshader","docs/Violet.md"],
+    "Video": ["game/video/","src/FlightHistory.hpp","tests/HistoryTests.cpp","game/Afterglow.gd","game/Interface.gdshader","game/Film.gd","docs/Latency.md"],
+    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md","tests/profiles/notice.py","src/Kiln.cpp","docs/Nine-Flights.md","docs/PilotReview.md","tests/site/violet_check.py","tests/site/violet_dive.py"]
   },
   "stages": ["Baseline","Flight loop","First playable","Setup & video","Workshop","World & QA"],
   "delivered": 6,
@@ -38,35 +38,77 @@
       ]
     },
     {
+      "version": "0.4.3-latency",
+      "title": "Four-map latency lab",
+      "summary": "Inspect an earlier camera pose and test independent video and stick delay on the original nine flights.",
+      "state": "Delivered",
+      "checks": [
+        ["Delivered","Merged contribution and custom delay retention"],
+        ["Delivered","Nine route previews with pilot and settings preserved"],
+        ["Delivered","Installed Windows build, restart, disarm and recovery tests"]
+      ]
+    },
+    {
+      "version": "0.4.4-night",
+      "title": "Violet City and latency lab",
+      "state": "Delivered",
+      "summary": "Fly a neon district and compare video and stick delay on every map.",
+      "checks": [
+        ["Delivered","Build four pads and verify the rooftop dive and avenue gaps"],
+        ["Delivered","Verify map changes, aircraft and settings after restart"],
+        ["Delivered","Integrate the merged latency lab and check every route"],
+        ["Delivered","Inspect night visibility in analog and HD, frame times and collisions"],
+        ["Delivered","Audit and test a separate Windows build"]
+      ]
+    },
+    {
       "version": "0.5",
       "title": "Flight realism and radio",
       "state": "Active",
       "summary": "Refine handling and controls, then compare a matched build with pilot measurements.",
       "checks": [
-        ["Active","Characterize thrust, drag, voltage sag and recovery maneuvers"],
-        ["Active","Support aircraft-specific data with explicit sources and units"],
+        ["Tested","Characterize thrust, drag, voltage sag and recovery maneuvers"],
+        ["Tested","Support aircraft-specific data with explicit sources and units"],
         ["Active","Refine radio response and verify disconnect and rearm"],
-        ["Next","Validate handling with matched real aircraft and transmitter data"]
+        ["Next","Validate handling with matched real aircraft and transmitter data"],
+        ["Next","Complete the nine screens tracked under 0.5 BF"]
+      ]
+    },
+    {
+      "version": "0.5 BF",
+      "title": "Simulated Betaflight screens",
+      "state": "Active",
+      "summary": "Nine in-game screens in 0.5. Keep the official App, virtual firmware and a separate saved tune per aircraft. Identify hardware-only settings.",
+      "checks": [
+        ["Active","Setup and 3D orientation preview"],
+        ["Active","PID tuning and rate curves"],
+        ["Active","Receiver channel monitoring"],
+        ["Active","Modes and switch assignments"],
+        ["Active","Motor outputs and ESC configuration"],
+        ["Active","Drag-and-drop OSD editor for HD and analog"],
+        ["Active","Battery and voltage settings"],
+        ["Active","Stick-operated Betaflight menu in goggles"],
+        ["Active","Presets and CLI import to a copy"]
       ]
     },
     {
       "version": "0.6",
       "title": "Graphics and environments",
-      "state": "Next",
-      "summary": "Improve lighting, surface detail and flight visibility across all four sites.",
+      "state": "Active",
+      "summary": "Improve lighting, surface detail and flight visibility across the flight locations.",
       "checks": [
         ["Next","Review lighting and exposure through fast transitions"],
-        ["Next","Improve materials and add scale cues at flight height"],
-        ["Next","Compare visual quality, frame times and memory on matched lines"]
+        ["Active","Improve materials and add scale cues at flight height"],
+        ["Active","Compare visual quality, frame times and memory on matched lines"]
       ]
     },
     {
       "version": "0.7",
       "title": "Aircraft customization",
-      "state": "Next",
+      "state": "Active",
       "summary": "Expand the Workbench with documented parts and meaningful choices.",
       "checks": [
-        ["Next","Extend component data with provenance and compatibility checks"],
+        ["Active","Extend component data with provenance and compatibility checks"],
         ["Next","Reflect changes in the model and handling"],
         ["Next","Verify saved builds, tuning, upgrades and comparisons"]
       ]
@@ -74,10 +116,10 @@
     {
       "version": "0.8",
       "title": "Connected open world",
-      "state": "Next",
+      "state": "Active",
       "summary": "Start with 1 × 1 km. Gate every expansion on performance and the density of flyable lines.",
       "checks": [
-        ["Next","Build and measure a connected 1 × 1 km flight area"],
+        ["Active","Build and measure a connected 1 × 1 km flight area"],
         ["Next","Test 2 × 2 km after the first gate passes"],
         ["Next","Test 4 × 4 km after the second gate passes"],
         ["Next","Use the evidence to evaluate 8 × 8 km"]
@@ -86,10 +128,10 @@
     {
       "version": "0.9",
       "title": "DVR and practice tools",
-      "state": "Next",
+      "state": "Active",
       "summary": "Record a flight and return to the moments and spots worth practicing.",
       "checks": [
-        ["Next","Local DVR recording and playback"],
+        ["Active","Local DVR recording and playback"],
         ["Next","Rewind and repeat a section"],
         ["Next","Save launch spots and revisit them"],
         ["Next","Race or compare a previous flight as a ghost"]
@@ -205,12 +247,49 @@
     ["Delivered", 5, 5, "QA", "Map benchmarks", "First pass had a 99.202 ms hitch and 29 skips. Full 1080p High pass reached 165 fps across all nine routes, 10.857 ms worst interval, no audio skips or simulation drops."],
     ["Delivered", 5, 5, "QA", "Packaged contacts", "All nine signal-free guides cleared launch support, with no other contact in 166,950 ticks. Native replay matched measured positions within 0.04 mm."],
     ["Tested", 5, 5, "Release", "First contribution review", "The starter gap worked in a clean copy. Added four location checks and placed the team workflow under its own heading."],
-    ["Active", 5, 5, "QA", "Four-map source review", "Review text changes against Northbank, verify the clean snapshot and open a source-only review."],
+    ["Tested", 5, 5, "QA", "Four-map source review", "Published source branch 3450d66. Signed-out clone passed 37 flight tests and the package audit. Northbank PR 3 remains open."],
     ["Delivered", 5, 5, "Release", "Version roadmap", "Eight versions with live checklist and independent selection. Checked 14 offline cases and three widths."],
     ["Delivered", 5, 5, "Release", "Package 0.4.3", "Installed 32 files. Verified 203 packed entries and 25 notices, clean-path virtual controller, map recovery and 38.485 ms reset."],
-    ["Tested", 3, 5, "Video", "Latency lab review", "PR 5 needs fixes for location choices and delay retention. Separate branch testing is in progress."],
+    ["Delivered", 3, 5, "Video", "Latency lab review", "Four-map pilot retention and independent custom delay checks passed on the Windows build."],
     ["Delivered", 3, 5, "Video", "Clear replay picture", "Confirmed the Crown dive sightline at all three widths and verified the B toggle and free-flight preference in the scripted tests."],
-    ["Active", 5, 5, "Release", "Kiln integration and release", "Start the 0.5 flight, aircraft and radio work. Keep all nine recordings on the same stock configuration."],
-    ["Active", 3, 5, "Video", "PR 5 four-location checks", "Independent specialist testing contributor changes on isolated branches. Keep separate from the 0.4.3 release."]
+    ["Active", 5, 5, "Release", "Kiln integration and release", "Publish the night source for review. Recheck pack depletion and all nine controller screens on the 0.5 build."],
+    ["Delivered", 3, 5, "Video", "PR 5 four-location checks", "Verified the merged PR and installed compatibility build. New night area tested separately."],
+    ["Delivered", 5, 5, "World", "Violet city geometry", "Four launch pads, 37 probes, 428 independent sweeps and 55,048 solid triangles verified."],
+    ["Delivered", 5, 5, "Flight", "Violet night dive", "22.2 s, two inversions, five crossings, 8,332 playback samples and final skybridge cue checked."],
+    ["Delivered", 5, 5, "QA", "Violet menu rehearsal", "223 switch and 58,840 pilot checks. Eleven lab examples and the selected pad survived restart."],
+    ["Delivered", 3, 5, "Video", "Night lighting", "Seven HD and analog pairs checked. Lit bridge underside and smoother wet streets verified."],
+    ["Delivered", 5, 5, "Release", "Package 0.4.4-night", "Installed and verified candidate C. Five areas, 27 pads, eleven flights. See Night-Flights.md."],
+    ["Tested", 4, 5, "Profiles", "Aircraft match data", "Load and save optional weight, pack resistance and charge. 2,366 synthetic checks passed. Integrate in Workbench."],
+    ["Tested", 4, 5, "Flight", "Battery bus convergence", "All 80,262 independent trials passed the 1 µV check after bounded fallback. Recheck the stock guides."],
+    ["Tested", 2, 5, "Radio", "Center noise diagnostic", "2,164,600 native input checks passed. Connect the two-second sample to the Radio screen."],
+    ["Tested", 4, 5, "QA", "Matched trace conditions", "Synthetic recording pair passed 751 aligned timestamps. The checker compares declarations. Real aircraft measurements remain open."],
+    ["Tested", 4, 5, "Flight", "Matched flight envelope", "89 virtual firmware trials twice. Pulse, sag, recovery and reset checks cover stock and three independent input changes."],
+    ["Active", 3, 5, "Firmware", "Setup and 3D orientation preview", "3,772 isolated model checks and 816 measured labels. Connect setup and test the rendered viewport."],
+    ["Active", 3, 5, "Firmware", "PID tuning and rate curves", "561 isolated gain checks. Verify profile selection, rate curves and save recovery in the integrated controller."],
+    ["Active", 3, 5, "Firmware", "Receiver channel monitoring", "6,267 isolated channel and rendering checks. Connect live update and calibration routes."],
+    ["Active", 3, 5, "Firmware", "Modes and switch assignments", "Preview a simulated three-position switch. Verify protected ARM and separate Angle and Horizon requests."],
+    ["Active", 3, 5, "Firmware", "Motor outputs and ESC configuration", "Check motor order, spin direction and simulated output scaling without connecting devices."],
+    ["Active", 3, 5, "Firmware", "Drag-and-drop OSD editor for HD and analog", "Implement pack and warning placement on the live controller canvas. Check both saved layouts."],
+    ["Active", 3, 5, "Firmware", "Battery and voltage settings", "Compare a controlled load and recovery on two pack resistances. Check the controller warning and critical indications."],
+    ["Active", 3, 5, "Firmware", "Stick-operated Betaflight menu in goggles", "Guard stick entry, edits, cancel and neutral release while disarmed. Recheck focus and disconnect."],
+    ["Active", 3, 5, "Firmware", "Presets and CLI import to a copy", "Preview cinematic, freestyle and racing settings through the local import filter. Verify source and copy after restart."],
+    ["Delivered", 5, 5, "Release", "Package 0.4.3-latency", "Lab on the four-map snapshot. 209 packaged resources and 69,064 lab checks on three Vulkan and two installed headless runs."],
+    ["Delivered", 5, 5, "Release", "Four-map latency playable", "Installed a1cf7bff. Audio and exit observations recorded in the release handoff."],
+    ["Delivered", 5, 5, "QA", "Violet contact audit", "Eleven site entries matched. Zero post-launch contacts or prop strikes. Native endpoint delta below 0.040 mm."],
+    ["Active", 5, 5, "Firmware", "Virtual AUX2 flight modes", "Evaluate temporary simulation-only mode selection with the standard firmware sensor and arming checks."],
+    ["Active", 5, 5, "Firmware", "Modes and switches", "Connect mode ranges with a safe virtual selector and keyboard preview."],
+    ["Active", 5, 5, "Firmware", "Motors and ESC", "54,441 isolated mixer preview checks. Test the actual per-aircraft output cap with applied firmware commands."],
+    ["Active", 5, 5, "Firmware", "Drag and drop OSD", "Keep canvas-specific layouts owned by the virtual controller."],
+    ["Active", 5, 5, "Firmware", "Battery and voltage", "The isolated voltage tab triggered warning and critical alerts, then recovered. Verify the matching native host."],
+    ["Active", 5, 5, "Firmware", "Disarmed stick menu", "Test disarmed entry, safe exit, persistence and handoff to flight."],
+    ["Active", 5, 5, "Firmware", "Presets and CLI import", "Three synthetic response profiles tested on a separate virtual controller. Check integrated copy paths."],
+    ["Tested", 5, 5, "Release", "GitHub 0.4.3-latency", "The packaging specialist verified the extracted ZIP locally. Public distribution is a separate owner decision."],
+    ["Active", 5, 5, "Flight", "Virtual mixer and assisted flight", "50, 75 and 100 percent caps behaved as expected. Check empty battery indications, failsafe and fresh starts."],
+    ["Tested", 5, 5, "Flight", "Aircraft matching workbench", "6,641 Workbench checks and 2,378 save and restore checks. Integrated pilot review continues."],
+    ["Active", 5, 5, "World", "Daylight surface detail", "Prepare daylight material changes in isolation. Verify readability on approach."],
+    ["Active", 5, 5, "QA", "Route memory survey", "Record process working set and private memory alongside the warmed flight measurements."],
+    ["Active", 5, 5, "Flight", "Expanded component catalog", "Prototype linked choices with explicit estimates and compatibility checks."],
+    ["Active", 5, 5, "World", "Connected kilometre", "Lay out four districts with two-way approaches, exits and recovery space in an isolated map."],
+    ["Active", 5, 5, "Video", "Local flight recorder", "Test timestamped recording, seek and explicit local saves with isolated fixtures."]
   ]
 }

@@ -1,10 +1,57 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.4.3
+## Current playable · Kiln FPV 0.4.4-night
+
+Close any open copy of Kiln first. Press **M → Violet City → 1** for the avenue or **2** for the rooftop dive. **Tab** switches to half speed. **Enter** puts you on the starting pad, disarmed. From the hangar try **Settings → Latency lab → Neon chute** at 35 ms. See the [flight guide](../docs/Locations.md) and [37.5-second local movie](Footage/Violet-City-0.4.4-night.mp4).
+
+**Local installation only** · [Run Win64](Play/0.4.4-night/Kiln.exe) · [Pilot card](Play/0.4.4-night/Flight%20card.txt) · [Checksums](Play/0.4.4-night/Checksums.sha256)
+
+### 2026-12-26 07:15 UTC · Violet City installed and verified
+
+The local [0.4.4-night](Play/0.4.4-night/Kiln.exe) package has five maps, 27 launches and eleven guided flights. Earlier versions remain available. See [release evidence](../docs/Night-Flights.md), [contact audit](../docs/Route-Contacts.md) and [city design](../docs/Violet.md).
+
+- Candidate C passed the inventory and installed checksum checks. All 122 export inputs and 30 staged outputs matched. The PCK starts with `3376f0146b25d9ec`. All eleven packed site files matched the expanded project. A notice line-ending mismatch was resolved by using the original export checkout. The game was verified again after installation.
+- There were 245 rendered checks, 224 headless checks and three restart checks. The lab passed 69,095 checks per run including widescreen and 4∶3. A cold video interruption in B prompted isolation of automatic test input in C. The lab released its audio stream. A separate synchronous screenshot caused a buffer skip burst. See the report for limitations.
+- Every line reported 165.0 fps on High at 1920 × 1080. The slowest of 32,560 warmed frame intervals was 7.370 ms. No simulation drops, clamps, impacts or sampled audio skips were recorded on those runs. The independent replay covered 204,450 ticks, with all 5,263 contacts confined to launch. The [local flight movie](Footage/Violet-City-0.4.4-night.mp4) passed decode checks for both routes at 60 fps.
+- Work on the next controller build continues separately. The first integrated synthetic aircraft saved and restored its settings. At zero charge the motors stop but the arm request and mode can still appear active. Correct the host and prompt, verify a fresh rearm and recheck the pilot guidance. Physical comparison remains open. No real pilot measurements were used.
+- The public dashboard has two verified reporting tests and the four-map latency source. Parallel drafts for daylight surfaces, part choices, a one-kilometre estuary and recording are isolated from this release. Performance instrumentation will compare later builds on the same routes.
+
+## Earlier playable · Kiln FPV 0.4.3-latency
+
+[Latency lab](../docs/Latency.md) · [Launch pads](../docs/Locations.md) · [Dashboard](Open%20Dashboard.cmd)
+
+**Local installation only** · [Run Win64](Play/0.4.3-latency/Kiln.exe) · [Pilot card](Play/0.4.3-latency/Flight%20card.txt) · [Checksums](Play/0.4.3-latency/Checksums.sha256)
+
+### 2026-12-26 06:50 UTC · Violet City packaging and virtual controller work
+
+The five-map candidate `kiln-044-b` has the revised road material, a lit bridge underside and the cue “Exit under the skybridge.” Its 81,472 triangles include the same 55,048 ordered solids as the first candidate. This build is still under review. Keep using the [four-map latency build](Play/0.4.3-latency/Kiln.exe) until the next installation.
+
+- Packaging checked 122 inputs, 30 stage files, 217 resources, 412 companion members and 25 notices. The pack hash starts with `fd652f1d53a64513`. The [contact audit](../docs/Route-Contacts.md) confirmed all 11 packaged site entries, 204,450 simulated milliseconds and zero flight or rotor contacts after launch. The dive passed 8,332 samples and both restart tests. A second independent switch fixture passed 223 checks including deliberate failures.
+- The headless package passed 224 location checks and three restart checks. A fresh pilot also passed 69,095 latency assertions. The lab now waits for the audio mixer to release its stream after the last flight. The clean verbose shutdown needs confirmation with graphics enabled. Thirty refused test starts and a successful geometry check left 155 synthetic pilot files untouched.
+- The nine [simulated Betaflight](../docs/Roadmap.md#05--simulated-betaflight-screens) areas each have an owner. Early checks cover orientation, gain response, live channel display and voltage alerts. Most checks used earlier native hosts. Verify the full integration and save recovery on the next native build. The assisted flight modes must leave arming and existing aircraft settings intact.
+- The release specialist is reviewing a separate request concerning distribution of the earlier latency package. This checkpoint covers local builds and the source review. Both public dashboard reporting fixtures remain verified.
+
+### 2026-12-26 06:39 UTC · Four-map latency build verified and night flight tests underway
+
+The [latency lab](../docs/Latency.md) from [PR 5](https://github.com/cjchaffin/fpv-sim/pull/5) is installed alongside 0.4.3. On Northbank choose **Settings → Latency lab → Tower dive**, select **55 ms** and **Delayed FPV**, then press **Tab**. The Windows executable and pilot card use the label `0.4.3-latency`. The PCK hash starts with `a1cf7bff`. The [four-map compatibility branch](https://github.com/cjchaffin/fpv-sim/tree/agent/latency-four-maps) at `4a52384` has the lab changes before the package label and pilot card edits. [PR 3](https://github.com/cjchaffin/fpv-sim/pull/3) remains open. Both public reporting tests are verified.
+
+- The release specialist recorded 69,064 lab checks per run on three Vulkan passes and two installed headless passes. Map checks passed 166 + 3, as did 142 Northbank checks, settings, video and package audits. The lead checked 31 installed file hashes. The stable audio windows had zero skips, but the final screenshot had 105. Two shutdowns reported two remaining Godot objects each. Three verbose reruns were clean. See the [local handoff](Packages/0.4.3-latency/Build-Status.md) for details. No hardware or live pilot data was used.
+- The separate night build adds Violet City in response to [issue 4](https://github.com/cjchaffin/fpv-sim/issues/4). All eleven stock flights passed the initial import. Map and paired camera checks passed 245 assertions at 1080p, 12 video checks and 58,840 menu assertions in the integration fixtures. Initial raw collision testing found no hits after liftoff over 204,450 ticks. After visual review the bridge cue, luminous edge and road material changed. Recheck the release candidate and performance before delivery.
+- The 0.5 controller work has separate setup, gain editor and receiver prototypes. Exercise their real controls in a combined build and recheck profile recovery. Keep the original four-map releases available.
+
+## Earlier playable · Kiln FPV 0.4.3
 
 [Flight locations](../docs/Locations.md) · [Nine-flight report](../docs/Nine-Flights.md) · [Build from source](../docs/Building.md) · [Dashboard](Open%20Dashboard.cmd)
 
 **Local installation only** · [Run Win64](Play/0.4.3/Kiln.exe) · [Pilot card](Play/0.4.3/Flight%20card.txt) · [Checksums](Play/0.4.3/Checksums.sha256)
+
+### 2026-12-26 06:25 UTC · Violet City, latency integration and the 0.5 controller milestone
+
+**0.4.3 remains the local playable.** GitHub’s [PR 5](https://github.com/cjchaffin/fpv-sim/pull/5) merged at `a44a747`. Its specialist verified dynamic replay selection and retention of custom delay values on all four maps. The new feature still needs integration into a local Windows build. [PR 3](https://github.com/cjchaffin/fpv-sim/pull/3) stays open. The four-map source is on [its own branch](https://github.com/cjchaffin/fpv-sim/tree/agent/nine-flights-043) at `3450d66`. A signed-out clone passed 37 offline flight tests and audited the installed package. Both public reporting tests remain verified.
+
+- The contributor's [night map request](https://github.com/cjchaffin/fpv-sim/issues/4) is in progress as **Violet City**. Geometry, flight, menu and rendering work have separate owners. The roof prototype clears the intended descent on an isolated test surface. Test the actual buildings, replays, delay lab, transitions and all 27 pads before delivery.
+- **0.5 BF** on the dashboard tracks the nine [simulated Betaflight screens](../docs/Roadmap.md#05--simulated-betaflight-screens) independently. This is part of 0.5. Preserve the App, per-aircraft virtual controller, visible save and discard, and explicit hardware limits. Verify effects in simulation before delivery.
+- The aircraft match loader passed 2,366 save and restore checks. The center diagnostic passed the native radio suite. Cold and throttle-step testing identified a battery voltage error near current limiting. The bounded fallback passed 80,262 synthetic trials across nine command histories, with no residual over 1 µV in the checked windows. UI wiring, packaging, controlled flight and real data limits still need review.
 
 ### 2026-12-26 06:13 UTC · Kiln 0.4.3 installed and verified
 

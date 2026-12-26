@@ -14,6 +14,7 @@ uniform float depth = .65;
 uniform float age = .65;
 uniform float tint_mix = .0;
 uniform int kind = 0;
+uniform bool night = false;
 varying vec3 place;
 varying vec3 facet;
 
@@ -59,6 +60,16 @@ void fragment(){
     ROUGHNESS=mix(clamp(orm.g*.9+.12,.29,1.),.21,film);
     SPECULAR=.48*mix(.37,1.,shelter)*mix(.55,1.,body);
     METALLIC=max(metal,orm.b*.33);
+    if (night) {
+        // Wet horizontal patches catch the colour of the fixtures. Walls and
+        // landing-pad markings retain the contrast of the original material.
+        float runoff = texture(erosion, place.xz * vec2(.068, .018)).r;
+        float patches = smoothstep(.338, .392, .49 * runoff + .38 * broad + .13 * mid);
+        float wet = smoothstep(.88, .99, up) * mix(.32, .95, patches) * body;
+        ALBEDO *= mix(vec3(1.), vec3(.39,.48,.62), wet);
+        SPECULAR = mix(SPECULAR, .78, wet);
+        ROUGHNESS = mix(ROUGHNESS, .105, wet);
+    }
     // Derivative basis accommodates scaled and sloping surfaces without per-tile
     // tangent seams. The offline geometry retains the metre UVs.
     vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);

@@ -234,7 +234,9 @@ func prompts(suite):
 	sim.state=saved_state
 	sim.sampled=saved_sample
 	sim.pilot.fps=saved_fps
-	for firmware in [false,true]:await resume_prompts(suite,firmware)
+	for firmware in [false,true]:
+		await resume_prompts(suite,firmware,"Northbank",0)
+		await resume_prompts(suite,firmware,"Violet",1)
 
 # Keep the real pause, resume and navigation paths. The simulator host stays
 # outside the tree. Explicit samples replace all hardware and keyboard polling.
@@ -242,7 +244,11 @@ class ResumeCore extends RefCounted:
 	var ticks=0
 	var connected=true
 	var request=false
+	var fc={}
 	var pose={"armed":false,"impact":0.,"p":Vector3(0,.07,66),"v":Vector3.ZERO,"volts":25.2,"status":"Waiting"}
+
+	func firmware_state():
+		return fc
 
 	func interrupt():
 		request=false
@@ -286,7 +292,7 @@ class ResumeHost extends "res://Main.gd":
 	func preview_view():
 		pass
 
-func resume_prompts(suite,firmware):
+func resume_prompts(suite,firmware,key,pad_index):
 	var original=suite.sim
 	var deck=suite.deck
 	var g=ResumeHost.new()
@@ -301,15 +307,25 @@ func resume_prompts(suite,firmware):
 	g.glyphs={"visible":false}
 	g.player={"playing":false}
 	g.core=ResumeCore.new()
+	g.core.fc=g.fc
 	g.studio=original.studio
 	g.shade=original.shade
 	g.site=g.World.new()
-	g.site.meta=original.site.meta
+	g.location=g.World.KEYS.find(key)
+	g.site.location=g.location
+	g.site.meta=original.core.maps[key]
+	g.pad_index=pad_index
+	var pad=g.site.meta.pads[pad_index]
+	g.pilot.pad=pad[0]
+	var launch_point=g.site.point(pad,2)+Vector3.UP*maxf(0,g.spec.cg.y)
 	g.feed=preload("res://video/LiveFeed.gd").new()
 	g.deck=deck
 	deck.sim=g
 	suite.sim=g
-	g.page="flight"
+	g.page="map"
+	suite.key(KEY_ENTER)
+	suite.expect(g.page=="flight" and g.pilot.launches==1 and not g.state.armed,"Enter starts disarmed "+pad[0])
+	suite.expect(g.state.p.is_equal_approx(launch_point) and g.fc.active==firmware,"Start position and controller "+pad[0])
 	g.flight(.016)
 	await suite.draw_page("flight")
 	suite.expect(deck.has_phrase("Press F to arm"),"Fresh keyboard launch")
@@ -324,7 +340,7 @@ func resume_prompts(suite,firmware):
 
 	# Simulate keyboard lift, focus loss and a quick return before the notice expires.
 	g.lifting=true
-	g.core.pose.p.y=10.
+	g.core.pose.p=launch_point+Vector3.UP*10.
 	g.flight(.016)
 	var held=g.core.ticks
 	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -332,6 +348,8 @@ func resume_prompts(suite,firmware):
 	suite.expect(g.page=="pause" and g.pending_hold and not g.player.playing,"Airborne focus loss holds flight")
 	await suite.draw_page("pause")
 	suite.expect(deck.has_phrase("Focus lost. Flight frozen."),"Pause explains the interruption")
+	suite.expect(deck.has_phrase("FREE FLIGHT     /     "+pad[1].to_upper()),"Pause names the current pad "+pad[0])
+	suite.expect(deck.has_action("delay/inspect"),"Pause offers delay inspection "+pad[0])
 	suite.key(KEY_ESCAPE)
 	suite.expect(g.page=="flight","Esc returns to rearm")
 	g.flight(.016)
@@ -342,6 +360,7 @@ func resume_prompts(suite,firmware):
 	g.flight(.016)
 	await suite.draw_page("flight")
 	suite.expect(g.core.ticks==held+1 and not g.pending_hold and g.player.playing,"Rearm resumes the held pose")
+	suite.expect(g.state.p.is_equal_approx(launch_point+Vector3.UP*10.) and g.pilot.pad==pad[0],"Resume keeps elevated pose "+pad[0])
 	suite.expect(not deck.has_phrase("Flight frozen."),"Active flight clears stale pause notice")
 	suite.expect(deck.has_phrase("Tap Space for throttle") and not deck.has_phrase("lift off"),"Airborne throttle reminder")
 
@@ -349,6 +368,7 @@ func resume_prompts(suite,firmware):
 	g.pause_flight()
 	suite.key(KEY_R)
 	suite.expect(g.page=="flight" and not g.pending_hold and not g.state.armed,"Reset releases the previous hold")
+	suite.expect(g.state.p.is_equal_approx(launch_point) and g.pad_index==pad_index,"Reset returns to "+pad[0])
 	suite.key(KEY_F)
 	g.core.pose.armed=true
 	g.flight(.016)
@@ -364,6 +384,7 @@ func resume_prompts(suite,firmware):
 	g.core.connected=false
 	g.resume()
 	suite.expect(g.page=="pause" and g.pending_hold and not g.player.playing,"Blocked resume preserves pause")
+	suite.expect(g.pilot.pad==pad[0] and g.location==g.World.for_pad(pad[0]),"Blocked resume preserves "+pad[0])
 	await suite.draw_page("pause")
 	suite.expect(deck.has_phrase("Reconnect and rescan") and g.core.ticks==held,"Blocked resume explains the hold")
 	g.core.connected=true
@@ -386,6 +407,7 @@ func resume_prompts(suite,firmware):
 	suite.expect(g.page=="home" and g.pilot.input=="keys","Radio to keyboard handoff")
 	await suite.draw_page("home")
 	suite.expect("Keyboard" in deck.text and not deck.has_phrase("Keyboard selected."),"Selection notice retires on Back")
+	suite.expect(pad[1] in deck.text,"Hangar still shows "+pad[0])
 	g.notify("Open Controller to create a clean copy or select Kiln Acro.")
 	await suite.draw_page("home")
 	suite.expect(deck.notice.has_area(),"Recovery notice still visible")
@@ -400,6 +422,36 @@ func resume_prompts(suite,firmware):
 	g.feed.free()
 	g.free()
 
+func delay_routes(suite,key):
+	var sim=suite.sim
+	var deck=suite.deck
+	var available=sim.fc.available
+	var routes=sim.map.routes
+	# The pilot may open the lab directly after a restart. A fresh map object
+	# initially offers Northbank even if the hangar restored a different site.
+	sim.map.routes=Flights.RUNS
+	sim.page="options"
+	suite.key(KEY_L)
+	suite.expect(sim.page=="delay" and sim.map.routes.size()==routes.size(),"Delay lab restores "+key)
+	for enabled in [true,false]:
+		sim.fc.available=enabled
+		await suite.draw_page("delay")
+		var buttons=0
+		for hit in deck.targets:
+			if hit[1].begins_with("delay/watch/"):buttons+=1
+		suite.expect(buttons==(routes.size() if enabled else 0),"Available delay examples "+key)
+		for i in routes.size():
+			var name=Flights.NAMES[i] if key=="Northbank" else routes[i].title
+			var button=deck.rect_for("delay/watch/"+routes[i].PAD)
+			suite.expect(name in deck.text and button.has_area()==enabled,"Delay example "+name)
+			if enabled:suite.expect(deck.label_in(name,button).has_area(),"Full delay button label "+name)
+		var stale="Violet/prism" if key=="Northbank" else "dispatch"
+		sim.action("delay/watch/"+(stale if enabled else routes[0].PAD))
+		suite.expect(sim.page=="delay" and sim.inspection==null and sim.note=="","Reject stale or disabled delay example "+key)
+	sim.fc.available=available
+	suite.key(KEY_ESCAPE)
+	suite.expect(sim.page=="options" and deck.targets.is_empty(),"Leaving delay lab clears replay buttons")
+
 func replay_hud(suite):
 	var sim=suite.sim
 	var deck=suite.deck
@@ -408,11 +460,14 @@ func replay_hud(suite):
 	var original=sim.demo
 	var previous=sim.location
 	sim.demo=demo
+	demo.closed=false
 	for index in sim.World.KEYS.size():
 		var key=sim.World.KEYS[index]
 		sim.location=index
+		sim.site.location=index
 		sim.site.meta=sim.core.maps[key]
 		sim.map.open()
+		await delay_routes(suite,key)
 		for i in sim.map.routes.size():
 			demo.index=i
 			demo.run=sim.map.routes[i]
@@ -420,6 +475,7 @@ func replay_hud(suite):
 			demo.frozen=false
 			var cues=Flights.CALLOUTS[i] if index==0 else demo.run.cues
 			var title=Flights.NAMES[i] if index==0 else demo.run.title
+			suite.expect(not cues.is_empty() and cues[0][0]==0,"Opening cue "+title)
 			var last=-1
 			for cue in cues:
 				suite.expect(cue[0]>last and cue[0]<demo.run.DURATION_MS,"Ordered cue "+title)
@@ -427,12 +483,19 @@ func replay_hud(suite):
 				demo.tick=last
 				await suite.draw_page("demo")
 				suite.expect(deck.has_phrase(title.to_upper()) and cue[1] in deck.text,"Active replay cue "+cue[1])
-				suite.expect(deck.has_phrase("1× REPLAY") and deck.has_phrase("Space  Pause"),"Playback controls "+title)
+				suite.expect(deck.has_phrase("1× REPLAY") and deck.has_phrase("Space  Pause") and deck.has_phrase("L  Delay"),"Playback controls "+title)
 				suite.expect(deck.has_phrase("B  Clear feed" if sim.pilot.video_fx else "B  Signal FX"),"Replay signal control "+title)
-			demo.paused=true
+			suite.key(KEY_TAB)
 			await suite.draw_page("demo")
-			suite.expect(deck.has_phrase("PAUSED") and deck.has_phrase("Space  Resume"),"Paused replay")
-			demo.paused=false
+			suite.expect(demo.slow and deck.has_phrase("½ SPEED") and sim.location==index,"Replay Tab stays on "+key)
+			sim._notification(sim.NOTIFICATION_APPLICATION_FOCUS_OUT)
+			sim._notification(sim.NOTIFICATION_APPLICATION_FOCUS_IN)
+			await suite.draw_page("demo")
+			suite.expect(demo.paused and deck.has_phrase("PAUSED") and deck.has_phrase("Space  Resume"),"Replay paused on focus loss")
+			suite.key(KEY_SPACE)
+			suite.key(KEY_TAB)
+			await suite.draw_page("demo")
+			suite.expect(not demo.paused and not demo.slow and demo.tick==last and deck.has_phrase("1× REPLAY"),"Resume at the same cue "+title)
 			demo.frozen=true
 			demo.tick=demo.run.DURATION_MS
 			await suite.draw_page("demo")
@@ -440,5 +503,6 @@ func replay_hud(suite):
 			suite.expect(deck.has_phrase("Enter to start at pad %02d with your build"%(demo.pad_id+1)),"Fly from replay pad")
 	sim.demo=original
 	sim.location=previous
+	sim.site.location=previous
 	sim.site.meta=sim.core.maps[sim.World.KEYS[previous]]
 	sim.map.open()

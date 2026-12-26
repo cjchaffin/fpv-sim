@@ -8,7 +8,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.4.3"
+const BUILD="0.4.4-night"
 const VOLUMES=[0,15,30,45,60,75,90,100]
 const CAPS=[60,90,120,144,165,240,0]
 const WINDS=[0.,2.,5.,9.]
@@ -60,6 +60,7 @@ var note=""
 var note_until=0
 var headless=false
 var auto_mode=false
+var scripted_keys={}
 var active_window=true
 var args=OS.get_cmdline_user_args()
 var out_dir=OS.get_environment("KILN_SHOTS")
@@ -81,6 +82,9 @@ func _ready():
 		get_tree().quit(8)
 		return
 	auto_mode=out_dir!="" or headless
+	if auto_mode and not headless:
+		get_window().set_flag(Window.FLAG_NO_FOCUS,true)
+		get_window().set_flag(Window.FLAG_MOUSE_PASSTHROUGH,true)
 	set_process(false)
 	# Test switches must never drive the pilot's normal hangar. In particular,
 	# the UI tour changes controller modes and the keyboard test changes input.
@@ -118,7 +122,7 @@ func _ready():
 		saves.restore()
 		pilot=saves.global_settings
 		location=World.for_pad(pilot.pad)
-	if auto_mode and (headless or "--shots" in args or "--film" in args or "--benchmark" in args):
+	if auto_mode and (headless or "--shots" in args or "--film" in args or "--benchmark" in args or "--video" in args):
 		var selected=false
 		for arg in args:
 			if not arg.begins_with("--location="):continue
@@ -558,21 +562,25 @@ func change_pad(delta):
 		if note==pad_save_warning:note=""
 		pad_save_warning=""
 
+func key_down(code):
+	if auto_mode:return scripted_keys.has(code)
+	return Input.is_key_pressed(code)
+
 func _keyboard(dt):
 	var v=Vector4.ZERO
-	var fine=Input.is_key_pressed(KEY_SHIFT)
+	var fine=key_down(KEY_SHIFT)
 	var rate=.19 if fine else .39
-	v.x=(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)))*rate
-	v.y=(float(Input.is_key_pressed(KEY_W))-float(Input.is_key_pressed(KEY_S)))*rate
-	v.z=(float(Input.is_key_pressed(KEY_E))-float(Input.is_key_pressed(KEY_Q)))*(.29 if fine else .51)
-	var power=Input.is_key_pressed(KEY_SPACE)
+	v.x=(float(key_down(KEY_D))-float(key_down(KEY_A)))*rate
+	v.y=(float(key_down(KEY_W))-float(key_down(KEY_S)))*rate
+	v.z=(float(key_down(KEY_E))-float(key_down(KEY_Q)))*(.29 if fine else .51)
+	var power=key_down(KEY_SPACE)
 	if sampled.armed and power:lifting=true
 	if not sampled.armed:lifting=false
 	if power or lifting:
 		v.w=hovering
 		if power:v.w+=.051 if fine else .144
-		if Input.is_key_pressed(KEY_CTRL):v.w=max(0.,v.w-(.046 if fine else .127))
-		if Input.is_key_pressed(KEY_X):v.w=0.
+		if key_down(KEY_CTRL):v.w=max(0.,v.w-(.046 if fine else .127))
+		if key_down(KEY_X):v.w=0.
 	keys=keys.lerp(v,1.-exp(-36.*dt))
 	keys.w=v.w
 	return keys
@@ -665,6 +673,13 @@ func _notification(what):
 
 func _input(event):
 	if not deck or (not active_window and not auto_mode):return
+	# A QA capture can run while the pilot is using another application.
+	# Only fixture-generated events can drive these isolated flights.
+	if auto_mode:
+		if not event.has_meta("kiln_fixture"):return
+		if event is InputEventKey:
+			if event.pressed:scripted_keys[event.keycode]=true
+			else:scripted_keys.erase(event.keycode)
 	if tuning.dialog and tuning.dialog.visible:return
 	if inspection:
 		inspection.input(event)

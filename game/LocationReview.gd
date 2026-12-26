@@ -7,7 +7,8 @@ const Setup=preload("res://SetupTest.gd")
 const FREESTYLE={
 	"Tideway":["Tideway/tide_ship",[2500,4780,6950,9700,11850,13620,15800,20023,22300,23579,25300]],
 	"Mesa":["Mesa/chimney",[4900,6500,10400,13300,14600,15500,16100,18100]],
-	"Meridian":["Meridian/crown",[4550,6400,7410,9850,10834,11900,14650,15390,17300,21100]]
+	"Meridian":["Meridian/crown",[4550,6400,7410,9850,10834,11900,14650,15390,17300,21100]],
+	"Violet":["Violet/spire",[1800,4580,5100,7900,10020,11292,11821,14132,14875,15818,16752,17778,18328,20800]]
 }
 var checks=0
 var failures=[]
@@ -30,6 +31,32 @@ func target(sim,id):
 		if hit[1]==id:return hit[0]
 	return Rect2()
 
+func compare_sensors(sim,label):
+	# Reproject one frozen pose with each video shader. Hide the stock HD
+	# glyphs here. The video fixture checks each real OSD and camera chain.
+	var g=sim.pilot
+	var display=[sim.spec.hd,g.video_fx,sim.glyphs.visible,sim.deck.visible]
+	var pose=sim.camera.transform
+	var tick=sim.state.tick
+	sim.deck.hide()
+	sim.glyphs.hide()
+	g.video_fx=true
+	sim.feed.forced_loss=0.
+	for hd in [true,false]:
+		sim.spec.hd=hd
+		sim.feed.project(sim)
+		sim.feed.update_link(sim,0.)
+		var size=sim.feed.coverage*sim.get_viewport().get_visible_rect().size
+		check(absf(size.x/size.y-(16./9. if hd else 4./3.))<.001,label+" sensor")
+		await Inspect.grab(sim,sim.out_dir,label+("-hd" if hd else "-sd"))
+	sim.spec.hd=display[0]
+	g.video_fx=display[1]
+	sim.glyphs.visible=display[2]
+	sim.deck.visible=display[3]
+	sim.feed.forced_loss=-1.
+	sim.feed.project(sim)
+	check(pose==sim.camera.transform and sim.state.tick==tick,label+" fixed pose")
+
 func watch(sim,key,mode,saved):
 	var label=key+("-stunt-" if mode else "-line-")
 	var start_pad=FREESTYLE[key][0] if mode else sim.site.meta.pads[0][0]
@@ -49,6 +76,8 @@ func watch(sim,key,mode,saved):
 			demo.advance_to(mini(mark,demo.tick+47))
 		if not check(demo.tick==mark and sim.state.tick==mark and sim.state.contacts==0 and sim.state.drops==0 and demo.problem=="",label+str(mark)):break
 		await Inspect.grab(sim,sim.out_dir,label+str(mark))
+		if not sim.headless and "--compare-sensors" in sim.args and key=="Violet" and mark in [5800,8900,10020,11292,14132,15818,18328]:
+			await compare_sensors(sim,label+str(mark))
 	check(demo.frozen and demo.tick==demo.run.DURATION_MS,label+"finished")
 	if mode:
 		# Restart the stock line, then take a fresh personal launch from
@@ -74,7 +103,7 @@ func test(sim):
 	var setup=Setup.new()
 	var saved=sim.saves.active().duplicate(true)
 	if "--restore-map" in sim.args:
-		check(sim.location==3 and sim.pad_index==3,"restored last map and pad")
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3,"restored last map and pad")
 		check(sim.site.meta.pads[sim.pad_index][0]==sim.pilot.pad,"restored ID")
 		await Inspect.grab(sim,sim.out_dir,"resume")
 		check(sim.studio.cam.position.length()>.4,"restored hangar camera")
@@ -137,8 +166,8 @@ func test(sim):
 		Driver.press(KEY_TAB)
 		await frame(sim)
 		check(sim.location==0 and sim.site.failures.is_empty() and target(sim,"play/0").has_area(),"back to Northbank")
-		sim.action("location/3")
-		check(sim.location==3 and sim.pad_index==3,"revisit last pad")
+		sim.action("location/"+str(sim.World.KEYS.size()-1))
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3,"revisit last pad")
 		check(sim.saves.store(),"save")
 	sim._stop_sound()
 	sim.core.controller("close","",0)

@@ -29,7 +29,8 @@ def itinerary(location, *routes):
     ticks = {"apron": 15200, "cooling": 14750, "dispatch": 23200,
              "Tideway/tide_cranes": 15300, "Tideway/tide_ship": 27000,
              "Mesa/wash": 17300, "Mesa/chimney": 21100,
-             "Meridian/ribbon": 11900, "Meridian/crown": 21200}
+             "Meridian/ribbon": 11900, "Meridian/crown": 21200,
+             "Violet/prism": 15300, "Violet/spire": 22200}
     template = data["runs"][0]
     data.update(location=location, version="0.4.3", runs=[])
     for name in routes:
@@ -103,6 +104,7 @@ class Locations(unittest.TestCase):
             "Tideway": ["Tideway/tide_cranes", "Tideway/tide_ship"],
             "Mesa": ["Mesa/wash", "Mesa/chimney"],
             "Meridian": ["Meridian/ribbon", "Meridian/crown"],
+            "Violet": ["Violet/prism", "Violet/spire"],
         }
         files = [itinerary(key, *ids) for key, ids in expected.items()]
         code, out = run_cli(files, "--json", "--strict")
@@ -118,6 +120,7 @@ class Locations(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| 2 | Tideway/tide_ship | 2635 | 100.0 |", out)
         self.assertIn("Run 3 / Mesa /", out)
+        self.assertIn("Run 5 / Violet /", out)
         self.assertIn("differs from run 1 in location, routes", out)
         self.assertNotIn("private", out)
 

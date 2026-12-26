@@ -57,12 +57,13 @@ Northbank Works   11 pads. Start at Turbine apron for the low crane loop.
 Tideway Docks      4 pads. Fly Crane rail through three orange arches.
 Red Mesa           4 pads. Thread both arches via the railway underpass.
 Meridian Plaza     4 pads. Fly the rings or dive from West crown at 112 m.
+Violet City        4 pads. Follow the lights through the night market.
 
 Water is solid. R returns to your launch pad after a missed line.
 
 Watch a line plays a stock K5 through the flight controller and physics.
-On Tideway, Red Mesa and Meridian, press 1 for a first pass or 2 for a
-freestyle line. Northbank has three numbered lines.
+Press 1 for a first pass or 2 for a freestyle line on each new map.
+Northbank has three numbered lines.
 Space pauses, resumes or replays a finished line. Tab toggles half speed.
 Guided lines start with a clear feed. B toggles simulated signal breakup
 for this replay. Your signal setting returns when you leave the guide.
@@ -84,8 +85,13 @@ Red Mesa   Window loop    Pass through the rock tower, loop above the rim,
                           drop down the shaft and catch the lower window.
 Meridian   Crown dive     Roll inside the gold frame, level below the
                           bridge and thread the three rings.
+Violet     Neon chute     Drop from Spire roof, catch under the bridge
+                          and cross the cyan, pink and amber fins.
 
 INSPECT DELAY
+
+Quick try   On Violet City, open Settings → Latency lab → Neon chute.
+            Pick 35 ms and Delayed FPV. Tap Tab as the quad pitches up.
 
 Settings → Latency lab lets you jump to a stock replay or adjust delays
 for free flight. Off adds nothing. Use parts applies catalog estimates.

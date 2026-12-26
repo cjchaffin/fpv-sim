@@ -2,7 +2,8 @@
 
 Run from an x64 MSVC developer prompt. Use the expanded import project under
 work/out, which contains the source tapes and .site files. Northbank remains
-the default for the original 0.4.1 command. Select all for the nine lines.
+the default for the original 0.4.1 command. Select all for the eleven lines
+or the original nine on a verified pre-Violet project.
 """
 
 import argparse
@@ -26,16 +27,21 @@ SOLIDS = {
     "Tideway": (45152, "a7640bb4a54c5f49968df7bc316ad064fd90549e3289ae50a321a27d69d7b708"),
     "Mesa": (166937, "ccc27429ef78707884b7005843159762e950d6b51c7e46d583ce3940d2cd79b5"),
     "Meridian": (131328, "32b78658d0be7f2f6e36e163e955b56366d57be9c67cf9b89da1f43542fdf5d8"),
+    "Violet": (55048, "0648b9e77d5a247115b4094a51ff0516c88c741368b19eb4e2902c17306ff84b"),
 }
+# 0.4.3 had the same stick holds and three approach entries. The new file
+# adds Prism pass and edits the opening comment. Only accept these two pins.
+APPROACH_043 = "e07d6f07dd9bde87f5d1c4578ba4eaa9a9ab66a68e7466d9f9e6230259533f20"
 SCRIPTS = {
     "lines/StickTape.gd": "69d041e1cfca5a96b857fdcb40e0ffd22c83723d4acf6a57bd885245cbcacbd1",
     "lines/TurbineRun.gd": "d543c0a9b14828dc6798fe99e1f47657bf5ac34bb0db0cee4d780f15d39708b4",
     "lines/CoolingDive.gd": "c8c95bd58577a3e21e82d211dc07acf716ac38a5abc255825f54b8f72100a0ff",
     "lines/DispatchRun.gd": "aa20f854f26895726a7a8c2d8420948685f17762f33d8bd5a83e71e42f36a3d2",
-    "lines/Approach.gd": "e07d6f07dd9bde87f5d1c4578ba4eaa9a9ab66a68e7466d9f9e6230259533f20",
+    "lines/Approach.gd": "fe419c306d96c47a469de910f18b02649bc472be145a82a471404396467debe7",
     "lines/DockRun.gd": "5a0b2b234ba745bf24eeea23cabedf288023276829dc04dfd68cd3c742edd11b",
     "lines/MesaRun.gd": "b4e5ddad0646bea9146998b756205213f70dc416e0f54ef640cd82c852a4dfd6",
     "lines/CrownDive.gd": "16b4173abe73f734e6a282b3aef453a4302c0b9d23f4cabc180002a4b62b0138",
+    "lines/VioletDive.gd": "73386b689b3e17f2b035005fc8f51979508a86fac7911be91a040093166fee09",
     "catalog/Catalog.gd": "0e1209b609a6971a27bca85d8605c4e5d0deb402c1a257666e20adbb5bbb3f4f",
     "catalog/PartsData.gd": "64a8126e53fe25a40264f712d2dcd2c0b3f666d46f6f04d14ebc8bb9e42f2026",
 }
@@ -63,6 +69,10 @@ ROUTES = {
     "Meridian": {
         "Meridian/ribbon": ("Approach", 11900, (0, .072, 92, 0), (-.054564, 6.005005, -93.054)),
         "Meridian/crown": ("CrownDive", 21200, (-13.65, 112.072, -32, 90), (-2.650974, 11.06066, 85.54371)),
+    },
+    "Violet": {
+        "Violet/prism": ("Approach", 15300, (0, .072, 120, 0), (-.08763422, 6.64904264, -143.02083874)),
+        "Violet/spire": ("VioletDive", 22200, (74.35, 112.072, -64, 90), (87.66095114, 12.77464846, 88.68570754)),
     },
 }
 
@@ -118,8 +128,14 @@ def geometry(source, target, key):
 
 def script(project, relative):
     text = (project/relative).read_text(encoding="utf-8")
+    checkout = (ROOT/"game"/relative).read_text(encoding="utf-8")
+    if relative == "lines/Approach.gd" and digest(text.encode()) == APPROACH_043:
+        check(not (project/"Violet.site").exists() and not (project/"lines/VioletDive.gd").exists(),
+              "Violet project contains the old approach table")
+        check(digest(checkout.encode()) in (APPROACH_043, SCRIPTS[relative]), "unverified approach checkout")
+        return text
     check(digest(text.encode()) == SCRIPTS[relative], f"staged input changed in {relative}")
-    check((ROOT/"game"/relative).read_text(encoding="utf-8") == text, f"checkout differs in {relative}")
+    check(checkout == text, f"checkout differs in {relative}")
     return text
 
 
@@ -213,6 +229,9 @@ def run(args):
           and not scratch.is_relative_to(project), "scratch must be a new absolute folder outside both projects")
     check(shutil.which("cl"), "use an x64 MSVC developer prompt")
     locations = list(ROUTES) if args.location == "all" else [args.location]
+    if args.location == "all" and digest(script(project, "lines/Approach.gd").encode()) == APPROACH_043:
+        locations.remove("Violet")
+        print("Verified 0.4.3 approach table, checking the original nine lines")
     check(all((project/f"{key}.site").is_file() for key in locations),
           "use the expanded import project under work/out with the selected .site files")
     measured = {}
@@ -240,6 +259,7 @@ def run(args):
         traces(project, target/"routes.txt", key, measured)
         geometry(project/f"{key}.site", target/"solids.bin", key)
     instrument(scratch)
+    print("Native Flight.hpp /", digest((scratch/"flight/Flight.hpp").read_bytes()))
     env = dict(os.environ, TEMP=str(scratch), TMP=str(scratch))
     for key in ("APPDATA", "LOCALAPPDATA"):
         (scratch/key).mkdir()
@@ -255,7 +275,7 @@ def main():
     parser.add_argument("--project", type=Path, required=True, help="expanded Godot import input in work/out")
     parser.add_argument("--scratch", type=Path, required=True, help="fresh absolute external test directory")
     parser.add_argument("--location", choices=[*ROUTES, "all"], default="Northbank",
-                        help="location key or all nine lines (default Northbank)")
+                        help="location key or all eleven lines (nine for 0.4.3, default Northbank)")
     parser.add_argument("--benchmark", type=Path,
                         help="optional benchmark.json, or a directory of <Location>.json files for all")
     parser.add_argument("--fixture", type=Path, help="verify a stock replay fixture.txt instead of the embedded copy")

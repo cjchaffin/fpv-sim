@@ -24,6 +24,10 @@ class Host extends "res://Main.gd":
 	func preview_view():
 		pass
 
+	func _start_sound():
+		# A replay can be resumed from the fixture, without an audio player.
+		pass
+
 class Stand extends SubViewport:
 	var yaw=0.
 	var pitch=0.

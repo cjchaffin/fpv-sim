@@ -177,6 +177,7 @@ func backups(sim):
 func click(sim,pos):
 	for down in [true,false]:
 		var e=InputEventMouseButton.new()
+		e.set_meta("kiln_fixture",true)
 		e.button_index=MOUSE_BUTTON_LEFT
 		e.position=pos
 		e.pressed=down
@@ -317,7 +318,18 @@ func video(sim):
 		sim.launch()
 		expect(sim.page=="flight","video launch")
 		expect(sim.state.camera_lag==(8 if analog else 28),"video delay")
+		# Simulate an unrelated untagged shortcut and a held throttle.
+		# Neither should reach the automated pilot, even in a focused window.
+		for key in [KEY_L,KEY_SPACE]:
+			var other=InputEventKey.new()
+			other.pressed=true
+			other.keycode=key
+			sim._input(other)
+			expect(sim.page=="flight" and not sim.inspection and not sim.key_down(key),"ignore outside input")
+			other.pressed=false
+			sim._input(other)
 		await Driver.wait_sim(sim,330)
+		expect(sim.sampled.ready,"ready for video takeoff")
 		Driver.press(KEY_F)
 		await Driver.wait_sim(sim,130)
 		Driver.key(KEY_SPACE,true)

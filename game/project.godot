@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Kiln FPV"
-config/description="Five-inch FPV freestyle across four locations"
+config/description="Five-inch FPV freestyle across five locations"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="KilnFPV"
 run/main_scene="res://Main.tscn"

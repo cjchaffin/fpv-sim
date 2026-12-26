@@ -4,7 +4,8 @@ const Flights=preload("res://FlightDemo.gd")
 const SECOND_ROUTES={
 	"Tideway":preload("res://lines/DockRun.gd"),
 	"Mesa":preload("res://lines/MesaRun.gd"),
-	"Meridian":preload("res://lines/CrownDive.gd")
+	"Meridian":preload("res://lines/CrownDive.gd"),
+	"Violet":preload("res://lines/VioletDive.gd")
 }
 ## The overview and preview render the same scene the pilot flies. Both
 ## cameras draw once on demand and stay inactive during regular flight.

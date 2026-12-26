@@ -7,7 +7,13 @@ const INPUT=[0,2,4,8,12,16,20,40,80,120]
 
 # Match hand-picked moments by launch pad. Other maps can reuse the same
 # slot numbers for completely different lines.
-const CATCHES={"cooling":12240,"apron":9170,"dispatch":13500}
+const CATCHES={
+	"cooling":12240,"apron":9170,"dispatch":13500,
+	"Tideway/tide_cranes":8900,"Tideway/tide_ship":4810,
+	"Mesa/wash":9400,"Mesa/chimney":14786,
+	"Meridian/ribbon":5800,"Meridian/crown":10360,
+	"Violet/prism":8900,"Violet/spire":10260
+}
 
 static func title(demo,run):
 	var index=demo.RUNS.find(run)
