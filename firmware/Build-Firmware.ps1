@@ -136,7 +136,7 @@ try {
         if ($_ -match '^\s*(bf_[a-z_]+)\s+@[0-9]+\s*$') { $Matches[1] }
         elseif ($_.Trim() -and $_.Trim() -ne 'EXPORTS') { throw 'Unexpected non-ABI DLL export.' }
     })
-    if ($exports.Count -ne 15 -or $exports -notcontains 'bf_preview') {
+    if ($exports.Count -ne 16 -or $exports -notcontains 'bf_preview' -or $exports -notcontains 'bf_step_mode') {
         throw 'Unexpected C ABI export list. Verify the controller ABI before linking.'
     }
     @('EXPORTS') + $exports | Set-Content -LiteralPath b\bf_flight_msvc.def -Encoding Ascii
@@ -163,6 +163,8 @@ try {
         }
         python -B "$PSScriptRoot\tests\verify.py" --dll "$work\b\bf_flight.dll" --work $work
         Assert-NativeSuccess 'Firmware regression tests'
+        python -B "$PSScriptRoot\tests\modes.py" --dll "$work\b\bf_flight.dll" --work $work
+        Assert-NativeSuccess 'Virtual mode switching'
     }
 } finally {
     Pop-Location

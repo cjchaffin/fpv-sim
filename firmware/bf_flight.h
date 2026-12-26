@@ -17,6 +17,7 @@ enum {
     BF_OK = 0, BF_INVALID = -1, BF_OFFLINE = -2, BF_BUSY = -3,
     BF_IO = -4, BF_REJECTED = -5, BF_PORT_BUSY = -6,
     BF_RATE_BETAFLIGHT = 0, BF_RATE_ACTUAL = 3,
+    BF_MODE_ACRO = 0, BF_MODE_ANGLE = 1, BF_MODE_HORIZON = 2,
     BF_OSD_COLS = 60, BF_OSD_ROWS = 22, BF_ABI = 1
 };
 
@@ -74,6 +75,12 @@ BF_API int bf_open(const char *profile_dir, int hd);
 BF_API void bf_close(void);
 BF_API int bf_reset(void); // disarm, clear controller history and settle virtual sensors
 BF_API int bf_step(const bf_input *in, bf_output *out); // exactly 1 ms, eight 125 µs slices
+// Optional per-tick virtual switch for normal flight. Pass BF_MODE_* only.
+// It never drives an RC channel. out->modes & 3 reflects the firmware's
+// actual level mode after RX processing, which may lag the request.
+// Use bf_step for ordinary bindings, demos and Configurator.
+#define BF_HAS_VIRTUAL_MODES 1
+BF_API int bf_step_mode(const bf_input *in, bf_output *out, int mode);
 BF_API int bf_osd(bf_canvas *out);
 // Straight-alpha RGBA. A 960×720 analog or 1280×720 HD texture is a good start.
 BF_API int bf_render(uint8_t *rgba, int width, int height, int stride_bytes);

@@ -1,5 +1,7 @@
 # Compare a descent catch or rate reversal
 
+Run the [matched condition check](Match-Conditions.md) first to compare declared build, controls and timing. A match makes the traces candidates for comparison. It does not prove either recording came from a real aircraft.
+
 [compare_trace.py](../tests/flight/compare_trace.py) reads two local CSV files and prints a JSON report. It uses Python 3.10+ and the standard library. The comparison works offline and leaves both files untouched. It handles only exported numeric channels. Keep raw Blackbox files, aircraft identifiers, profile settings, coordinates and other private metadata out of these inputs.
 
 ## Choose the maneuver before scoring

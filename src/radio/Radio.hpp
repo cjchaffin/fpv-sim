@@ -211,6 +211,7 @@ public:
 #endif
     }
     bool cycle(int delta = 1) {
+        cancelCenterCheck();
         if (!count()) return reject("Connect a USB joystick and rescan.");
         const int from = selected_ >= 0 ? selected_ : (delta > 0 ? -1 : 0);
         return select((from + (delta % count()) + count()) % count());
@@ -236,6 +237,7 @@ public:
 #endif
     }
     bool load(std::string_view line) {
+        cancelCenterCheck();
         Profile p;
         if (!Profile::decode(line, p)) return reject("Invalid radio profile. Calibrate the radio.");
 #if defined(_WIN32)

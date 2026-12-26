@@ -11,13 +11,37 @@
 #include "fc/controlrate_profile.h"
 #include "fc/core.h"
 #include "fc/rc.h"
+#include "fc/rc_modes.h"
 #include "fc/runtime_config.h"
+#include "flight/failsafe.h"
 #include "flight/pid.h"
 #include "osd/osd.h"
 #include "pg/vcd.h"
 #include "sensors/battery.h"
 #include "sensors/gyro.h"
 #include "bf_flight.h"
+
+#if !defined(SIMULATOR_BUILD) || !defined(SITL)
+#error "The Kiln virtual controller requires a simulator target."
+#endif
+
+// A profile can assign an arbitrary role to any real RC channel. This
+// virtual selector is separate from every channel and from the mode mask.
+static int virtualLevelMode = -1;
+
+void sim_select_level_mode(int mode)
+{
+    virtualLevelMode = mode;
+}
+
+bool sim_level_requested(boxId_e box)
+{
+    if (virtualLevelMode >= 0 && ARMING_FLAG(ARMED) && !failsafeIsActive()) {
+        if (box == BOXANGLE) return virtualLevelMode == BF_MODE_ANGLE;
+        if (box == BOXHORIZON) return virtualLevelMode == BF_MODE_HORIZON;
+    }
+    return IS_RC_MODE_ACTIVE(box);
+}
 
 void sim_read_rates(unsigned index, bf_settings *out)
 {

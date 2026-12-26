@@ -184,6 +184,66 @@ func click_button(id):
 func polls(n):
 	for i in n:g._process(.01)
 
+func check_center():
+	var saved=g.pilot.radio
+	var low="0 0 1 0 -1 0 0"
+	hold(low)
+	await click_button("center")
+	expect(g.rx.checking and not g.rx.checked,"begin center check")
+	tap(KEY_ENTER)
+	polls(45)
+	expect(g.rx.checking and not g.rx.calibrating and g.rx.center_time>0,"manual capture blocked during center test")
+	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	polls(225)
+	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_IN)
+	expect(not g.rx.checking and not g.rx.checked and g.pilot.radio==saved,"focus cancels center check")
+	hold("0 0 1 0 1 0 0")
+	await click_button("center")
+	expect(not g.rx.checking and not g.rx.checked and g.rx.center_hint.contains("OFF"),"center requires arm off")
+	await click_button("center_cancel")
+	hold(low)
+	await click_button("center")
+	sample(".011 0 1 0 -1 0 0")
+	polls(210)
+	expect(g.rx.checked and not g.rx.checking and g.rx.center_time==2.0,"center result ready")
+	expect(g.rx.center_axes.x>.01 and g.rx.center_axes.x<.012 and is_equal_approx(g.rx.suggestion,.02),"unfiltered center peak and suggestion")
+	tap(KEY_ENTER)
+	expect(g.rx.checked and not g.rx.calibrating and g.rx.preset==saved and g.pilot.radio==saved,"suggestion leaves mapping unchanged")
+	await click_button("center_apply")
+	var reader=Profiles.new()
+	expect(is_equal_approx(g.rx.deadband,.02) and g.rx.bound and g.rx.safe,"explicit center adjustment retains switch")
+	expect(reader.restore() and reader.global_settings.radio==g.rx.preset and g.pilot.radio!=saved,"center adjustment persisted")
+	hold(low)
+	await click_button("center")
+	polls(60)
+	sample(low,0,0)
+	polls(8)
+	expect(not g.rx.connected and not g.rx.checked and not g.rx.checking,"disconnect cancels check")
+	sample(low)
+	g.action("scan")
+	expect(g.rx.calibrated and g.radio_active and g.rx.bound and is_equal_approx(g.rx.deadband,.02),"restore new deadband after disconnect")
+
+func check_receiver():
+	var saved=g.pilot.radio
+	g.open_menu("fc")
+	await click_button("t/receiver")
+	expect(g.fc.active and g.tuning.tab=="receiver" and not g.state.armed,"receiver on the virtual controller")
+	for active in [false,true]:
+		var values="1 -1 -1 1 1 0 0" if active else "-1 1 1 -1 -1 0 0"
+		g.core.receiver("fixture","1 "+values,0)
+		g.tuning.poll(.01)
+		var want=Vector4.ONE if active else Vector4(-1.,-1.,-1.,0.)
+		expect(g.rx.sticks==want and g.rx.on==active and g.rx.safe!=active and not g.state.armed,"receiver live sweep "+str(active))
+	g.core.receiver("fixture","0 0 0 1 0 -1 0 0",0)
+	g.tuning.poll(.01)
+	expect(not g.rx.connected and not g.rx.calibrated and g.pilot.radio==saved,"receiver shows loss without changing profile")
+	await click_button("t/rx/setup")
+	expect(g.page=="radio","receiver link to setup")
+	sample("0 0 1 0 -1 0 0")
+	g.action("scan")
+	expect(g.rx.calibrated and g.radio_active and g.rx.bound and g.rx.preset==saved,"receiver restores mapping")
+	g.action("back")
+
 func calibrate():
 	tap(KEY_R)
 	expect(g.page=="radio","R to radio")
@@ -242,6 +302,7 @@ func calibrate():
 	expect(g.rx.bound and not g.rx.on and not g.rx.safe,"three-position switch mid")
 	hold("0 0 1 0 -1 0 0")
 	expect(g.rx.bound and not g.rx.on and g.rx.safe,"three-position switch off")
+	await check_center()
 	var saved=g.pilot.radio
 	var reader=Profiles.new()
 	expect(reader.restore() and reader.global_settings.radio==saved and reader.global_settings.input=="radio","disk persistence")
@@ -464,6 +525,7 @@ func exercise():
 	radio_flight()
 	await transition_loss()
 	switch_controller()
+	await check_receiver()
 	radio_flight()
 	await transition_loss()
 	await close()

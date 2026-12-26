@@ -1,10 +1,36 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.4.4-night
+## Current playable · Kiln FPV 0.5.0
+
+Open **Controller → Presets & CLI → Cinematic → Apply to copy**. Assign Angle to Mid in Modes, save and switch between Acro and Angle with **7** and **8**. In Workbench press **M** to compare aircraft weight and pack settings. With the aircraft disarmed, hold **Space + Q + W** for 0.8 s to tune in goggles.
+
+[Controller guide](../docs/Controller.md) · [What changed and how it ran](../docs/Controller-Release.md) · [Eleven guided flights](../docs/Controller-Flights.md) · [Previous night build](Play/0.4.4-night/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/0.5.0/Kiln.exe) · [Pilot card](Play/0.5.0/Flight%20card.txt) · [Checksums](Play/0.5.0/Checksums.sha256)
+
+### 2026-12-26 07:45 UTC · Controller and aircraft build installed
+
+The verified Windows package is **0.5.0**, candidate B. Its game pack starts with `abcc98d0900062d2`, host `3ba1613c4da2f199` and virtual controller `6d6a2959312e55c3`. The [release checks](../docs/Controller-Release.md) include timings, memory, known limitations and repeat instructions. All earlier packages remain available.
+
+- All nine controller areas passed their integrated checks. The installed game passed 31 checksum entries, 91 write and seven reopen assertions, the 69,096-check delay suite and a keyboard flight. The packaged official App served 409 matching resources over loopback. A fresh process reopened both OSD banks and a changed tune. The browser UI remains untested in this pass.
+- The [independent audit](../docs/Controller-Flights.md) matched all eleven stock lines and checked 44 transitions to and from assisted aircraft. At 1920 × 1080 High, all eleven runs reported 165.0 fps. The slowest warmed frame was 7.815 ms across 32,559 intervals. The five-map survey showed zero impacts, drops, clamps or sampled audio skips.
+- The separate installed keyboard check measured a 42.341 ms reset. Steady audio had no skips. Synchronous screenshot output after reset coincided with 153 skips. Isolate capture overhead from flight in the next instrumentation pass. Controller and flight inputs were synthetic. Matched pilot data is still outstanding.
+- [Violet City](https://github.com/cjchaffin/fpv-sim/pull/6) remains open for review. The public dashboard reports are unchanged. The connected map and two stock demonstrations passed isolated checks. Their render review and memory survey remain open. Next compare the 0.6 lighting and material changes on the same five locations. Larger aircraft and practice tools remain in separate development.
+
+## Earlier playable · Kiln FPV 0.4.4-night
 
 Close any open copy of Kiln first. Press **M → Violet City → 1** for the avenue or **2** for the rooftop dive. **Tab** switches to half speed. **Enter** puts you on the starting pad, disarmed. From the hangar try **Settings → Latency lab → Neon chute** at 35 ms. See the [flight guide](../docs/Locations.md) and [37.5-second local movie](Footage/Violet-City-0.4.4-night.mp4).
 
 **Local installation only** · [Run Win64](Play/0.4.4-night/Kiln.exe) · [Pilot card](Play/0.4.4-night/Flight%20card.txt) · [Checksums](Play/0.4.4-night/Checksums.sha256)
+
+### 2026-12-26 07:29 UTC · First integrated controller and aircraft checks
+
+[The Violet City review](https://github.com/cjchaffin/fpv-sim/pull/6) uses the four-map latency source as its base. A separate reviewer verified the route and site hashes and the timing report. The original [night package](Play/0.4.4-night/Kiln.exe) remains the current installation.
+
+- The first Windows 0.5.0 candidate `kiln-050-a` used PCK `0db03cb922c95ac8`, host `3ba1613c4da2f199` and virtual Betaflight `6d6a2959312e55c3`. The new native interface passed all 16 call checks. The package passed 245 rendered and 224 headless map checks, three restarts per mode, 142 replay checks, 22 video checks and the 69,095-check lab on both drivers. All 34 refused starts and the valid geometry run left 175 synthetic files unchanged.
+- All nine [in-game controller areas](../docs/Controller.md) have integrated tests. Both 16∶9 and 4∶3 runs passed 91 controller assertions and seven restart assertions. The pilot fixture caught stale prompts and one calibration shortcut regression. The corrected input and display paths passed 390 synthetic receiver checks, 391 old-profile checks and 59,899 pilot assertions. Dashboard fixtures passed 20 tests with no window interaction.
+- The empty-pack fix clears the gate, drive and powered state in the first millisecond. Assist flags took at most four milliseconds to clear. The original stock tapes matched across all eleven lines with the updated virtual firmware. No real transmitter or aircraft was used. A matched pilot dataset remains unavailable.
+- Candidate B refines the controls guide and the all-location lab fixture. Check it with graphics and audio, verify the installed package and survey process memory. The daylight materials, expanded parts, connected geometry and recorder remain separate drafts.
 
 ### 2026-12-26 07:15 UTC · Violet City installed and verified
 

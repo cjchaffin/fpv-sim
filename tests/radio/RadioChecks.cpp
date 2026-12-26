@@ -373,6 +373,213 @@ void switches() {
     }
 }
 
+Raw atRest(const Profile& p) {
+    Raw r = centered();
+    r.timestamp = 20.;
+    for (const auto& c : p.channels) r.axes[c.axis] = c.center;
+    const auto& throttle = p.channels[Profile::Throttle];
+    r.axes[throttle.axis] = throttle.negative;
+    return r;
+}
+
+void deflect(Raw& r, const Channel& c, float amount) {
+    const float endpoint = amount < 0 ? c.negative : c.positive;
+    r.axes[c.axis] = c.center + std::abs(amount) * (endpoint - c.center);
+}
+
+void centerChecks() {
+    // Exercises asymmetric end stops, signed movement on both sides and a nonstandard axis order.
+    for (int inv = 0; inv < 16; ++inv) for (int hz : {20, 30, 60, 144, 240}) {
+        Session rx;
+        const auto p = autocalibrate(rx, {4, 6, 0, 7}, inv);
+        REQUIRE(rx.setDeadband(.20f));
+        const std::string before = rx.save();
+        Raw r = atRest(p);
+        REQUIRE(rx.feed(r) && rx.startCenterCheck());
+        for (int i = 1; i <= 2 * hz; ++i) {
+            REQUIRE(rx.centerChecking() && !rx.centerComplete() && rx.centerSuggestion() == 0);
+            r.timestamp += 1. / hz;
+            const float sign = i % 2 ? -1.f : 1.f;
+            deflect(r, p.channels[Profile::Roll], .012f * sign);
+            deflect(r, p.channels[Profile::Pitch], -.018f * sign);
+            deflect(r, p.channels[Profile::Yaw], i == hz ? .023f : -.004f);
+            REQUIRE(rx.feed(r) && rx.advanceCenterCheck());
+            Sticks live;
+            REQUIRE(rx.read(live) && live.roll == 0 && live.pitch == 0 && live.yaw == 0 && live.throttle == 0);
+            REQUIRE(std::abs(rx.centerSeconds() - double(i) / hz) < 1.e-7);
+        }
+        REQUIRE(!rx.centerChecking() && rx.centerComplete() && !rx.advanceCenterCheck());
+        REQUIRE(almostEqual(rx.centerRoll(), .012f) && almostEqual(rx.centerPitch(), .018f));
+        REQUIRE(almostEqual(rx.centerYaw(), .023f) && almostEqual(rx.centerPeak(), .023f));
+        REQUIRE(almostEqual(rx.centerSuggestion(), .030f) && rx.save() == before);
+        REQUIRE(rx.setDeadband(0) && !rx.centerComplete() && rx.centerSuggestion() == 0);
+        Sticks live;
+        REQUIRE(rx.read(live) && almostEqual(live.roll, .012f) && almostEqual(live.pitch, -.018f));
+    }
+
+    Session rx;
+    const Profile p = autocalibrate(rx);
+    const auto before = rx.save();
+    for (int step = 0; step <= 9; ++step) {
+        Raw r = atRest(p);
+        deflect(r, p.channels[Profile::Yaw], -step / 200.f);
+        REQUIRE(rx.feed(r) && rx.startCenterCheck());  // First sample counts toward the peak.
+        deflect(r, p.channels[Profile::Yaw], 0);
+        for (int i = 0; i < 40; ++i) {
+            r.timestamp += .05;
+            REQUIRE(rx.feed(r) && rx.advanceCenterCheck());
+        }
+        REQUIRE(rx.centerComplete() && almostEqual(rx.centerSuggestion(), (step + 1) / 200.f));
+        REQUIRE(rx.save() == before);
+        rx.cancelCenterCheck();
+        REQUIRE(!rx.centerComplete() && rx.centerPeak() == 0 && !*rx.centerHint());
+    }
+
+    // Keep the same peak but change the time spent there. Extra polls during the quiet
+    // part cannot conceal a sustained deflection. Opposite signs cannot cancel it either.
+    for (int active : {10, 30}) {
+        Raw r = atRest(p);
+        REQUIRE(rx.feed(r) && rx.startCenterCheck());
+        for (int i = 0; i < active; ++i) {
+            r.timestamp += .05;
+            deflect(r, p.channels[Profile::Pitch], i % 2 ? .035f : -.035f);
+            REQUIRE(rx.feed(r) && rx.advanceCenterCheck());
+        }
+        const int quiet = (40 - active) * 10;
+        deflect(r, p.channels[Profile::Pitch], 0);
+        for (int i = 1; i <= quiet; ++i) {
+            r.timestamp += .005;
+            REQUIRE(rx.feed(r));
+            REQUIRE(rx.advanceCenterCheck() == (i < quiet || active == 10));
+        }
+        REQUIRE(!rx.centerChecking() && rx.centerComplete() == (active == 10));
+        REQUIRE(almostEqual(rx.centerSuggestion(), active == 10 ? .04f : 0.f));
+        REQUIRE(rx.save() == before);
+    }
+    // The edges of the diagnostic range are inclusive. A sustained excursion just past
+    // the drift limit is rejected after 250 ms even when the saved deadband hides it.
+    for (float sign : {-1.f, 1.f}) for (float offset : {.02f, .0201f}) {
+        Raw r = atRest(p);
+        deflect(r, p.channels[Profile::Roll], sign * offset);
+        REQUIRE(rx.feed(r) && rx.startCenterCheck());
+        const bool held = offset > .02f;
+        const int ticks = held ? 5 : 40;
+        for (int n = 1; n <= ticks; ++n) {
+            r.timestamp += .05;
+            REQUIRE(rx.feed(r) && rx.advanceCenterCheck() == (!held || n < ticks));
+        }
+        REQUIRE(!rx.centerChecking() && rx.centerComplete() != held);
+        REQUIRE(almostEqual(rx.centerSuggestion(), held ? 0.f : .025f) && rx.save() == before);
+    }
+    // Only an explicit edit changes the preset. The exact proposed step survives a reload.
+    Raw r = atRest(p);
+    REQUIRE(rx.feed(r) && rx.startCenterCheck());
+    for (int i = 1; i <= 60; ++i) {
+        r.timestamp += .0335;
+        deflect(r, p.channels[Profile::Yaw], i == 60 ? .021f : 0.f);
+        REQUIRE(rx.feed(r) && rx.advanceCenterCheck());
+    }
+    REQUIRE(rx.centerComplete() && almostEqual(rx.centerSuggestion(), .030f) && rx.save() == before);
+    REQUIRE(rx.setDeadband(rx.centerSuggestion()) && !rx.centerComplete() && rx.save() != before);
+    Session restarted;
+    REQUIRE(restarted.feed(r) && restarted.load(rx.save()) && almostEqual(restarted.deadband(), .030f));
+    REQUIRE(!restarted.centerComplete() && !restarted.centerChecking() && !*restarted.centerHint());
+    std::cout << "Center check passed at 20-240 Hz across all axis reversals and 10 recommendation steps\n";
+}
+
+void centerInterruptions() {
+    Session rx;
+    REQUIRE(!rx.startCenterCheck() && !rx.centerChecking() && !rx.centerComplete());
+    REQUIRE(rx.feed(centered()) && !rx.startCenterCheck() && *rx.centerHint());
+    Profile p = autocalibrate(rx);
+    const Raw low = atRest(p);
+    auto begin = [&]() {
+        REQUIRE(rx.feed(low) && rx.load(p.encode()) && rx.startCenterCheck());
+        REQUIRE(rx.centerChecking() && !rx.centerComplete() && rx.centerSeconds() == 0);
+    };
+    auto stopped = [&]() {
+        REQUIRE(!rx.centerChecking() && !rx.centerComplete() && !rx.advanceCenterCheck());
+        REQUIRE(rx.centerSuggestion() == 0);
+    };
+    for (double gap : {-20., -.01, 0., .101, .5}) {
+        begin();
+        Raw r = low;
+        r.timestamp += gap;
+        REQUIRE(rx.feed(r) && !rx.advanceCenterCheck() && *rx.centerHint());
+        stopped();
+    }
+    begin();
+    Raw r = low;
+    for (int i = 0; i < 25; ++i) {
+        r.timestamp += .08;
+        REQUIRE(rx.feed(r) && rx.advanceCenterCheck() == (i < 24));
+    }
+    stopped();  // Two seconds with too few samples.
+    begin();
+    r = low;
+    for (int i = 0; i < 220; ++i) {
+        r.timestamp += .01;
+        Sticks s;
+        REQUIRE(rx.feed(r) && rx.read(s) && rx.centerSeconds() == 0);
+    }
+    REQUIRE(rx.centerChecking() && !rx.advanceCenterCheck());
+    stopped();  // A polling loop cannot advance the focused setup timer.
+    for (int issue = 0; issue < 12; ++issue) {
+        begin();
+        r = low;
+        r.timestamp += .01;
+        switch (issue) {
+        case 0: rx.cancel(); break;  // Focus loss or navigation.
+        case 1: rx.cancelCenterCheck(); break;
+        case 2: REQUIRE(rx.load(p.encode())); break;
+        case 3: REQUIRE(!rx.load("bad")); break;
+        case 4: REQUIRE(rx.setDeadband(.015f)); break;
+        case 5: REQUIRE(rx.markArmOff()); break;
+        case 6: REQUIRE(rx.startCalibration() && !rx.startCenterCheck() && rx.calibrating()); break;
+        case 7: r.key = "other"; REQUIRE(rx.feed(r)); break;
+        case 8: r.mask = 15; REQUIRE(rx.feed(r)); break;
+        case 9: --r.buttonCount; REQUIRE(rx.feed(r)); break;
+        case 10: r.timestamp = std::numeric_limits<double>::quiet_NaN(); REQUIRE(!rx.feed(r)); break;
+        case 11: r.axes[0] = std::numeric_limits<float>::infinity(); REQUIRE(!rx.feed(r)); break;
+        }
+        stopped();
+    }
+    p.arm = {ArmBinding::Axis, 6, 0.f, 1.f};
+    r = low;
+    r.axes[6] = 0;
+    for (int issue = 0; issue < 5; ++issue) {
+        REQUIRE(rx.feed(r) && rx.load(p.encode()) && rx.startCenterCheck());
+        Raw bad = r;
+        bad.timestamp += .01;
+        if (issue == 0) bad.axes[2] = 0;  // Raised throttle.
+        if (issue == 1) bad.axes[6] = .5f;  // Intermediate is not OFF.
+        if (issue == 2) bad.axes[6] = 1;
+        if (issue == 3) deflect(bad, p.channels[Profile::Yaw], -.0451f);
+        if (issue == 4) deflect(bad, p.channels[Profile::Roll], .40f);
+        REQUIRE(rx.feed(bad) && !rx.advanceCenterCheck() && *rx.centerHint());
+        stopped();
+        REQUIRE(!rx.startCenterCheck() && rx.save() == p.encode());
+        stopped();
+    }
+
+    // Model the host clearing the gate on loss. A canceled check never grants arming.
+    REQUIRE(rx.feed(r) && rx.startCenterCheck() && !rx.feed({}));
+    stopped();
+    REQUIRE(!rx.connected() && !rx.startCenterCheck());
+    Interlock gate;
+    Sticks s;
+    auto tick = [&](bool on) {
+        r.timestamp += .01;
+        r.axes[6] = on ? 1.f : 0.f;
+        REQUIRE(rx.feed(r) && rx.read(s));
+        return gate.update(s, .01, false);
+    };
+    for (int i = 0; i < 25; ++i) REQUIRE(!tick(true) && !gate.ready());
+    for (int i = 0; i < 20; ++i) REQUIRE(!tick(false));
+    REQUIRE(gate.ready() && tick(true) && gate.armed());
+    REQUIRE(!tick(false) && !gate.armed() && rx.save() == p.encode());
+}
+
 void gates() {
     int cases = 0;
     for (int hz : {20, 24, 30, 60, 90, 120, 144, 180, 240, 500, 1000})
@@ -527,6 +734,8 @@ int main(int argc, char** argv) {
     interruptedHolds();
     persistence();
     switches();
+    centerChecks();
+    centerInterruptions();
     gates();
     permutations();
 #if defined(_WIN32)

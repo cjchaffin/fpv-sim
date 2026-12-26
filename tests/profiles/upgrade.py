@@ -37,7 +37,7 @@ def seed(fc, aircraft):
 
 
 def run(work, scratch):
-    # Profiles and the catalog only. This project has no native host, input
+    # Profiles, matching and the catalog only. This project has no native host, input
     # backend, game startup script, Configurator or network listener.
     for key in ("APPDATA", "LOCALAPPDATA", "TEMP", "TMP"):
         folder = scratch / key
@@ -48,6 +48,9 @@ def run(work, scratch):
     game = scratch / "project"
     game.mkdir()
     shutil.copy2(ROOT / "game/Profiles.gd", game)
+    (game / "aircraft").mkdir()
+    shutil.copy2(ROOT / "game/aircraft/Match.gd", game / "aircraft")
+    shutil.copy2(ROOT / "game/aircraft/ModesView.gd", game / "aircraft")
     shutil.copy2(Path(__file__).with_name("Upgrade.gd"), game)
     shutil.copytree(ROOT / "game/catalog", game / "catalog")
     (game / "project.godot").write_text(

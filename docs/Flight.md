@@ -1,5 +1,7 @@
 # Kiln FPV flight model and evidence
 
+The 0.5 work includes [aircraft inputs](Aircraft-Match.md), [controlled flight comparisons](Matched-Flights.md) and [pack solver checks](Pack-Solver.md). See the [ledger](../outputs/Build-Status.md) for the installed build.
+
 Checked 26 December 2026 UTC. This is a simulated five-inch airframe. CJ's all-up weight, inertia, battery resistance, propeller curves, rates, radio latency and Blackbox logs are unknown. The results below measure software behavior. No aircraft was connected.
 
 ## Flight loop

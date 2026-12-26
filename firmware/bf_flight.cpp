@@ -31,6 +31,7 @@ void sim_read_telemetry(bf_output *);
 void sim_read_rates(unsigned index, bf_settings *);
 int sim_max_cell_voltage(void);
 void sim_disarm(void);
+void sim_select_level_mode(int mode);
 void sim_reset_tpa_fade(void);
 void sim_reset_takeoff_guard(void);
 void sim_reset_throttle_filter(void);
@@ -401,6 +402,25 @@ int bf_step(const bf_input *in, bf_output *out) {
     if (c.pending && flush() != BF_OK) { *out = {}; return BF_IO; }
     return BF_OK;
 }
+
+int bf_step_mode(const bf_input *in, bf_output *out, int mode) {
+    if (out) *out = {};
+    if (!in || !out || (in->arm != 0 && in->arm != 1) ||
+        mode < BF_MODE_ACRO || mode > BF_MODE_HORIZON)
+        return fail(BF_INVALID, "Expected virtual flight inputs and Acro, Angle or Horizon.");
+    const auto &c = controller();
+    if (!c.active) return fail(BF_OFFLINE, "No open virtual controller.");
+    if (c.demo || c.listener) return fail(BF_BUSY, "Virtual switch unavailable during demo or Configurator.");
+    if (!in->arm) return bf_step(in, out);
+    // Serialize with the rest of the simulation API. A regular step must
+    // never inherit this request, including on a failed persistence check.
+    struct Scope {
+        explicit Scope(int selected) { sim_select_level_mode(selected); }
+        ~Scope() { sim_select_level_mode(-1); }
+    } selected(mode);
+    return bf_step(in, out);
+}
+
 int bf_get_settings(bf_settings *out) {
     if (!out) return fail(BF_INVALID, "Missing settings destination.");
     *out = {};

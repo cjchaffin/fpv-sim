@@ -84,6 +84,21 @@ void sim_reset_takeoff_guard(void) { runawayTakeoffCheckDisabled = false; }]=] _
   if(NOT _fc MATCHES "void sim_reset_takeoff_guard")
     message(FATAL_ERROR "Unexpected Betaflight takeoff guard implementation")
   endif()
+  # Only replace the two level-mode requests in the simulator. Preserve
+  # RX scheduling, failsafe, sensor availability and every arming decision.
+  string(REPLACE "bool canUseHorizonMode = true;"
+    "extern bool sim_level_requested(boxId_e box);\n    bool canUseHorizonMode = true;" _fc "${_fc}")
+  if(NOT _fc MATCHES "extern bool sim_level_requested")
+    message(FATAL_ERROR "Unexpected Betaflight RX mode implementation")
+  endif()
+  foreach(_box BOXANGLE BOXHORIZON)
+    string(REGEX MATCHALL "IS_RC_MODE_ACTIVE\\(${_box}\\)" _calls "${_fc}")
+    list(LENGTH _calls _count)
+    if(NOT _count EQUAL 1)
+      message(FATAL_ERROR "Unexpected Betaflight ${_box} request sites")
+    endif()
+    string(REPLACE "IS_RC_MODE_ACTIVE(${_box})" "sim_level_requested(${_box})" _fc "${_fc}")
+  endforeach()
   sim_replace_source("fc/core.c" "core_virtual.c" "${_fc}")
 
   # Compile the register access translation unit with the exact layout, target

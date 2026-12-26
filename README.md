@@ -4,6 +4,14 @@
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
 
+### Try a second tune
+
+Open **Controller → Presets & CLI**, preview **Cinematic** and choose **Apply to copy**. Compare the copy with the stock quad on a familiar line. The [controller guide](docs/Controller.md) covers setup, rates, gains, receiver, modes, motor limits, OSD, battery and in-flight tuning. **B → M** from the hangar opens [aircraft matching](docs/Aircraft-Matching.md).
+
+To try self-leveling, assign **Angle** to **Mid** and **Horizon** to **High** under **Controller → Modes**, then save. In free flight, press **7** for Acro, **8** for Angle or **9** for Horizon. The switch is virtual. No additional equipment is required.
+
+### Find a line
+
 Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab** to change maps. Pick one of 27 launch pads or watch a stock K5 line with stick positions and timing cues. During playback **Tab** toggles half speed and **B** switches simulated signal breakup on or off. **Enter** puts your own aircraft on the starting pad, disarmed.
 
 | Location | Press 1 | Press 2 | Press 3 |

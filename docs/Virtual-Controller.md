@@ -1,5 +1,7 @@
 # The virtual controller link
 
+Most adjustments are available on the [in-game Controller screens](Controller.md). The companion App remains available for detailed inspection and the supported virtual settings.
+
 **Keep physical flight controllers disconnected.** Kiln runs Betaflight in a simulated aircraft. You can fly without opening the App. Use these settings only in the simulator.
 
 ## Editing a tune

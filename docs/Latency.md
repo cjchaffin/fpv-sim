@@ -2,6 +2,7 @@
 
 ## Try the same catch twice
 
+From the hangar, press **M**, select **Northbank Works**, then press **Esc**.
 Open **Settings → Latency lab → Tower dive**. Leave delay off for this first look.
 The replay freezes at 12.240 s. Select **15 ms**, then **55 ms**. Watch how far
 the amber quad moves from the current pose. Select **Delayed FPV** and tap **Tab**

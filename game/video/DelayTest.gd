@@ -217,6 +217,8 @@ func other_locations(sim):
 			var tick=sim.state.tick
 			expect(sim.demo.run.PAD==route.PAD and sim.Delay.title(sim.demo,sim.demo.run)==route.title,key+" correct line")
 			expect(tick==sim.Delay.CATCHES.get(route.PAD,-1),key+" authored replay moment")
+			if route.PAD=="Violet/prism":
+				expect(tick==8900,"Prism pass at the avenue crossing")
 			if route.PAD=="Violet/spire":
 				expect(tick==10260 and sim.inspection.angle(35)>10. and sim.inspection.distance(35)>.9,"Violet catch in motion")
 				print("DELAY_NEON ",tick," ms 35 ms ",sim.inspection.distance(35)," m ",sim.inspection.angle(35)," deg")

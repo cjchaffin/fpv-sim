@@ -193,6 +193,7 @@ func benchmark(sim):
 		"gpu":RenderingServer.get_video_adapter_name(),"quality":["low","high","ultra"][quality],
 		"audio":AudioServer.get_driver_name(),"cpu":OS.get_processor_name(),"limit":Engine.max_fps,
 		"seed":sim.site.meta.seed,"triangles":sim.site.tri_count,"location":sim.World.KEYS[sim.location],"runs":[]}
+	measurement.bench_us=Time.get_ticks_usec()
 	print("KILN_BENCH ",JSON.stringify(measurement))
 	sim.navigate("map")
 	var state=sim.demo
@@ -207,6 +208,7 @@ func benchmark(sim):
 		var previous=0
 		var skips=0
 		var start_tick=0
+		var first_us=0
 		var counters={}
 		var stalls=0
 		var then=Time.get_ticks_usec()
@@ -219,12 +221,14 @@ func benchmark(sim):
 					if now-previous>100000:stalls+=1
 				else:
 					start_tick=state.tick
+					first_us=now
 					skips=sim.audio_skips()
 					counters=sim.profile.duplicate()
 				previous=now
 		require(state.frozen and state.problem=="" and sim.state.tick==state.run.DURATION_MS,"complete route")
 		if not require(samples.size()>25,"enough frames"):break
 		var row=summary(samples)
+		row.sample_begin_us=first_us
 		row.route=state.run.PAD
 		row.drawable=str(sim.get_viewport().get_texture().get_image().get_size())
 		row.window=str(sim.get_window().size)

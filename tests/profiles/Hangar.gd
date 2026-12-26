@@ -1,7 +1,8 @@
 extends SceneTree
 
-## Isolated, controller-free profile tests. Copy this file, game/Profiles.gd
-## and game/catalog/ to an empty scratch project. Set application settings
+## Isolated, controller-free profile tests. Copy this file, game/Profiles.gd,
+## game/aircraft/Match.gd, game/aircraft/ModesView.gd and game/catalog/ to an empty scratch project,
+## preserving the subdirectories under game/. Set application settings
 ## config/use_custom_user_dir=true and config/custom_user_dir_name="HangarFixture".
 ## Redirect APPDATA to an empty scratch folder and KILN_HANGAR_TEST_ROOT to its
 ## HangarFixture child. Run Godot 4.8 --headless --path GAME --script res://Hangar.gd

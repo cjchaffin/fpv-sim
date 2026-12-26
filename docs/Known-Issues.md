@@ -7,6 +7,9 @@ The [build ledger](../outputs/Build-Status.md) identifies the current Windows fo
 | Symptom | What to check |
 | --- | --- |
 | Nothing happens when I press F. | Release flight keys, including Space. Hold roll, pitch and yaw centred and throttle low. Wait for the arm prompt. With an arm switch bound, cycle it fully off, then on. F still disarms. |
+| The battery is empty. | Press **R** to restore the aircraft's saved starting charge. Lower throttle and center the sticks before rearming. Change the starting percentage under **Workbench → Match**. |
+| 8 or 9 has no effect. | Use virtual Betaflight and save an assignment under **Controller → Modes**. Both assisted modes start off. A reset selects Acro. |
+| My all-up weight reverted to an estimate. | Changing an onboard part clears the previous mass entry. Re-enter the weight for the new combination. Battery changes also clear resistance and starting charge. |
 | Throttle won't centre during setup. | Centre both sticks, including throttle, for the first calibration hold. Keep throttle low for arming. Confirm the correct device in the live bars. See [radio setup](Radio.md). |
 | I paused and can no longer fly. | Rescan the selected transmitter or choose keyboard. Re-entering radio setup resets the paused attempt. A bound switch must return to off. |
 | The flight screen still says “Flight frozen.” | In 0.4.1 and 0.4.2-maps, a focus message can linger after a quick resume. Follow the current arm prompt and tap Space after arming to restore keyboard throttle. Version 0.4.3 clears stale pause and radio messages when leaving those pages. |

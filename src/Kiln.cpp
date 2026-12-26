@@ -51,6 +51,8 @@ class KilnCore final : public RefCounted {
     double ground=0.;
     Vector3 requested;
     flight::Motors drives;
+    double motor_scale=1.;
+    int selected_mode=-1; // -1 retains the controller's own configuration
     #ifdef KILN_BF
     bf_output brain{};
     bf_canvas previous_osd{};
@@ -65,7 +67,7 @@ protected:
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
         KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
-        KILN_BIND(past_pose);
+        KILN_BIND(past_pose); KILN_BIND(select_mode);
     }
 public:
     ~KilnCore(){
@@ -145,6 +147,7 @@ public:
         c.avionicsWatts=num("avionics_watts",c.avionicsWatts,0,40);
         c.xing5140Fit=bool(d.get("xing_5140_fit",false));
         c.initialSoc=num("soc",c.initialSoc,.01,1.);
+        motor_scale=num("motor_limit",100.,50.,100.)*.01;
         c.rateType=String(d.get("rate_type","ACTUAL"))=="BETAFLIGHT"?flight::RateType::Betaflight:flight::RateType::Actual;
         c.centerDps=v("center_dps",c.centerDps,0.,1998.);
         c.maxDps=v("max_dps",c.maxDps,0.,1998.);
@@ -157,6 +160,7 @@ public:
         history.configure(int(std::round(num("camera_lag",0,0,120))),int(std::round(num("control_lag",0,0,120))));
     }
     void reset(Vector3 p,double yaw){
+        selected_mode=-1;
         gate.reset();craft.reset(si(p),yaw);
         history.reset(craft.state);
         rotors.reset();fraction=impact=peak=elapsed=cooldown=0;
@@ -173,12 +177,23 @@ public:
         gate.reset();fraction=0;rotors.reset();
         history.interrupt();
     }
+    bool select_mode(int64_t mode){
+        selected_mode=-1;
+        #if defined(KILN_BF) && defined(BF_HAS_VIRTUAL_MODES)
+        if(bf_active && !bf_port() && mode>=0 && mode<=2){
+            selected_mode=int(mode);
+            return true;
+        }
+        #endif
+        return mode==-1;
+    }
     Dictionary receiver(String action,String detail,int64_t value){
         bool ok=true;
         if(action=="scan")ok=radio.refresh(reinterpret_cast<void*>(value));
         else if(action=="cycle")ok=radio.cycle(int(value));
         else if(action=="load")ok=radio.load(raw_text(detail));
         else if(action=="cancel")radio.cancel();
+        else if(action=="center_cancel")radio.cancelCenterCheck();
         else if(action=="off")ok=radio.markArmOff();
         else if(action=="bind")ok=radio.bindArm();
         else if(action=="unbind")radio.clearArm();
@@ -186,6 +201,8 @@ public:
         if(!action.is_empty())gate.reset();
         radio.poll();
         if(action=="calibrate")ok=radio.startCalibration();
+        else if(action=="center")ok=radio.startCenterCheck();
+        else if(action=="center_tick")ok=radio.advanceCenterCheck();
         else if(action=="hold")ok=radio.advanceHold();
         else if(action=="capture")ok=radio.capture();
         Dictionary d;
@@ -196,6 +213,10 @@ public:
         d["status"]=text(radio.status());d["prompt"]=String::utf8(radio.prompt());
         d["step"]=radio.step();d["mapping"]=text(radio.mapping());d["mask"]=int(radio.raw().mask);
         d["preset"]=text(radio.save());d["deadband"]=radio.deadband();
+        d["checking"]=radio.centerChecking();d["checked"]=radio.centerComplete();
+        d["center_time"]=radio.centerSeconds();d["center_hint"]=String::utf8(radio.centerHint());
+        d["center_peak"]=radio.centerPeak();d["suggestion"]=radio.centerSuggestion();
+        d["center_axes"]=Vector3(radio.centerRoll(),radio.centerPitch(),radio.centerYaw());
         PackedFloat32Array raw;
         for(auto x:radio.raw().axes)raw.push_back(x);
         d["axes"]=raw;
@@ -208,11 +229,13 @@ public:
         fpv::radio::Sticks s{};bool ok=true;
         if(use_radio)ok=radio.poll() && radio.read(s);
         else{s.roll=channels.x;s.pitch=channels.y;s.yaw=channels.z;s.throttle=channels.w;}
-        if(!ok)gate.reset();
+        const bool empty=craft.state.soc<=0;
+        if(!ok || empty)gate.reset();
         Dictionary d;
-        d["ok"]=ok;d["armed"]=ok&&gate.update(s,seconds,arm_edge);
-        d["ready"]=gate.ready();d["bound"]=s.armBound;
-        d["status"]=ok?String::utf8(gate.status()):String("Radio lost. Reconnect and rescan.");
+        d["ok"]=ok;d["armed"]=ok && !empty && gate.update(s,seconds,arm_edge);
+        d["ready"]=gate.ready();d["bound"]=s.armBound;d["safe"]=s.armSafe;
+        d["status"]=!ok?String("Radio lost. Reconnect and rescan."):
+            (empty?String("Battery empty. Press R to reset."):String::utf8(gate.status()));
         d["sticks"]=Vector4(s.roll,s.pitch,s.yaw,s.throttle);
         return d;
     }
@@ -232,6 +255,9 @@ public:
         auto& s=craft.state;
         for(int k=0;k<count;k++){
             flight::Controls rc{channels.x,channels.y,channels.z,channels.w,arm&&!stationary};
+            // The last powered tick can spend the remaining charge. On the next
+            // tick disarm upstream of both the delayed input queue and mixer.
+            if(s.soc<=0){rc={};gate.reset();}
             if(stationary)rc={};
             else rc=history.command(rc);
             #ifdef KILN_BF
@@ -272,6 +298,11 @@ public:
         d["amps"]=s.current;d["mah"]=s.usedMah;d["soc"]=s.soc;d["ground"]=ground;
         d["hover"]=craft.hoverThrottle();d["armed"]=powered;
         d["firmware"]=bf_active;d["status"]=fc_message;
+        d["motor_limit"]=bf_active?motor_scale*100.:100.;
+        #ifdef KILN_BF
+        d["modes"]=bf_active?int(brain.modes & 3):0;
+        d["drive"]=view(drives);
+        #endif
         return d;
     }
     #include "Firmware.inc"

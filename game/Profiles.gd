@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Parts=preload("res://catalog/Catalog.gd")
+const Match=preload("res://aircraft/Match.gd")
+const Modes=preload("res://aircraft/ModesView.gd")
 const FILE="user://hangar-v1.json"
 const MAX_HANGAR_BYTES=1024*1024
 const MAX_RADIO_BYTES=1024 # Same limit as the native calibration reader.
@@ -32,7 +34,12 @@ func _init(file=FILE):
 func _stock():
 	return {"id":"k5","name":"K5 Freestyle","parts":Parts.defaults(),"tilt":25,"fov":118,"accent":0,
 			"controller":"firmware","firmware_seen":false,"rates":[70,70,56],"expo":[25,25,20],"center":[14,14,12],
-			"optics":{},"last_hd":"hd_cam"}
+			"optics":{},"last_hd":"hd_cam","match_data":{},"motor_limit":100,"mode_ranges":Modes.normalize(null)}
+
+static func motor_limit(value) -> int:
+	if typeof(value) in [TYPE_INT,TYPE_FLOAT] and is_finite(value) and value>=50 and value<=100 and value==int(value):
+		return int(value)
+	return 100
 
 func active():
 	return airframes[index]
@@ -102,6 +109,9 @@ func _read(path:String):
 		used[a.id]=true
 		a.name=display_name(entry.get("name","Freestyle"))
 		a.parts=Parts.normalize(entry.parts)
+		a.match_data=Match.normalize(entry.get("match_data"))
+		a.motor_limit=motor_limit(entry.get("motor_limit"))
+		a.mode_ranges=Modes.normalize(entry.get("mode_ranges"))
 		a.tilt=clampi(str(entry.get("tilt",25)).to_int(),0,60)
 		a.fov=clampi(str(entry.get("fov",118)).to_int(),75,150)
 		if typeof(entry.get("optics"))==TYPE_DICTIONARY:
@@ -225,13 +235,31 @@ func restore():
 			break
 	return valid_primary or recovered
 
+func _saved_airframes() -> Array:
+	# Omit empty settings so opening an unchanged older hangar does not
+	# replace its last distinct backup just to add an empty object.
+	var rows=[]
+	for aircraft in airframes:
+		var row=aircraft.duplicate()
+		var data=Match.normalize(row.get("match_data"))
+		if data.is_empty():row.erase("match_data")
+		else:row.match_data=data
+		var cap=motor_limit(row.get("motor_limit"))
+		if cap==100:row.erase("motor_limit")
+		else:row.motor_limit=cap
+		var ranges=Modes.normalize(row.get("mode_ranges"))
+		if ranges.angle==0 and ranges.horizon==0:row.erase("mode_ranges")
+		else:row.mode_ranges=ranges
+		rows.append(row)
+	return rows
+
 func store():
 	if not allow_write or copying():return false
 	if global_settings.radio.to_utf8_buffer().size()>MAX_RADIO_BYTES:
 		warning="Radio calibration too large. Previous save retained."
 		return false
 	global_settings.active=active().id
-	var body=JSON.stringify({"version":1,"airframes":airframes,"options":global_settings},"\t")
+	var body=JSON.stringify({"version":1,"airframes":_saved_airframes(),"options":global_settings},"\t")
 	if body.to_utf8_buffer().size()>MAX_HANGAR_BYTES:
 		warning="Hangar too large. Previous save retained."
 		return false
@@ -340,6 +368,9 @@ func begin_copy(fresh=false) -> bool:
 			hashes[file]=FileAccess.get_sha256(path)
 			if hashes[file].is_empty():return false
 		if not hashes.has("controller.eeprom") and (copy.controller=="firmware" or copy.firmware_seen or not hashes.is_empty()):return false
+	if fresh:
+		copy.motor_limit=100
+		copy.mode_ranges=Modes.normalize(null)
 	copy.firmware_seen=hashes.has("controller.eeprom")
 	if DirAccess.make_dir_recursive_absolute(target.get_base_dir())!=OK or DirAccess.make_dir_absolute(target)!=OK:return false
 	for file in hashes:

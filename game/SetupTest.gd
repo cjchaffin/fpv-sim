@@ -252,7 +252,8 @@ func write(sim):
 	await Inspect.grab(sim,sim.out_dir,"copied")
 	await grid(sim,38,6)
 	expect(sim.fc.vbat_pos==HD,"packed HD move with column >31")
-	sim.action("t/warn+")
+	sim.action("t/battery")
+	sim.action("t/power/warn+")
 	sim.action("t/save")
 	expect(sim.fc.warn==359,"warning increment")
 	sim.note=""
@@ -315,6 +316,19 @@ func video(sim):
 		expect(sim.spec.hd!=analog and sim.spec.compatible,"video chain")
 		sim.note=""
 		await Inspect.grab(sim,sim.out_dir,tag+"-settings")
+		var tested=false
+		for target in sim.deck.targets:
+			if target[1]!="format":continue
+			var outside=InputEventMouseButton.new()
+			outside.button_index=MOUSE_BUTTON_LEFT
+			outside.position=target[0].get_center()
+			outside.pressed=true
+			sim._input(outside)
+			outside.pressed=false
+			sim._input(outside)
+			tested=sim.spec.hd!=analog and sim.page=="options"
+			break
+		expect(tested,"ignore outside click on video system")
 		sim.launch()
 		expect(sim.page=="flight","video launch")
 		expect(sim.state.camera_lag==(8 if analog else 28),"video delay")
@@ -333,6 +347,11 @@ func video(sim):
 		Driver.press(KEY_F)
 		await Driver.wait_sim(sim,130)
 		Driver.key(KEY_SPACE,true)
+		var release=InputEventKey.new()
+		release.keycode=KEY_SPACE
+		release.pressed=false
+		sim._input(release)
+		expect(sim.key_down(KEY_SPACE),"outside key-up cannot release fixture throttle")
 		await Driver.wait_sim(sim,670)
 		Driver.key(KEY_SPACE,false)
 		expect(sim.state.armed and sim.state.p.y>.5 and sim.state.camera_p.y<sim.state.p.y,"moving delayed pose")

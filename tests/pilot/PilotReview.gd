@@ -209,7 +209,7 @@ func test_camera():
 	for show_parts in [false,true]:
 		sim.workshop.show_parts=show_parts
 		await draw_page("compare")
-		expect(deck.has_phrase("25° tilt") and deck.has_phrase("Estimates assume"),"Comparison notice and footer")
+		expect(deck.has_phrase("25° tilt") and deck.has_phrase("Hover estimates use each pack") and deck.has_phrase("motor limits"),"Comparison notice and footer")
 	sim.note=""
 
 func test_controller():
@@ -233,6 +233,7 @@ func test_controller():
 	t.tab="osd"
 	for hd in [false,true]:
 		sim.spec.hd=hd
+		t.layout.snapshot(sim.fc,hd)
 		sim.core.voltage=23.71 if hd else 24.86
 		t.poll(.1)
 		await draw_page("fc")

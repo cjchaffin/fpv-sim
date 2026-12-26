@@ -236,6 +236,7 @@ public:
     float deadband() const noexcept { return saved_.deadband; }
     bool setDeadband(float fraction) {
         if (!calibrated() || !detail::validDeadband(fraction)) return false;
+        cancelCenterCheck();
         saved_.deadband = fraction;
         return true;
     }
@@ -255,6 +256,7 @@ public:
     }
     std::string save() const { return saved_.encode(); }
     bool load(std::string_view line) {
+        cancelCenterCheck();
         Profile p;
         if (!Profile::decode(line, p)) return reject("Invalid radio profile. Calibrate the radio.");
         if (!p.matches(raw_)) return reject("Saved radio unavailable. Reconnect and rescan.");
@@ -290,6 +292,7 @@ public:
         return true;
     }
     void cancel() {
+        cancelCenterCheck();
         calibrating_ = false;
         hold_ = {};
         centerMask_ = 0;
@@ -297,6 +300,74 @@ public:
         center_ = {};
         draft_ = {};
         status_.clear();
+    }
+    // The focused setup page explicitly samples after each fresh poll. Neither polling nor
+    // reading flight controls advances this timer. Advice never edits the saved mapping.
+    void cancelCenterCheck() noexcept { check_ = {}; }
+    bool centerChecking() const noexcept { return check_.running; }
+    bool centerComplete() const noexcept { return check_.suggestion > 0; }
+    double centerSeconds() const noexcept {
+        return centerComplete() ? holdSeconds : (std::min)(holdSeconds, check_.last - check_.start);
+    }
+    float centerRoll() const noexcept { return check_.peak[0]; }
+    float centerPitch() const noexcept { return check_.peak[1]; }
+    float centerYaw() const noexcept { return check_.peak[2]; }
+    float centerPeak() const noexcept { return (std::max)({centerRoll(), centerPitch(), centerYaw()}); }
+    float centerSuggestion() const noexcept { return check_.suggestion; }
+    const char* centerHint() const noexcept { return check_.hint; }
+    bool startCenterCheck() noexcept {
+        cancelCenterCheck();
+        check_.running = true;
+        check_.hint = "Release the sticks. Keep throttle low and arm off.";
+        return advanceCenterCheck();
+    }
+    bool advanceCenterCheck() noexcept {
+        if (!centerChecking()) return false;
+        Sticks s;
+        if (!connected()) return check_.stop("Reconnect and rescan the radio.");
+        if (!read(s)) return check_.stop("Complete calibration first.");
+        if (s.throttle > .05f) return check_.stop("Lower throttle and retry.");
+        if (!s.armSafe || s.armOn) return check_.stop("Switch arm to OFF and retry.");
+        const double dt = check_.samples ? s.timestamp - check_.last : 0.;
+        if (s.timestamp <= 0 || (check_.samples && (dt <= 0 || dt > .1 + 1e-9)))
+            return check_.stop("Input interrupted. Retry the check.");
+
+        // Normalize each side using its measured travel before the saved deadband hides drift.
+        constexpr Profile::Index axes[] = {Profile::Roll, Profile::Pitch, Profile::Yaw};
+        constexpr float epsilon = .000001f;  // Rounding near calibrated half-percent steps.
+        constexpr float driftLimit = .02f + epsilon;
+        for (std::size_t i = 0; i < check_.peak.size(); ++i) {
+            const Channel& ch = saved_.channels[axes[i]];
+            const float value = ch.angular(raw_.axes[ch.axis], 0.f);
+            const float amount = std::abs(value);
+            const float previous = check_.previous[i];
+            check_.peak[i] = (std::max)(check_.peak[i], amount);
+            // A time average avoids bias toward busy frames. Absolute values avoid cancellation.
+            check_.area[i] += .5 * dt * (std::abs(previous) + amount);
+            // A short deliberate hold can pass a two-second average. Reject it separately.
+            if (amount > driftLimit && std::abs(previous) > driftLimit && previous * value > 0)
+                check_.held[i] += dt;
+            else check_.held[i] = 0.;
+            check_.previous[i] = value;
+        }
+        if (!check_.samples) check_.start = s.timestamp;
+        ++check_.samples;
+        check_.last = s.timestamp;
+        if (centerPeak() > .045f + epsilon) return check_.stop("Too much movement. Center the sticks and retry.");
+        for (double held : check_.held)
+            if (held + 1e-9 >= .25) return check_.stop("Stick held off center. Release and retry.");
+        const double elapsed = check_.last - check_.start;
+        if (elapsed + 1e-9 < holdSeconds) return true;
+        if (check_.samples < 41) return check_.stop("Too few samples. Retry the check.");
+        for (double area : check_.area)
+            if (area > driftLimit * elapsed) return check_.stop("Center drift too high. Retry or recalibrate.");
+
+        // Round the worst peak up to 0.5 percentage points and allow one extra step.
+        const int steps = static_cast<int>(std::ceil((centerPeak() - epsilon) * 200.f)) + 1;
+        check_.suggestion = std::clamp(steps, 1, 10) / 200.f;
+        check_.running = false;
+        check_.hint = "Check complete. Deadband unchanged.";
+        return true;
     }
     bool startCalibration() {
         cancel();
@@ -343,6 +414,7 @@ public:
     // A steady hold or a deliberate manual confirmation can commit the same pose.
     // True signals the complete 9-step commit, never an intermediate capture.
     bool capture() {
+        cancelCenterCheck();
         hold_ = {};
         if (!connected()) return reject("Connect a USB joystick and rescan.");
         Raw sample = raw_;
@@ -380,12 +452,14 @@ public:
         return true;
     }
     bool markArmOff() {
+        cancelCenterCheck();
         if (!calibrated()) return reject("Calibrate the sticks first.");
         armReference_ = raw_;
         status_ = "Move just the arm switch to ON, then bind.";
         return true;
     }
     bool bindArm() {
+        cancelCenterCheck();
         if (!calibrated()) return reject("Calibrate the sticks first.");
         if (!armReference_.online || armReference_.key != raw_.key)
             return reject("Record the OFF position first.");
@@ -410,6 +484,7 @@ public:
         return true;
     }
     void clearArm() {
+        cancelCenterCheck();
         if (!calibrated()) return;
         saved_.arm = {};
         status_ = "Keyboard arming selected.";
@@ -419,6 +494,20 @@ protected:
     bool reject(std::string reason) { status_ = std::move(reason); return false; }
 
 private:
+    struct CenterCheck {
+        std::array<float, 3> peak{}, previous{};
+        std::array<double, 3> area{}, held{};
+        double start = 0, last = 0;
+        std::size_t samples = 0;
+        bool running = false;
+        float suggestion = 0;
+        const char* hint = "";
+        bool stop(const char* reason) noexcept {
+            running = false;
+            hint = reason;
+            return false;
+        }
+    } check_;
     const char* poseIssue(const Raw& sample, int& candidate) const noexcept {
         if (step_ == 0) {
             int centered = 0;

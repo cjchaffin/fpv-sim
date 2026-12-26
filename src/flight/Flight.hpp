@@ -480,11 +480,17 @@ private:
         }
         const double r = c.resistanceOhm*(0.82 + 0.30*sq(1-s.soc));
         const double v0 = openCircuit() - s.polarization;
-        const double accessory = c.avionicsWatts / (std::max)(1.0, v0);
+        const double accessory = s.soc > 0 ? c.avionicsWatts / (std::max)(1.0, v0) : 0;
         double low = 0.0, high = v0;
         double bus = bounded(s.voltage, low, high);
         double amps = 0;
-        for (int iter = 0; iter < 8; ++iter) {
+        // Keep the normal Newton path. Near a current limit, its slope can
+        // reverse and the last trial can be far from a solution. Finish such
+        // steps by halving the sign bracket and recomputing every drive.
+        // With the host's 25.2 V span and residual slope below 13 in
+        // magnitude, 32 halvings bound the voltage residual below 1e-7 V.
+        constexpr int fastTrials = 8, halvings = 32;
+        for (int trial = 1; trial <= fastTrials + halvings; ++trial) {
             amps = accessory;
             double slope = 0;
             for (int i = 0; i < 4; ++i) {
@@ -505,10 +511,17 @@ private:
                 }
             }
             const double residual = bus + r*amps - v0;
-            if (std::abs(residual) < 1e-7 || iter == 7) break;
+            if (std::abs(residual) < 1e-7 || trial == fastTrials + halvings) break;
             if (residual > 0) high = bus; else low = bus;
-            const double next = bus - residual/(1+r*slope);
-            bus = next <= low || next >= high ? (low+high)*0.5 : next;
+            const double derivative = 1+r*slope;
+            if (trial < fastTrials && derivative > 0) {
+                const double next = bus - residual/derivative;
+                if (next > low && next < high) {
+                    bus = next;
+                    continue;
+                }
+            }
+            bus = (low+high)*0.5;
         }
         for (int i = 0; i < 4; ++i) {
             if (s.phaseA[i] >= limit[i] || s.phaseA[i] <= -0.55*limit[i]) s.saturated = true;
@@ -516,7 +529,7 @@ private:
             s.motorC[i] += dt*(loss - (0.42 + s.rpm[i]*0.000029)*(s.motorC[i]-25))/13.0;
         }
         s.voltage = bus;
-        s.current = s.soc > 0 ? amps : 0;
+        s.current = amps;
         s.polarization += (0.18*c.resistanceOhm*s.current - s.polarization)*dt/0.18;
         const double availableMah = c.capacityMah*unit(c.initialSoc);
         s.usedMah = (std::min)(availableMah, s.usedMah + s.current*dt/3.6);

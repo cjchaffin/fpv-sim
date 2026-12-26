@@ -22,10 +22,11 @@ api-ms-win-security-base-l1-1-0 api-ms-win-security-lsalookup-l2-1-0
 """.split()}
 WINDOWS.update('api-ms-win-crt-'+part+'-l1-1-0.dll' for part in
                'convert environment filesystem heap locale math private runtime stdio string time utility'.split())
-BRIDGE = {'bf_'+name for name in """
+LEGACY_BRIDGE = {'bf_'+name for name in """
 abi apply arm_reason close configurator get_settings last_error open osd
 port preview render reset step version
 """.split()}
+BRIDGE = LEGACY_BRIDGE | {'bf_step_mode'}
 NATIVE = ('Kiln.exe', 'kiln.dll', 'bf_flight.dll')
 # Exact release App ZIP and corresponding exported BuildInfo.gdc. Compressed
 # bytecode is compared as data, without an interpreter or external decoder.
@@ -166,16 +167,21 @@ def native(path):
         for name, _ in direct+delay:
             require(name in allowed, f'{path.name} imports unreviewed module {name}')
         require(direct, 'Missing regular imports')
+        bridge = None
         if path.name == 'kiln.dll':
             require(pe.exports() == {'kiln_init'}, 'Unexpected host export')
-            require([s for name, s in direct if name == 'bf_flight.dll'] == [BRIDGE],
+            requests = [s for name, s in direct if name == 'bf_flight.dll']
+            require(len(requests) == 1 and requests[0] in (BRIDGE, LEGACY_BRIDGE)
+                    and not any(name == 'bf_flight.dll' for name, _ in delay),
                     'Host requires a different firmware interface')
+            bridge = requests[0]
         if path.name == 'bf_flight.dll':
-            require(pe.exports() == BRIDGE, 'Firmware exports do not match host')
+            bridge = pe.exports()
+            require(bridge in (BRIDGE, LEGACY_BRIDGE), 'Unexpected firmware interface')
         paths, pdb = pe.diagnostics()
         print(f'{path.name} | {len(set(n for n, _ in direct))} direct, {len(delay)} delay descriptors, '
               f'{paths} source/symbol literals, {pdb} CodeView filenames')
-        return {name for name, _ in direct+delay} & WINDOWS, paths+pdb
+        return {name for name, _ in direct+delay} & WINDOWS, paths+pdb, bridge
 
 
 def resources(root):
@@ -238,16 +244,21 @@ def check(root, strict=False):
             'Missing or extra engine, library, pack or competing bin folder')
     windows = set()
     literals = 0
+    interfaces = {}
     for name in NATIVE:
-        dependencies, count = native(root/name)
+        dependencies, count, interfaces[name] = native(root/name)
         windows.update(dependencies)
         literals += count
+    # Older builds are audited against the original 15 names. Never allow
+    # a package that mixes versions of the host and virtual controller.
+    bridge = interfaces['kiln.dll']
+    require(bridge == interfaces['bf_flight.dll'], 'Firmware exports do not match host')
     resources(root)
     print('Windows contracts and DLLs |', ', '.join(sorted(windows)))
     if literals:
         print('Review source/symbol text separately from declared load dependencies.')
         require(not strict, 'Source/symbol text found in strict mode')
-    print(f'RUNTIME_CHECK PASS | {len(windows)} Windows names, {len(BRIDGE)} named firmware calls, static only')
+    print(f'RUNTIME_CHECK PASS | {len(windows)} Windows names, {len(bridge)} named firmware calls, static only')
 
 
 if __name__ == '__main__':

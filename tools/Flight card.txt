@@ -7,6 +7,7 @@ first. All versions on this PC share %APPDATA%\KilnFPV. Builds from 0.4
 onward block a second writer. Older versions cannot check for one.
 To back up your aircraft and tunes, close Kiln and copy the whole
 %APPDATA%\KilnFPV folder, including its backups.
+Older builds can discard newer fields. Keep that backup before trying one.
 
 FLY NOW
 
@@ -43,6 +44,9 @@ yaw under the raw bars. A completed calibration replaces the previous one
 across all aircraft and clears the arm binding. To bind it again, select
 Record off, move the switch on, select Bind on, then switch off. A middle
 position disarms but does not count as OFF for rearming.
+
+Check center   Lower throttle, switch arm off and release the other sticks.
+               Watch for two seconds. Only Apply changes the deadband.
 
 A detected USB disconnect freezes flight. Reconnect, open Radio setup and
 click Rescan, or choose Use keyboard. Opening setup resets the flight.
@@ -112,7 +116,7 @@ Duplicate before trying a new pack or tune. The stock K5 is an estimated
 
 Workbench  Up/down slot, left/right part, PgUp/PgDn aircraft. Shift+arrows
            or drag on the model to orbit. A accent, Ctrl+D duplicate,
-           F2 rename, C compare, Enter fly, Esc home.
+           F2 rename, C compare, M match, Enter fly, Esc home.
 Rename     Enter saves. Esc cancels. Tab stays in the name field.
 Compare    Left/right reference, Tab estimates or parts, Esc back.
 
@@ -120,12 +124,39 @@ Radio selects the input. Controller switches this aircraft between
 Betaflight and Kiln Acro. Each has its own rates. The OSD editor, import
 and App require Betaflight. Close the App link before switching.
 
-Controller → Rates or OSD & voltage → Save settings or Ctrl+S. Choose
-Revert to undo a draft. Click or drag battery voltage on the grid.
-Settings switches HD or analog and optional delay.
-Controller → Import settings → Try example, or drop a copy of a text diff.
-Apply to copy creates another aircraft. Discard preview cancels. Unsupported and
-hardware settings are skipped. Never use simulator settings to fly a real quad.
+Match      Set all-up mass, whole-pack resistance or starting charge.
+           Changing onboard parts clears entered mass. A new battery
+           also clears the pack overrides. R restores the starting charge.
+
+VIRTUAL BETAFLIGHT
+
+Open Controller. Save settings or Ctrl+S applies a draft. Revert discards
+it. Save or revert before switching tabs. Profile arrows act immediately.
+
+Setup        Rotate the 3D preview. Follow sim returns to the actual pose.
+Receiver     Check raw and mapped channels. Radio setup opens calibration.
+Rates, PID   Choose a profile and edit one axis. Compare curves in Rates.
+Modes        Set Angle to Mid and Horizon to High, then save. In flight
+             7 selects Acro, 8 Angle and 9 Horizon with that assignment.
+             Use these keys with either input. Reset starts in Acro.
+Motors & ESC Check rotation and preview mixer outputs. The 50–100% cap
+             changes the virtual quad in flight. Preview never runs motors.
+OSD          Drag voltage or warnings, then save. Choose HD or analog in
+             Settings. Each video system remembers its own layout.
+Battery      Set pack conditions and warning levels per cell. At empty,
+             press R for a fresh pack and repeat the arming sequence.
+Presets & CLI   Preview a preset or drop a CLI text copy. Apply to copy
+             keeps the source aircraft. Review skipped and hardware lines.
+
+DISARMED FLIGHT TUNING
+
+Hold Space + Q + W for 0.8 seconds, then release. With a radio use mid
+throttle, yaw left and pitch forward, then return to low throttle and center.
+W/S selects a row, D opens, A/D adjusts and Q goes back. Center after each
+move. Choose Review and save, then hold E to confirm. F cancels. Wait
+for a fresh arm prompt before pressing F to fly.
+
+Never use simulator settings to fly a real quad.
 
 Controller → Open Betaflight App starts a local link. Use ONLY the prefilled
 simulator address ws://127.0.0.1:5761 and confirm SIMULATOR

@@ -29,7 +29,11 @@ def edit(file, *changes):
 def prepare_game(work, scratch, game):
     # Keep the engine's imported fonts, textures and extension list. Overlay the
     # current scripts so reruns after UI or selection changes exercise that code.
-    shutil.copytree(work / "sim-bf", game)
+    # Imported assets and the native extension list are needed at runtime.
+    # Editor-only per-asset folding paths can exceed MAX_PATH in this copy.
+    shutil.copytree(work / "sim-bf", game,
+                    ignore=lambda path, _: {"editor", "shader_cache"}
+                    if Path(path).name == ".godot" else set())
     sync(ROOT / "game", game)
     shutil.copy2(HERE / "Integration.gd", game)
     edit(game / "project.godot", ('custom_user_dir_name="KilnFPV"',

@@ -198,11 +198,15 @@ func prompts(suite):
 		sim.sampled.ready=true
 		await suite.draw_page("flight")
 		check_sticks(suite,hd)
-		suite.expect(deck.has_phrase("Press F to arm") and not deck.has_phrase("Space"),"Arm before takeoff")
+		suite.expect(deck.has_phrase("Press F to arm") and not deck.has_phrase("lift off") and deck.has_phrase("Hold Space + Q + W for tuning"),"Disarmed tuning and arm before takeoff")
 	sim.sampled.ready=false
 	sim.sampled.armed=true
 	await suite.draw_page("flight")
 	suite.expect(deck.has_phrase("Arming   /   Waiting") and not deck.has_phrase("lift off"),"Wait for controller")
+	sim.state.soc=0.
+	await suite.draw_page("flight")
+	suite.expect(deck.has_phrase("Battery empty") and deck.has_phrase("R resets") and not deck.has_phrase("Arming"),"Spent pack recovery")
+	sim.state.soc=1.
 	sim.state.armed=true
 	await suite.draw_page("flight")
 	suite.expect(deck.has_phrase("Tap Space to lift off"),"Takeoff after arming")

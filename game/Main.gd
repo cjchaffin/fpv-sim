@@ -8,7 +8,13 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.4.4-night"
+const BUILD="0.5.0"
+const Match=preload("res://aircraft/Match.gd")
+const Modes=preload("res://aircraft/ModesView.gd")
+const StickMenu=preload("res://aircraft/StickMenu.gd")
+var match_view=preload("res://MatchView.gd").new()
+var stick_menu=StickMenu.new()
+var aux_position=1000
 const VOLUMES=[0,15,30,45,60,75,90,100]
 const CAPS=[60,90,120,144,165,240,0]
 const WINDS=[0.,2.,5.,9.]
@@ -75,12 +81,25 @@ var flight_clock=0.
 
 func _ready():
 	headless=DisplayServer.get_name()=="headless"
+	var controller_test=preload("res://ControllerTest.gd").new() if "--test-controller" in args else null
+	if controller_test and not controller_test.approved(self):
+		set_process(false)
+		print("KILN_QA_PROFILE_REQUIRED Use a new isolated controller test directory.")
+		get_tree().quit(8)
+		return
 	var delay_test=preload("res://video/DelayTest.gd").new() if "--test-delay" in args else null
 	if delay_test and not delay_test.fresh(self):
 		set_process(false)
 		print("KILN_DELAY Use tools/run.py with a fresh isolated profile.")
 		get_tree().quit(8)
 		return
+	if delay_test:
+		for option in args:
+			if option.begins_with("--location="):
+				set_process(false)
+				print("KILN_INVALID_LOCATION The delay check starts in Northbank and covers all maps. Omit --location.")
+				get_tree().quit(2)
+				return
 	auto_mode=out_dir!="" or headless
 	if auto_mode and not headless:
 		get_window().set_flag(Window.FLAG_NO_FOCUS,true)
@@ -117,7 +136,7 @@ func _ready():
 	# An isolated map rehearsal can build the real scene graph with the
 	# headless display driver. Ordinary geometry checks never open a pilot.
 	var map_review="--test-maps" in args
-	var scene_view=not headless or map_review or delay_test!=null
+	var scene_view=not headless or map_review or delay_test!=null or controller_test!=null
 	if scene_view and "--shots" not in args and "--models" not in args:
 		saves.restore()
 		pilot=saves.global_settings
@@ -217,7 +236,9 @@ func _ready():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	set_process(true)
 	print("KILN_READY ",BUILD," | ",saves.active().name," | ",spec.grams," g | ",fc.version," | ",OS.get_user_data_dir())
-	if "--test-maps" in args and auto_mode:
+	if controller_test:
+		await controller_test.run(self)
+	elif "--test-maps" in args and auto_mode:
 		await preload("res://LocationReview.gd").new().test(self)
 	elif "--tour" in args:
 		await tour()
@@ -263,7 +284,8 @@ func update_radio(command:String) -> bool:
 
 func rebuild():
 	aircraft=saves.active()
-	spec=Parts.spec(aircraft.parts)
+	spec=Match.spec(aircraft)
+	spec.motor_limit=aircraft.get("motor_limit",100)
 	spec.tilt=aircraft.tilt
 	spec.fov=aircraft.fov
 	studio.refresh(spec.duplicate(),aircraft.accent)
@@ -335,11 +357,14 @@ func triple(t):
 	return Vector3(t[0],t[1],t[2])
 
 func reset_craft():
+	stick_menu.cancel()
+	aux_position=1000
 	# Do not play old motor RPM while the flight controller settles.
 	var restart_audio=player!=null and player.playing
 	_stop_sound()
 	var pad=site.meta.pads[pad_index]
 	core.reset(site.point(pad,2)+Vector3.UP*maxf(0,spec.cg.y),deg_to_rad(pad[5]))
+	if modes_enabled():core.select_mode(0)
 	state=core.telemetry()
 	feed.reset(self)
 	hovering=state.hover
@@ -431,17 +456,43 @@ func notify(message:String):
 	note=message
 	note_until=Time.get_ticks_msec()+4300
 
+func edit_match(id):
+	if page!="match":return
+	if id=="cancel":
+		match_view.snapshot(aircraft)
+		navigate("bench")
+	elif id=="save":
+		if not match_view.dirty:return
+		if not saves.allow_write:
+			notify("Hangar is read only.")
+			return
+		var old=aircraft.match_data
+		aircraft.match_data=match_view.match_data.duplicate()
+		if not saves.store():
+			aircraft.match_data=old
+			notify(saves.warning)
+			return
+		match_view.snapshot(aircraft)
+		rebuild()
+		navigate("bench")
+		notify("Flight inputs saved to "+aircraft.name+".")
+	else:match_view.press(id)
+
 func navigate(next):
 	var was=page
 	if was==next and next=="fc":return
 	if was=="fc" and not tuning.can_leave():return
+	if was=="match" and next!="match" and match_view.dirty:
+		notify("Save match or Cancel before leaving.")
+		return
+	if was=="flight" and next!=was:stick_menu.cancel()
 	# Input can arrive twice between draws. Old hit regions must not
 	# activate options on another page, especially a virtual listener.
 	deck.targets.clear()
-	if was!=next and (was=="map" or (was in ["compare","rename","options","delay","bench","home","fc","pause","radio"] and next!="radio")):note=""
+	if was!=next and (was=="map" or (was in ["compare","match","rename","options","delay","bench","home","fc","pause","radio"] and next!="radio")):note=""
 	if was=="fc":tuning.leave()
 	if was=="rename":workshop.exit_name()
-	if was=="radio" and next!="radio" and rx.calibrating:update_radio("cancel")
+	if was=="radio" and next!="radio" and (rx.calibrating or rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!=""):update_radio("cancel")
 	page=next
 	if next=="fc":tuning.enter()
 	if next=="map":map.open()
@@ -585,6 +636,40 @@ func _keyboard(dt):
 	keys.w=v.w
 	return keys
 
+func modes_enabled():
+	if not fc.get("active",false) or not fc.get("modes_available",false):return false
+	var ranges=aircraft.get("mode_ranges",{})
+	return ranges.get("angle",0)!=0 or ranges.get("horizon",0)!=0
+
+func set_aux(position:int):
+	if page=="fc" and tuning.tab=="modes":
+		tuning.press("mode/preview/"+str(position))
+		return
+	if page!="flight" or stick_menu.active or not modes_enabled():return
+	var mode=Modes.mode(aircraft.mode_ranges,position)
+	var number=["acro","angle","horizon"].find(mode)
+	if core.select_mode(number):
+		aux_position=position
+		notify("AUX 2    /    "+mode.capitalize()+" requested")
+	else:notify("Mode selection unavailable.")
+
+func stick_input(dt,arm_requested,wants_radio):
+	var enabled=fc.get("active",false) and fc.get("port",0)==0 and (active_window or auto_mode)
+	enabled=enabled and not pending_hold and state.get("soc",1.)>0 and (saves.allow_write or stick_menu.releasing)
+	if not stick_menu.step(dt,sampled.sticks,fc,enabled,arm_requested,wants_radio):return false
+	# The menu owns the sticks until a continuous centered release. Start a
+	# fresh arming hold afterwards and never forward the gesture to the CLI.
+	core.interrupt()
+	sampled.armed=false
+	sampled.ready=false
+	if stick_menu.pending!="":
+		var result=core.controller("apply",stick_menu.pending,0)
+		fc=result
+		var ok=result.ok and stick_menu.matches(result)
+		stick_menu.complete(ok,"" if ok else "Check Controller before flying.")
+		glyphs.texture=null
+	return true
+
 func flight(dt):
 	var wants_radio=pilot.input=="radio"
 	if wants_radio and not radio_active:
@@ -594,6 +679,7 @@ func flight(dt):
 	# Two presses can arrive between frames. A queued disarm wins over
 	# an arm, including when a bound switch rises in the same sample.
 	var use_edge=arm_edge and (not arm_repeated or sampled.armed or sampled.get("bound",false))
+	var requested=arm_edge or key_down(KEY_F)
 	sampled=core.sample(dt,wants_radio,values,use_edge)
 	arm_edge=false
 	arm_repeated=false
@@ -601,12 +687,20 @@ func flight(dt):
 		radio_active=false
 		pause_flight("Radio disconnected. Flight frozen.")
 		return
+	requested=requested or sampled.armed or state.armed or not sampled.get("safe",true)
+	if (fc.get("active",false) or stick_menu.active) and stick_input(dt,requested,wants_radio):
+		last_us=Time.get_ticks_usec()
+		return
 	if pending_hold and not sampled.armed:return
 	var resume_sound=pending_hold
 	pending_hold=false
 	if sampled.armed:armed_once=true
 	var bench=Time.get_ticks_usec()
-	core.tick(dt,sampled.sticks,sampled.armed,false)
+	# While disarmed, keep firmware stick commands neutral. The displayed
+	# sticks still show the pilot input, including the simulator menu chord.
+	var channels=sampled.sticks
+	if fc.get("active",false) and not sampled.armed:channels=Vector4.ZERO
+	core.tick(dt,channels,sampled.armed,false)
 	state=core.telemetry()
 	if resume_sound and not player.playing:_start_sound()
 	render_flight(dt,bench,Time.get_ticks_usec())
@@ -651,7 +745,7 @@ func _process(delta):
 			studio.pose(preview_clock,page=="bench")
 		"radio":
 			if active_window:
-				var committed=update_radio("hold" if rx.calibrating else "")
+				var committed=update_radio("hold" if rx.calibrating else ("center_tick" if rx.get("checking",false) else ""))
 				if committed and not saves.store():notify(saves.warning)
 		"fc":
 			tuning.poll(dt)
@@ -665,8 +759,13 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_IN:active_window=true
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		active_window=false
+		if page=="fc":tuning.layout.release()
+		stick_menu.cancel()
 		if page=="flight" and not auto_mode:pause_flight("Focus lost. Flight frozen.")
 		if page=="demo" and not auto_mode and not demo.frozen and not demo.paused:demo.play_pause()
+		if page=="radio" and (rx.get("checking",false) or rx.get("checked",false)):
+			update_radio("center_cancel")
+			notify("Focus lost. Center check canceled.")
 		if page=="radio" and rx.calibrating:
 			update_radio("cancel")
 			notify("Focus lost. Calibration canceled.")
@@ -681,6 +780,11 @@ func _input(event):
 			if event.pressed:scripted_keys[event.keycode]=true
 			else:scripted_keys.erase(event.keycode)
 	if tuning.dialog and tuning.dialog.visible:return
+	if page=="flight" and stick_menu.active and event is InputEventKey:
+		if event.keycode==KEY_F and event.pressed:
+			stick_menu.cancel("Arm off to continue")
+			core.interrupt()
+		if event.keycode!=KEY_ESCAPE:return
 	if inspection:
 		inspection.input(event)
 		return
@@ -699,10 +803,11 @@ func _input(event):
 		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		workshop.orbiting=false
+		if page=="fc" and not event.pressed:tuning.layout.release()
 		if page=="bench" and event.pressed:workshop.begin_orbit(event.position)
 	if event is InputEventMouseMotion:
 		deck.pointer=event.position
-		if page=="fc" and event.button_mask & MOUSE_BUTTON_MASK_LEFT:tuning.move_voltage(deck.pointer)
+		if page=="fc" and tuning.layout.dragging and event.button_mask & MOUSE_BUTTON_MASK_LEFT:tuning.move_voltage(deck.pointer)
 		if page=="bench" and workshop.orbiting and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			workshop.orbit(event.relative*Vector2(.009,.008))
 	elif event is InputEventMouseButton and event.pressed:
@@ -718,6 +823,11 @@ func _input(event):
 		if page=="fc" and event.ctrl_pressed and event.keycode==KEY_S and tuning.dirty:
 			action("t/save")
 			return
+		if page=="match":
+			if event.keycode==KEY_ESCAPE:edit_match("cancel")
+			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]:edit_match("save")
+			else:match_view.key(event)
+			return
 		if page in ["bench","compare"] and workshop.handle_key(event):return
 		match event.keycode:
 			KEY_ESCAPE:
@@ -727,7 +837,8 @@ func _input(event):
 			KEY_ENTER,KEY_KP_ENTER:
 				if page in ["home","map"]:launch()
 				elif page=="pause":resume()
-				elif page=="radio":action("capture")
+				elif page=="radio" and not (rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!=""):
+					action("capture")
 			KEY_F:
 				if page=="flight":
 					arm_repeated=arm_edge
@@ -743,6 +854,9 @@ func _input(event):
 			KEY_TAB:
 				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					select_location(posmod(location+(-1 if event.shift_pressed else 1),World.KEYS.size()))
+			KEY_7,KEY_8,KEY_9:
+				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+					set_aux(1000+500*(event.keycode-KEY_7))
 			KEY_1,KEY_2,KEY_3:
 				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					demo.begin(event.keycode-KEY_1)
@@ -770,6 +884,7 @@ func cycle_part(dir):
 	select_part(id,item.id)
 
 func select_part(id,part_id):
+	var prior=aircraft.parts.duplicate()
 	var old_camera=aircraft.parts.camera
 	aircraft.optics[old_camera]=[aircraft.tilt,aircraft.fov]
 	aircraft.parts=Parts.change(aircraft.parts,id,part_id)
@@ -783,6 +898,16 @@ func select_part(id,part_id):
 		var previous=aircraft.optics.get(aircraft.parts.camera,[optics.tilt,optics.fov])
 		aircraft.tilt=int(previous[0])
 		aircraft.fov=int(previous[1])
+	var inputs=aircraft.get("match_data",{})
+	var cleared=false
+	if prior.battery!=aircraft.parts.battery:
+		cleared=inputs.erase("charge")
+		cleared=inputs.erase("milliohm") or cleared
+	for slot_id in prior:
+		if slot_id not in Parts.OFFBOARD and prior[slot_id]!=aircraft.parts[slot_id]:
+			cleared=inputs.erase("grams") or cleared
+			break
+	if cleared:notify("Parts changed. Check the updated flight inputs in Match.")
 	rebuild()
 	saves.store()
 
@@ -790,6 +915,16 @@ func action(id:String):
 	if inspection:
 		inspection.press(id)
 		return
+	if page=="match":
+		if id.begins_with("match/"):
+			edit_match(id.trim_prefix("match/"))
+			return
+		if id=="back":
+			edit_match("cancel")
+			return
+		if match_view.dirty:
+			notify("Save match or Cancel before leaving.")
+			return
 	if id.begins_with("delay/"):
 		Delay.press(self,id.trim_prefix("delay/"))
 		return
@@ -839,6 +974,11 @@ func action(id:String):
 		"part-","part+":cycle_part(dir)
 		"rename":workshop.rename()
 		"save-name":workshop.submit()
+		"match":
+			if page=="bench":
+				match_view.snapshot(aircraft)
+				navigate("match")
+			return
 		"compare":workshop.compare()
 		"reference-","reference+":workshop.cycle(dir)
 		"summary","details":workshop.show_parts=id=="details"
@@ -900,7 +1040,7 @@ func action(id:String):
 			rebuild()
 			tuning.enter()
 		"keys":
-			if rx.calibrating:update_radio("cancel")
+			if rx.calibrating or rx.get("checking",false) or rx.get("checked",false):update_radio("cancel")
 			radio_active=false
 			pilot.input="keys"
 			notify("Keyboard selected.")
@@ -911,6 +1051,23 @@ func action(id:String):
 				radio_active=true
 				notify("USB radio saved and selected.")
 			else:notify("Complete calibration first.")
+		"center","center_cancel":
+			if page=="radio" and not rx.calibrating and (active_window or auto_mode):
+				update_radio(id)
+			return
+		"center_apply":
+			if page!="radio" or not rx.get("checked",false) or not rx.calibrated or not rx.connected:return
+			var old=pilot.radio
+			var previous=rx.deadband
+			rx=core.receiver("deadband","",roundi(rx.suggestion*1000))
+			if not rx.ok or not rx.calibrated:return
+			pilot.radio=rx.preset
+			if saves.store():notify("Saved %.1f%% deadband."%(rx.deadband*100))
+			else:
+				pilot.radio=old
+				rx=core.receiver("deadband","",roundi(previous*1000))
+				notify(saves.warning)
+			return
 		"scan":refresh_radio()
 		"cycle","calibrate","capture","cancel","off","bind","unbind":
 			update_radio(id)

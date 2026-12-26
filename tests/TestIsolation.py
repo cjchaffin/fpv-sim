@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SWITCHES = ('--test-maps', '--tour', '--drive', '--settings-write', '--film', '--video',
-            '--benchmark', '--test-lines', '--test-delay')
+            '--benchmark', '--test-lines', '--test-delay', '--test-controller')
 DENIED = 'KILN_QA_PROFILE_REQUIRED'
 
 
@@ -114,7 +114,7 @@ def main():
         cmd += ['--path', project]
     cases = [(s, c) for s in SWITCHES for c in ('absent', 'wrong-root', 'nested')]
     cases += [('--tour', 'wrong-name'), ('--tour', 'wrong-leaf'),
-              ('--test-delay', 'existing'), ('--test-lines', 'valid')]
+              ('--test-delay', 'existing'), ('--test-controller', 'existing'), ('--test-lines', 'valid')]
     with tempfile.TemporaryDirectory(prefix='.qa-', dir=scratch) as directory:
         # A leading dot alone does not hide a temporary directory on Win64.
         root = Path(directory)

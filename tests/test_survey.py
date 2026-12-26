@@ -1,0 +1,275 @@
+"""Synthetic routes and Windows Python children. No engine, radio or game."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import survey
+
+
+def fixture(site="Mesa"):
+    data = dict(version="0.5.0", location=site, resolution="(1920, 1080)", quality="high",
+                limit=165, audio="Test", cpu="private-cpu", gpu="private-gpu", seed=198604.0,
+                triangles=12345, runs=[], failures=[], bench_us=1_000_000)
+    begin = 2_000_000
+    for route, ticks in survey.bench.ROUTES[site].items():
+        intervals = [10000] * ((ticks-650)//10)
+        intervals[8] = 23000
+        summary = survey.bench.summarize(intervals)
+        fields = {k: summary[k] for k in ("frames", "fps", "p50_ms", "p95_ms", "p99_ms",
+                                          "max_ms", *survey.bench.SAVED)}
+        data["runs"].append(dict(route=route, frame_us=intervals, sample_begin_us=begin,
+                                 ticks=ticks, start_tick=650, skips=0, sim_drops=0,
+                                 clamped_us=0, contacts=0, extra="ignored", **fields))
+        begin += sum(intervals) + 1_000_000
+    spikes = {500000: 350, 1500000: 500, 2000000: 260}
+    memory = [(t, spikes.get(t, 180), 140 if t > 2000000 else 90, 600)
+              for t in range(0, begin, 50000)]
+    return data, memory
+
+
+def cli(*args):
+    buffer = io.StringIO()
+    with redirect_stdout(buffer), redirect_stderr(buffer):
+        status = survey.main(list(map(str, args)))
+    return status, buffer.getvalue()
+
+
+class WindowsAndFrames(unittest.TestCase):
+    def test_peaks_separate_setup_from_flight(self):
+        result = survey.summarize(*fixture(), 0)
+        self.assertFalse(result["issues"])
+        self.assertEqual(result["load_ms"], 1000)
+        self.assertEqual(result["startup"]["working_set_bytes"], 350)
+        self.assertEqual(result["steady"]["working_set_bytes"], 260)
+        self.assertEqual(result["process"]["working_set_bytes"], 500)
+        self.assertEqual(result["process"]["os_peak_working_set_bytes"], 600)
+        first, second = result["routes"].values()
+        self.assertEqual(first["memory"]["working_set_at_ms"], 2000)
+        self.assertEqual(second["memory"]["working_set_bytes"], 180)
+        self.assertEqual((first["p99_ms"], first["max_ms"], first["max_at_ms"]), (10, 23, 103))
+        self.assertNotIn("private-", json.dumps(result))
+
+    def test_older_clocks_unknown(self):
+        data, memory = fixture()
+        del data["bench_us"]
+        for row in data["runs"]:
+            del row["sample_begin_us"]
+        result = survey.summarize(data, memory, 0)
+        for key in ("load_ms", "startup", "steady"):
+            self.assertIsNone(result[key])
+        for line in result["routes"].values():
+            self.assertIsNone(line["memory"])
+            self.assertEqual(line["p99_ms"], 10)
+
+    def test_time_and_memory_rejection(self):
+        data, memory = fixture()
+        for bad in ([], memory[::-1], [(1, 10, 10, 9), *memory[1:]]):
+            with self.assertRaises(ValueError):
+                survey.summarize(data, bad, 0)
+        for stamp in (None, -1, True, 2.1, 10**12):
+            with self.assertRaises(ValueError):
+                survey.summarize(dict(data, bench_us=stamp), memory, 0)
+        data["runs"][1]["sample_begin_us"] = data["runs"][0]["sample_begin_us"]
+        with self.assertRaisesRegex(ValueError, "sample window"):
+            survey.summarize(data, memory, 0)
+
+    def test_incomplete_acquisition(self):
+        data, memory = fixture()
+        for sparse in ([r for r in memory if r[0] >= 1000000],
+                       [r for r in memory if not 2000000 <= r[0] < 19000000]):
+            self.assertTrue(survey.summarize(data, sparse, 0)["issues"])
+
+
+class SurveyFiles(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="kiln-survey-")
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        self.work = self.root / "work"
+        self.exe = self.root / "Kiln.exe"
+        self.exe.write_bytes(b"fixture only")
+        self.status = 0
+        self.profiles = []
+
+    def fake(self, command, exe, work, log, env, seconds):
+        self.assertEqual(command[0], survey.ROOT / "tools/run.py")
+        self.assertEqual(work.name, "work")
+        self.assertTrue(work.is_relative_to(self.work))
+        self.assertIn("--real-audio", command)
+        self.assertIn("--clean-path", command)
+        self.assertIn("--benchmark", command)
+        self.assertNotIn("KILN_SHOTS", env)
+        self.assertEqual(exe, self.exe)
+        site = command[2]
+        self.assertIn("--location=" + site, command)
+        home = work / command[command.index("--user") + 1]
+        self.assertEqual(Path(env["APPDATA"]), home / "roaming")
+        self.assertNotIn(home, self.profiles)
+        self.profiles.append(home)
+        data, samples = fixture(site)
+        (work/site).mkdir()
+        (work/site/"benchmark.json").write_text(json.dumps(data), encoding="utf8")
+        return self.status, samples
+
+    def run_fake(self, tag, *options):
+        with patch.object(survey, "monitor", self.fake):
+            return cli("run", self.work, tag, "--exe", self.exe, *options)
+
+    def test_fresh_folders_and_identical_comparison(self):
+        with patch.dict(os.environ, {"KILN_SHOTS":"existing-private-value"}):
+            status, text = self.run_fake("baseline")
+            self.assertEqual(os.environ["KILN_SHOTS"], "existing-private-value")
+        self.assertEqual(status, 0, text)
+        self.assertNotIn("private-", text)
+        self.assertEqual(len(self.profiles), len(survey.bench.ROUTES))
+        path = self.work / "baseline"
+        before = (path/"survey.json").read_bytes()
+        self.assertEqual(self.run_fake("baseline")[0], 1)
+        self.assertEqual((path/"survey.json").read_bytes(), before)
+        self.assertEqual(self.run_fake("../traversal")[0], 1)
+        self.assertFalse((self.root/"traversal").exists())
+        self.assertEqual(self.run_fake("candidate")[0], 0)
+        status, text = cli("compare", path, self.work/"candidate"/"survey.json")
+        self.assertEqual(status, 0, text)
+        self.assertIn("p99 +0.000", text)
+
+    def test_failed_runner_and_wrong_settings(self):
+        self.status = 1
+        self.assertEqual(self.run_fake("failed", "--location", "Mesa")[0], 1)
+        self.assertEqual(cli("compare", self.work/"failed", self.work/"failed")[0], 1)
+        self.status = 0
+        self.assertEqual(self.run_fake("wrong", "--location", "Mesa", "--uncapped")[0], 1)
+
+    def test_matched_settings_only(self):
+        self.assertEqual(self.run_fake("old", "--location", "Mesa")[0], 0)
+        old = self.work/"old"
+        new = self.root/"candidate.json"
+        report = survey.read_json(old/"survey.json")
+        site = report["locations"]["Mesa"]
+        site.update(version="0.6.0", triangles=99999, load_ms=1110)
+        new.write_text(json.dumps(report), encoding="ascii")
+        status, output = cli("compare", old, new)
+        self.assertEqual(status, 0, output)
+        self.assertIn("load +110.000", output)
+        for key, changed in (("quality", "low"), ("seed", 1), ("resolution", "1440x1080"),
+                             ("cap", 0), ("device_key", "0"*64), ("routes", {}), ("issues", ["skip"])):
+            with patch.dict(site, {key:changed}):
+                new.write_text(json.dumps(report), encoding="ascii")
+                self.assertEqual(cli("compare", old, new)[0], 1, key)
+        first = next(iter(site["routes"].values()))
+        for key, changed in (("ticks", 1), ("p99_ms", None), ("p99_ms", float("nan")),
+                             ("max_ms", True), ("memory", None), ("skips", 1), ("sim_drops", 2)):
+            with patch.dict(first, {key:changed}):
+                new.write_text(json.dumps(report), encoding="ascii")
+                self.assertEqual(cli("compare", old, new)[0], 1, key)
+        for malformed in ('{"format": 1,"format": 2}', '{}', '{"private-secret":'):
+            new.write_text(malformed, encoding="ascii")
+            status, output = cli("compare", old, new)
+            self.assertEqual(status, 1)
+            self.assertNotIn("private-secret", output)
+
+    def test_legacy_and_extended_reports(self):
+        self.assertEqual(self.run_fake("old", "--location", "Mesa")[0], 0)
+        old = self.work/"old"
+        new = self.root/"more.json"
+        report = survey.read_json(old/"survey.json")
+        report["future_field"] = 1
+        site = report["locations"]["Mesa"]
+        site.update(load_ms=None, startup=None, steady=None)
+        for row in site["routes"].values():
+            row.update(memory=None, sample_begin_ms=None)
+        new.write_text(json.dumps(report), encoding="ascii")
+        for paths in ((old, new), (new, old)):
+            status, output = cli("compare", *paths)
+            self.assertEqual(status, 0, output)
+            self.assertIn("load n/a", output)
+            self.assertIn("p99 +0.000", output)
+            self.assertIn("memory n/a/n/a", output)
+
+    def test_additional_location_from_auditor(self):
+        with patch.dict(survey.bench.ROUTES, {"Future": {"Future/bridge":10000}}):
+            status, output = self.run_fake("extended", "--location", "Future")
+            self.assertEqual(status, 0, output)
+            self.assertIn("Future/bridge", output)
+            self.assertEqual(cli("compare", self.work/"extended", self.work/"extended")[0], 0)
+
+    def test_strict_audit_parity(self):
+        path = self.root/"benchmark.json"
+        for change in ("none", "skips", "contacts", "sim_drops", "clamped_us", "ticks",
+                       "start_tick", "fps", "over100", "dummy", "failed", "missing", "partial"):
+            data, memory = fixture()
+            if change == "dummy":
+                data["audio"] = "Dummy"
+            elif change == "failed":
+                data["failures"] = ["private label"]
+            elif change == "partial":
+                data["runs"].pop()
+            elif change == "missing":
+                del data["runs"][0]["over50"]
+            elif change != "none":
+                data["runs"][0][change] = 1
+            path.write_text(json.dumps(data), encoding="ascii")
+            with redirect_stdout(io.StringIO()):
+                expected = survey.bench.main([str(path), "--strict"])
+            actual = survey.summarize(data, memory, 0)
+            self.assertEqual(bool(actual["issues"]), bool(expected), change)
+            self.assertNotIn("private label", json.dumps(actual))
+
+    @unittest.skipUnless(os.name == "nt" and sys.maxsize > 2**32, "Windows x64 child fixture")
+    def test_windows_child_uses_memory(self):
+        runner = self.root/"fixture.py"
+        runner.write_text(
+            'import subprocess, sys\n'
+            'launcher = bytearray(48 << 20)\n'
+            'child = "import time;time.sleep(.25);buf=bytearray(16 << 20);time.sleep(.4)"\n'
+            'subprocess.run([sys.executable, "-I", "-B", "-c", child], check=True)\n', encoding="ascii")
+        exe = Path(sys.executable).resolve()
+        env = survey.environment(self.root, "pilot")
+        status, samples = survey.monitor([runner], exe, self.root, self.root/"log", env, 5)
+        self.assertEqual(status, 0)
+        self.assertGreater(len(samples), 3)
+        for i in (1, 2):
+            self.assertGreater(max(s[i] for s in samples)-min(s[i] for s in samples), 12 << 20)
+        self.assertLess(max(s[2] for s in samples), 48 << 20)
+
+    @unittest.skipUnless(os.name == "nt" and sys.maxsize > 2**32, "Windows x64 child fixture")
+    def test_failed_runner_releases_its_child(self):
+        import msvcrt
+        runner = self.root/"failure.py"
+        child = ("import msvcrt,time\n"
+                 "f=open('held', 'w+b')\n"
+                 "f.write(b'x')\nf.flush()\nf.seek(0)\n"
+                 "msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)\n"
+                 "print('locked',flush=True)\n"
+                 "time.sleep(8)\n")
+        runner.write_text(
+            'import subprocess,sys\n'
+            f'p=subprocess.Popen([sys.executable,"-I","-B","-c",{child!r}],stdout=subprocess.PIPE)\n'
+            'sys.exit(7 if p.stdout.readline().strip()==b"locked" else 2)\n', encoding="ascii")
+        status, _ = survey.monitor([runner], Path(sys.executable).resolve(), self.root,
+                                   self.root/"log", survey.environment(self.root, "pilot"), 5)
+        self.assertEqual(status, 7)
+        with (self.root/"held").open("r+b") as held:
+            deadline = time.monotonic() + 2
+            while True:
+                try:
+                    msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() > deadline:
+                        self.fail("Runner exited but its synthetic child still holds the file")
+                    time.sleep(.01)
+            msvcrt.locking(held.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

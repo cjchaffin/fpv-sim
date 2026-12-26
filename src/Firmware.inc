@@ -15,14 +15,22 @@ void firmware_step(flight::Controls& rc){
     for(int i=0;i<4;i++){in.rpm[i]=float(s.rpm[i]);in.attitude[i]=q[i];}
     in.volts=float(s.voltage);in.amps=float(s.current);in.mah=float(s.usedMah);
     in.open_volts=float(craft.openCircuit());in.cells=craft.config.cells;
-    if(bf_step(&in,&brain)!=BF_OK){
+    // The switch cannot request arming. Disabled aircraft and normal stock
+    // demonstrations keep the original controller path.
+    #ifdef BF_HAS_VIRTUAL_MODES
+    const auto status=(rc.armed && selected_mode>=0)
+        ? bf_step_mode(&in,&brain,selected_mode) : bf_step(&in,&brain);
+    #else
+    const auto status=bf_step(&in,&brain);
+    #endif
+    if(status!=BF_OK){
         rc.armed=false;drives.fill(0);gate.reset();fc_message=String::utf8(bf_last_error());return;
     }
     if(brain.failsafe){gate.reset();rc.armed=false;}
     if(rc.armed && !brain.armed)fc_message=String::utf8(bf_arm_reason());
     else fc_message=String();
     rc.armed=rc.armed && brain.armed;
-    for(int j=0;j<4;j++)drives[j]=rc.armed?brain.motor[j]:0.;
+    for(int j=0;j<4;j++)drives[j]=rc.armed?brain.motor[j]*motor_scale:0.;
     requested=Vector3(brain.setpoint_dps[0],brain.setpoint_dps[1],brain.setpoint_dps[2]);
     craft.config.propsOut=brain.props_out!=0;
 }
@@ -34,6 +42,7 @@ Dictionary controller(String action,String data,int value){
     #ifdef KILN_BF
     have_osd=false;
     const std::string bytes=raw_text(data);
+    if(action=="open" || action=="close" || action=="connect")selected_mode=-1;
     if(action=="close"){
         if(bf_active)bf_close();
         bf_active=false;brain={};ok=true;fc_message=String();
@@ -69,6 +78,9 @@ Dictionary firmware_state() const{
         d["port"]=bf_port();d["clients"]=brain.clients;
         d["reason"]=String::utf8(bf_arm_reason());
         d["inhibit"]=int64_t(brain.arming_disabled);d["battery"]=brain.battery_state;
+        #ifdef BF_HAS_VIRTUAL_MODES
+        d["modes_available"]=true;d["modes"]=int(brain.modes & 3);
+        #endif
         bf_settings c{};
         if(bf_get_settings(&c)==BF_OK){
             auto trip=[](const int32_t* p){return Vector3i(p[0],p[1],p[2]);};
