@@ -148,7 +148,11 @@ func draw_hud(ctrl, d) -> void:
 	d.tile(tx, 20, tw, 68, Color("081012d9"))
 	d.tile(tx, 20, 4, 68, d.LIME)
 	var time_str := RaceLoop.format_time_ms(lp.total_time_ms if lp.state == RaceLoop.State.FINISHED else lp.race_elapsed_ms)
-	d.label("LAP %d/%d  ·  GATE %02d/%02d  ·  %s" % [lp.current_lap, lp.course.laps, lp.next_gate + 1, lp.course.gates.size(), time_str], tx + 16, 46, 18, d.WHITE, d.MONO, 0, tw - 28)
+	var gate_txt: String = lp.target_gate_label()
+	var lap_txt: String = "LAP %d/%d" % [lp.current_lap, lp.course.laps]
+	if lp.course.closed and not lp.lap_started and lp.state != RaceLoop.State.FINISHED:
+		lap_txt = "TO START"
+	d.label("%s  ·  %s  ·  %s" % [lap_txt, gate_txt, time_str], tx + 16, 46, 18, d.WHITE, d.MONO, 0, tw - 28)
 	var sub: String = str(lp.course.name)
 	if lp.has_split_delta:
 		var dcol: Color = d.LIME if lp.last_split_delta_ms <= 0.0 else Color("ffaa44")

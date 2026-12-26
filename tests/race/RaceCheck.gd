@@ -280,21 +280,38 @@ func _test_race_loop_and_pb_ghost() -> void:
 	tape.capture(_make_state(500, Vector3(0.0, 5.0, 40.0), Vector3(0.0, 0.0, -20.0), true), INPUT)
 	tape.capture(_make_state(1000, Vector3(0.0, 5.0, 10.0), Vector3(0.0, 0.0, -20.0), true), INPUT)
 
-	# Complete Lap 1 & Lap 2 cleanly
+	# Closed loop: GO! -> Gate 0 starts Lap 1 (holeshot) -> Gate 1 -> Gate 0 closes Lap 1
+	# -> Gate 1 -> Gate 0 closes Lap 2 and finishes.
+	check(not lp.lap_started and lp.next_gate == 0, "closed loop waits for Start/Finish before Lap 1")
+	check(lp.target_gate_label() == "START / FINISH", "Gate 0 is labelled START / FINISH at launch")
 	lp.step(0.5, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -10.0), true, tape)
 	var p1 := lp.step(0.5, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -10.0), true, tape)
 	check(p1.passed == 0 and lp.missed_gate == -1, "passing gate 0 clears missed state")
+	check(lp.lap_started and lp.holeshot_ms > 0.0 and p1.lap_completed == -1, "first Gate 0 crossing starts Lap 1 and records holeshot")
+	check(lp.lap_times_ms.is_empty() and lp.current_lap == 1 and lp.next_gate == 1, "Lap 1 is not completed by the holeshot")
+	check(absf(lp.holeshot_ms - lp.last_split_ms) < 0.01, "holeshot time matches the first Start/Finish split")
 	lp.step(0.5, Vector3(0.0, 5.0, 12.0), Vector3(0.0, 0.0, -10.0), true, tape)
 	var p2 := lp.step(0.5, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -10.0), true, tape)
-	check(p2.passed == 1 and p2.lap_completed == 1 and lp.current_lap == 2, "lap 1 completed")
+	check(p2.passed == 1 and p2.lap_completed == -1 and lp.next_gate == 0 and lp.current_lap == 1, "Gate 1 wraps back to Start/Finish without closing the lap")
+	check(lp.target_gate_label() == "START / FINISH", "return to Gate 0 before the final lap is START / FINISH")
 
-	# Lap 2
+	# Crossing Gate 0 closes Lap 1 and starts Lap 2
 	lp.step(0.5, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -10.0), true, tape)
-	lp.step(0.5, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -10.0), true, tape)
+	var lap1 := lp.step(0.5, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -10.0), true, tape)
+	check(lap1.passed == 0 and lap1.lap_completed == 1 and not lap1.finished, "Gate 0 closes Lap 1")
+	check(lp.current_lap == 2 and lp.next_gate == 1 and lp.lap_times_ms.size() == 1, "Lap 2 starts at the same Start/Finish crossing")
+	check(lp.target_gate_label() == "GATE 02", "next target after closing a lap is Gate 1")
 	lp.step(0.5, Vector3(0.0, 5.0, 12.0), Vector3(0.0, 0.0, -10.0), true, tape)
-	var fin := lp.step(0.5, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -10.0), true, tape)
-	check(fin.finished and fin.new_pb and lp.state == RaceLoop.State.FINISHED, "race finished and saved first PB")
+	var mid := lp.step(0.5, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -10.0), true, tape)
+	check(mid.passed == 1 and mid.lap_completed == -1 and lp.next_gate == 0 and lp.state == RaceLoop.State.RACING, "final-lap Gate 1 does not finish the race")
+	check(lp.target_gate_label() == "FINISH", "final return to Gate 0 is labelled FINISH")
+
+	# Crossing Gate 0 on the final lap finishes and saves PB + ghost
+	lp.step(0.5, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -10.0), true, tape)
+	var fin := lp.step(0.5, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -10.0), true, tape)
+	check(fin.finished and fin.new_pb and fin.lap_completed == 2 and lp.state == RaceLoop.State.FINISHED, "final Gate 0 crossing finishes the race and saves first PB")
 	check(lp.lap_times_ms.size() == 2 and lp.best_lap_ms > 0.0 and lp.total_time_ms > 0.0, "lap & total times recorded")
+	check(absf(lp.total_time_ms - (lp.holeshot_ms + lp.lap_times_ms[0] + lp.lap_times_ms[1])) < 0.05, "total time is holeshot plus both laps")
 
 	# Verify PB + Ghost loaded back cleanly for freestyle5
 	var pb := RaceLoop.load_pb("Northbank", c.id, "freestyle5")
@@ -311,23 +328,55 @@ func _test_race_loop_and_pb_ghost() -> void:
 	fast.step(0.1, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -25.0), true, tape)
 	fast.step(0.1, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -25.0), true, tape)
 	check(fast.has_split_delta and fast.last_split_delta_ms < 0.0, "faster run produces negative split delta vs PB")
+	check(fast.lap_started and fast.lap_times_ms.is_empty(), "faster run holeshot does not close a lap")
 	fast.step(0.1, Vector3(0.0, 5.0, 12.0), Vector3(0.0, 0.0, -25.0), true, tape)
 	fast.step(0.1, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -25.0), true, tape)
 	fast.step(0.1, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -25.0), true, tape)
-	fast.step(0.1, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -25.0), true, tape)
+	var fast_lap := fast.step(0.1, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -25.0), true, tape)
+	check(fast_lap.lap_completed == 1 and not fast_lap.finished, "faster run closes Lap 1 on Start/Finish")
 	fast.step(0.1, Vector3(0.0, 5.0, 12.0), Vector3(0.0, 0.0, -25.0), true, tape)
-	var fast_fin := fast.step(0.1, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -25.0), true, tape)
+	fast.step(0.1, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -25.0), true, tape)
+	fast.step(0.1, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -25.0), true, tape)
+	var fast_fin := fast.step(0.1, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -25.0), true, tape)
 	check(fast_fin.finished and fast_fin.new_pb, "faster run updates PB")
 
 	# Run a slower race -> must NOT overwrite PB
 	var slow := RaceLoop.new()
 	slow.begin(c, "freestyle5", true)
-	for lap in 2:
+	# Holeshot, then two full laps, each closed by returning through Gate 0.
+	for _pass in 5:
 		slow.step(1.0, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -5.0), true, tape)
 		slow.step(1.0, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -5.0), true, tape)
 		slow.step(1.0, Vector3(0.0, 5.0, 12.0), Vector3(0.0, 0.0, -5.0), true, tape)
 		slow.step(1.0, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -5.0), true, tape)
+	slow.step(1.0, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -5.0), true, tape)
+	slow.step(1.0, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -5.0), true, tape)
 	check(slow.state == RaceLoop.State.FINISHED and not slow.is_new_pb, "slower run does not overwrite PB")
+
+	# Open / point-to-point still finishes on the last gate.
+	var open_course = Course.from_dict({
+		"schema_version": 1,
+		"id": "custom.northbank.sprint-test.v1",
+		"name": "Sprint Test",
+		"map": "Northbank",
+		"location": 0,
+		"pad_id": "apron",
+		"laps": 1,
+		"closed": false,
+		"gates": [
+			Course.make_gate(0, Vector3(0.0, 5.0, 40.0), 0.0, "standard"),
+			Course.make_gate(1, Vector3(0.0, 5.0, 10.0), 0.0, "standard"),
+		],
+	})
+	check(open_course.is_valid() and not open_course.closed, "open point-to-point course valid")
+	var sprint := RaceLoop.new()
+	sprint.begin(open_course, "freestyle5", true)
+	sprint.step(0.2, Vector3(0.0, 5.0, 42.0), Vector3(0.0, 0.0, -20.0), true)
+	var open_start := sprint.step(0.2, Vector3(0.0, 5.0, 38.0), Vector3(0.0, 0.0, -20.0), true)
+	check(open_start.passed == 0 and sprint.next_gate == 1 and not open_start.finished, "open course advances from Gate 0")
+	sprint.step(0.2, Vector3(0.0, 5.0, 12.0), Vector3(0.0, 0.0, -20.0), true)
+	var open_fin := sprint.step(0.2, Vector3(0.0, 5.0, 8.0), Vector3(0.0, 0.0, -20.0), true)
+	check(open_fin.finished and sprint.state == RaceLoop.State.FINISHED, "open course finishes on the last gate")
 
 
 func _initialize() -> void:

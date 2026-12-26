@@ -209,6 +209,10 @@ func tick_flight(dt: float) -> void:
 	var ev := loop.step(dt, s.p, s.get("v", Vector3.ZERO), bool(s.get("armed", false)), tape, sim.saves.allow_write)
 	if renderer:
 		renderer.update_highlight(loop.next_gate, loop.missed_gate, -1)
+		if loop.course != null and loop.course.closed and loop.next_gate == 0:
+			renderer.set_start_finish_caption(loop.target_gate_label())
+		elif loop.course != null and loop.course.closed:
+			renderer.set_start_finish_caption("START / FINISH")
 	if ev.missed >= 0:
 		sim.notify("Missed Gate %02d — return to pass." % (ev.missed + 1))
 	elif ev.finished:

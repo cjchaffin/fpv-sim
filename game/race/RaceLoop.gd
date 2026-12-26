@@ -39,6 +39,9 @@ var gate_splits_ms: Array[float] = []
 var lap_times_ms: Array[float] = []
 var pb_record := {}
 var last_event := ""
+var lap_started := false
+var holeshot_ms := -1.0
+var _lap_start_ms := 0.0
 var _prev_pos := Vector3.ZERO
 var _prev_ms := 0.0
 var _has_prev := false
@@ -95,6 +98,9 @@ func reset() -> void:
 	gate_splits_ms.clear()
 	lap_times_ms.clear()
 	last_event = ""
+	lap_started = false
+	holeshot_ms = -1.0
+	_lap_start_ms = 0.0
 	_has_prev = false
 
 
@@ -153,7 +159,9 @@ func step(dt: float, pos: Vector3, vel: Vector3, armed: bool, tape = null, allow
 
 	var prev_ms := race_elapsed_ms
 	race_elapsed_ms += step_dt * 1000.0
-	lap_elapsed_ms += step_dt * 1000.0
+	# Closed-loop laps are timed from the first Start/Finish crossing, not from GO!.
+	if not course.closed or lap_started:
+		lap_elapsed_ms += step_dt * 1000.0
 
 	if not _has_prev:
 		_prev_pos = pos
@@ -180,32 +188,10 @@ func step(dt: float, pos: Vector3, vel: Vector3, armed: bool, tape = null, allow
 			has_split_delta = false
 		last_event = "GATE %02d" % (next_gate + 1)
 
-		var next_idx := next_gate + 1
-		if next_idx >= course.gates.size():
-			var prev_lap_total := 0.0
-			for lt in lap_times_ms:
-				prev_lap_total += lt
-			var lap_ms := cross_ms - prev_lap_total
-			lap_times_ms.append(lap_ms)
-			if best_lap_ms < 0.0 or lap_ms < best_lap_ms:
-				best_lap_ms = lap_ms
-			events.lap_completed = current_lap
-			if current_lap >= course.laps:
-				state = State.FINISHED
-				total_time_ms = cross_ms
-				events.finished = true
-				last_event = "FINISH %s" % format_time_ms(total_time_ms)
-				if allow_write:
-					var saved := maybe_save_pb(tape)
-					events.new_pb = saved
-					is_new_pb = saved
-			else:
-				current_lap += 1
-				next_gate = 0
-				lap_elapsed_ms = maxf(0.0, race_elapsed_ms - cross_ms)
-				last_event = "LAP %d / %d" % [current_lap, course.laps]
+		if course.closed:
+			_advance_closed(cross_ms, tape, allow_write, events)
 		else:
-			next_gate = next_idx
+			_advance_open(cross_ms, tape, allow_write, events)
 	else:
 		# Missed-gate detection:
 		# 1) Flew forward across the target gate's plane outside its aperture (within reasonable proximity)
@@ -228,6 +214,92 @@ func step(dt: float, pos: Vector3, vel: Vector3, armed: bool, tape = null, allow
 	_prev_pos = pos
 	_prev_ms = race_elapsed_ms
 	return events
+
+
+
+func _finish_race(cross_ms: float, tape, allow_write: bool, events: Dictionary) -> void:
+	state = State.FINISHED
+	total_time_ms = cross_ms
+	events.finished = true
+	last_event = "FINISH %s" % format_time_ms(total_time_ms)
+	if allow_write:
+		var saved := maybe_save_pb(tape)
+		events.new_pb = saved
+		is_new_pb = saved
+
+
+func _record_lap(cross_ms: float) -> float:
+	var lap_ms := cross_ms - _lap_start_ms
+	lap_times_ms.append(lap_ms)
+	if best_lap_ms < 0.0 or lap_ms < best_lap_ms:
+		best_lap_ms = lap_ms
+	return lap_ms
+
+
+# Closed loop (MultiGP / Velocidrone): Gate 0 is Start/Finish.
+# The first forward crossing of Gate 0 starts Lap 1 (holeshot). After gates
+# 1..N-1, next_gate wraps back to Gate 0. Crossing Gate 0 again closes the lap.
+func _advance_closed(cross_ms: float, tape, allow_write: bool, events: Dictionary) -> void:
+	if next_gate == 0 and not lap_started:
+		holeshot_ms = cross_ms
+		lap_started = true
+		_lap_start_ms = cross_ms
+		lap_elapsed_ms = maxf(0.0, race_elapsed_ms - cross_ms)
+		next_gate = 1
+		last_event = "LAP 1 / %d" % course.laps
+		return
+	if next_gate == 0 and lap_started:
+		_record_lap(cross_ms)
+		events.lap_completed = current_lap
+		if current_lap >= course.laps:
+			_finish_race(cross_ms, tape, allow_write, events)
+		else:
+			current_lap += 1
+			_lap_start_ms = cross_ms
+			lap_elapsed_ms = maxf(0.0, race_elapsed_ms - cross_ms)
+			next_gate = 1
+			last_event = "LAP %d / %d" % [current_lap, course.laps]
+		return
+	var next_idx := next_gate + 1
+	if next_idx >= course.gates.size():
+		next_gate = 0
+	else:
+		next_gate = next_idx
+
+
+# Open / point-to-point: Gate 0 through Gate N-1. The last gate ends the lap.
+func _advance_open(cross_ms: float, tape, allow_write: bool, events: Dictionary) -> void:
+	var next_idx := next_gate + 1
+	if next_idx >= course.gates.size():
+		var prev_lap_total := 0.0
+		for lt in lap_times_ms:
+			prev_lap_total += lt
+		var lap_ms := cross_ms - prev_lap_total
+		lap_times_ms.append(lap_ms)
+		if best_lap_ms < 0.0 or lap_ms < best_lap_ms:
+			best_lap_ms = lap_ms
+		events.lap_completed = current_lap
+		if current_lap >= course.laps:
+			_finish_race(cross_ms, tape, allow_write, events)
+		else:
+			current_lap += 1
+			next_gate = 0
+			lap_elapsed_ms = maxf(0.0, race_elapsed_ms - cross_ms)
+			last_event = "LAP %d / %d" % [current_lap, course.laps]
+	else:
+		next_gate = next_idx
+
+
+func target_gate_label() -> String:
+	if course == null:
+		return ""
+	if course.closed and next_gate == 0:
+		if lap_started and current_lap >= course.laps:
+			return "FINISH"
+		return "START / FINISH"
+	if not course.closed and next_gate == course.gates.size() - 1:
+		return "FINISH"
+	return "GATE %02d" % (next_gate + 1)
 
 
 static func check_gate_crossing(gate: Dictionary, prev_pos: Vector3, curr_pos: Vector3, vel := Vector3.ZERO) -> Dictionary:

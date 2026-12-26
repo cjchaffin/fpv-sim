@@ -13,6 +13,8 @@ const FRAME_THICK := 0.28
 
 var _gate_nodes: Array[Node3D] = []
 var _gate_mats: Array[StandardMaterial3D] = []
+var _sf_label: Label3D
+var _closed := false
 
 
 func clear() -> void:
@@ -43,6 +45,20 @@ func rebuild(course) -> void:
 		add_child(root)
 		_gate_nodes.append(root)
 		_gate_mats.append(mat)
+	_closed = bool(course.closed)
+	_sf_label = null
+	if _closed and not _gate_nodes.is_empty():
+		var tag := Label3D.new()
+		tag.name = "StartFinish"
+		tag.text = "START / FINISH"
+		tag.font_size = 64
+		tag.pixel_size = 0.012
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.modulate = COLOR_ACTIVE
+		tag.outline_size = 10
+		tag.position = Vector3(0.0, float(course.gates[0].get("height", 4.8)) * 0.5 + 1.1, 0.0)
+		_gate_nodes[0].add_child(tag)
+		_sf_label = tag
 	update_highlight(0, -1, -1)
 
 
@@ -102,6 +118,12 @@ func _build_gate_geometry(root: Node3D, g: Dictionary, mat: Material) -> void:
 			_add_bar(root, Vector3(FRAME_THICK, h, FRAME_THICK), Vector3(hw, 0.0, 0.0), mat)
 			_add_bar(root, Vector3(w + FRAME_THICK, FRAME_THICK, FRAME_THICK), Vector3(0.0, hh, 0.0), mat)
 			_add_bar(root, Vector3(w + FRAME_THICK, FRAME_THICK * 0.75, FRAME_THICK), Vector3(0.0, -hh, 0.0), mat)
+
+
+func set_start_finish_caption(text: String) -> void:
+	if _sf_label != null and is_instance_valid(_sf_label):
+		_sf_label.text = text
+		_sf_label.visible = _closed and not text.is_empty()
 
 
 func update_highlight(active_index: int, missed_index := -1, editor_index := -1) -> void:
