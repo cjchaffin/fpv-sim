@@ -6,6 +6,7 @@ param(
     [switch]$Fetch,
     [switch]$PrepareOnly,
     [switch]$Verify,
+    [switch]$ExperimentalStaticCleanup,
     [ValidateRange(1,64)][int]$Jobs = 6
 )
 
@@ -112,7 +113,9 @@ try {
     if ($PrepareOnly) { return }
 
     # libfpv's CMake applies its own patches to the isolated dependency trees.
+    $cleanup = if ($ExperimentalStaticCleanup) { 'ON' } else { 'OFF' }
     $argsCmake = @(
+        "-DKILN_EXPERIMENTAL_STATIC_CLEANUP=$cleanup",
         '-S', 'libfpv', '-B', 'b', '-G', 'Ninja', "-DFPV_SIM_PROJECT=$PSScriptRoot",
         '-DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON', '-DLWS_IPV6=OFF',
         '-DLIBFPV_WITH_SDL=OFF', '-DLIBFPV_WITH_OVERLAY=OFF', '-DLIBFPV_BUILD_EXAMPLES=OFF',
@@ -126,6 +129,14 @@ try {
     Assert-NativeSuccess 'CMake configuration'
     cmake --build b --target bf_flight --parallel $Jobs
     Assert-NativeSuccess 'Betaflight library'
+    if ($ExperimentalStaticCleanup) {
+        $image = objdump.exe -p b\bf_flight.dll
+        Assert-NativeSuccess 'Inspect experimental controller linkage'
+        $dependencies = @($image | Where-Object { $_ -match 'DLL Name:' })
+        if (!$dependencies.Count -or $dependencies -match 'DLL Name:\s*(libstdc\+\+|libgcc|libwinpthread)') {
+            throw 'Experimental shutdown requires the pinned private static GNU runtime.'
+        }
+    }
     $tools = Get-ChildItem -Path 'C:\Program Files*\Microsoft Visual Studio\2022\*\VC\Tools\MSVC\*\bin\Hostx64\x64\lib.exe' |
         Sort-Object FullName -Descending | Select-Object -First 1
     if (!$tools) { throw 'Visual Studio 2022 x64 C++ build tools are required.' }
@@ -136,7 +147,9 @@ try {
         if ($_ -match '^\s*(bf_[a-z_]+)\s+@[0-9]+\s*$') { $Matches[1] }
         elseif ($_.Trim() -and $_.Trim() -ne 'EXPORTS') { throw 'Unexpected non-ABI DLL export.' }
     })
-    if ($exports.Count -ne 16 -or $exports -notcontains 'bf_preview' -or $exports -notcontains 'bf_step_mode') {
+    if ($exports.Count -ne 18 -or $exports -notcontains 'bf_preview' -or
+        $exports -notcontains 'bf_step_mode' -or $exports -notcontains 'bf_shutdown' -or
+        $exports -notcontains 'bf_can_reload') {
         throw 'Unexpected C ABI export list. Verify the controller ABI before linking.'
     }
     @('EXPORTS') + $exports | Set-Content -LiteralPath b\bf_flight_msvc.def -Encoding Ascii
@@ -165,6 +178,16 @@ try {
         Assert-NativeSuccess 'Firmware regression tests'
         python -B "$PSScriptRoot\tests\modes.py" --dll "$work\b\bf_flight.dll" --work $work
         Assert-NativeSuccess 'Virtual mode switching'
+        python -B "$PSScriptRoot\tests\acro_reset.py" --dll "$work\b\bf_flight.dll"
+        Assert-NativeSuccess 'Acro reset after powered stick inputs'
+        $shutdown = @('--dll', "$work\b\bf_flight.dll", '--work', $work)
+        if ($ExperimentalStaticCleanup) { $shutdown += '--bounded' }
+        python -B "$PSScriptRoot\tests\shutdown.py" @shutdown
+        Assert-NativeSuccess 'Terminal controller shutdown'
+        if ($ExperimentalStaticCleanup) {
+            python -B "$PSScriptRoot\tests\cold_restart.py" --dll "$work\b\bf_flight.dll" --work $work
+            Assert-NativeSuccess 'Cold replay with a single owner'
+        }
     }
 } finally {
     Pop-Location

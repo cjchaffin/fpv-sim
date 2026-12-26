@@ -3,6 +3,7 @@
 #include "flight/Flight.hpp"
 #include "bf_flight.h"
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -37,6 +38,12 @@ static void require(bool ok, const char *reason) {
     if (!ok) throw std::runtime_error(reason);
 }
 
+#ifdef KILN_BF_SHA256
+// The pinned Practice build uses the host's single-owner loader. It verifies
+// the image again, the full export table, ABI and bf_can_reload() == 1.
+#include "ControllerModule.hpp"
+using Controller = kiln::ControllerModule;
+#else
 template<class Function>
 static Function exported(HMODULE dll, const char *name) {
     const auto address = GetProcAddress(dll, name);
@@ -56,31 +63,32 @@ static HMODULE loadController() {
     return dll;
 }
 
-// One verified library for this process. Windows releases the module at exit.
-// Replaying another tape resets the virtual controller without reloading it.
+// Older controllers do not support terminal cleanup. Leave the single
+// verified module resident until the process exits, even on a failed test.
 struct Controller {
     const HMODULE dll = loadController();
-    decltype(&bf_open) open = exported<decltype(open)>(dll, "bf_open");
-    decltype(&bf_close) close = exported<decltype(close)>(dll, "bf_close");
-    decltype(&bf_port) port = exported<decltype(port)>(dll, "bf_port");
-    decltype(&bf_step) step = exported<decltype(step)>(dll, "bf_step");
-    decltype(&bf_reset) reset = exported<decltype(reset)>(dll, "bf_reset");
-    decltype(&bf_abi) abi = exported<decltype(abi)>(dll, "bf_abi");
-    Controller() { require(abi() == BF_ABI, "virtual controller ABI"); }
+    decltype(&::bf_open) bf_open = exported<decltype(bf_open)>(dll, "bf_open");
+    decltype(&::bf_close) bf_close = exported<decltype(bf_close)>(dll, "bf_close");
+    decltype(&::bf_port) bf_port = exported<decltype(bf_port)>(dll, "bf_port");
+    decltype(&::bf_step) bf_step = exported<decltype(bf_step)>(dll, "bf_step");
+    decltype(&::bf_reset) bf_reset = exported<decltype(bf_reset)>(dll, "bf_reset");
+    decltype(&::bf_abi) bf_abi = exported<decltype(bf_abi)>(dll, "bf_abi");
+    Controller() { require(bf_abi() == BF_ABI, "virtual controller ABI"); }
     Controller(const Controller&) = delete;
     Controller& operator=(const Controller&) = delete;
 };
+#endif
 
 struct DemoSession {
     const Controller& fc;
     explicit DemoSession(const Controller& controller) : fc(controller) {
-        require(fc.open(":demo:", 1) == BF_OK, "virtual HD controller");
-        if (fc.port() != 0 || fc.reset() != BF_OK || fc.port() != 0) {
-            fc.close();
+        require(fc.bf_open(":demo:", 1) == BF_OK, "virtual HD controller");
+        if (fc.bf_port() != 0 || fc.bf_reset() != BF_OK || fc.bf_port() != 0) {
+            fc.bf_close();
             throw std::runtime_error("isolated demo power cycle");
         }
     }
-    ~DemoSession() { fc.close(); }
+    ~DemoSession() { fc.bf_close(); }
     DemoSession(const DemoSession&) = delete;
     DemoSession& operator=(const DemoSession&) = delete;
 };
@@ -153,7 +161,8 @@ static void put(float (&a)[3], Vec3 v) {
 
 // Match Firmware.inc's sensor boundary and KilnCore's order of operations.
 // StickTape has no nonzero input before arm. Its software gate arms at 300 ms.
-static void tick(const Controller& fc, const kiln::World& world, flight::Model& m, const Event& e) {
+static void tick(const Controller& fc, const kiln::World& world, flight::Model& m,
+                 const Event& e, std::ostream* trace) {
     auto& s = m.state;
     bf_input in{};
     in.arm = s.tick >= 300;
@@ -166,7 +175,15 @@ static void tick(const Controller& fc, const kiln::World& world, flight::Model& 
     in.volts=float(s.voltage); in.open_volts=float(m.openCircuit());
     in.amps=float(s.current); in.mah=float(s.usedMah); in.cells=m.config.cells;
     bf_output out{};
-    require(fc.step(&in,&out) == BF_OK, "controller tick");
+    require(fc.bf_step(&in,&out) == BF_OK, "controller tick");
+    if (trace) {
+        // Raw Win64 ABI in plan order. The 30 input and 17 output scalars
+        // are four bytes each, without inter-field or trailing padding.
+        static_assert(sizeof(bf_input)==120 && sizeof(bf_output)==68);
+        trace->write(reinterpret_cast<const char*>(&in), sizeof in);
+        trace->write(reinterpret_cast<const char*>(&out), sizeof out);
+        require(!!*trace, "controller trace write");
+    }
     flight::Controls cmd{};
     cmd.armed = out.armed && in.arm && !out.failsafe;
     require(s.tick < 400 || cmd.armed, "unexpected disarm");
@@ -182,7 +199,7 @@ static void tick(const Controller& fc, const kiln::World& world, flight::Model& 
 }
 
 static void replay(std::istream& in, const kiln::World& world, const flight::Config& c,
-                   const Line& line, const Controller& fc) {
+                   const Line& line, const Controller& fc, std::ostream* trace) {
     std::string name;
     int duration{}, count{};
     float x{}, y{}, z{};
@@ -217,7 +234,7 @@ static void replay(std::istream& in, const kiln::World& world, const flight::Con
     for (int t=0; t<duration; ++t) {
         if (index+1<events.size() && t==events[index+1].start) ++index;
         const int prior=observer.raw;
-        tick(fc,world,m,events[index]);
+        tick(fc,world,m,events[index],trace);
         if (observer.raw != prior) {
             if (first < 0) first=t+1;
             last=t+1;
@@ -240,7 +257,39 @@ static void replay(std::istream& in, const kiln::World& world, const flight::Con
     require(first>0 && first<300 && last>=400 && last<clear && clear<=duration && afterClear==0,
             "unexpected contact timing");
     require(observer.floorOnly() && observer.peak<=1 && maxTravel<.001, "contact beyond launch support");
-    require(s.tick==std::uint64_t(duration) && error<=.0002 && fc.port()==0, "route endpoint or isolation");
+    require(s.tick==std::uint64_t(duration) && error<=.0002 && fc.bf_port()==0, "route endpoint or isolation");
+}
+
+static void checkRoutes(int argc, char** argv, const flight::Config& c, const Controller& fc) {
+    const bool capture = std::strcmp(argv[1], "--trace") == 0;
+    std::ofstream trace;
+    if (capture) {
+        require(argc>2, "missing locations for trace");
+        trace.open("controller.bin", std::ios::binary);
+        require(!!trace, "open controller trace");
+    }
+    std::set<std::string> seen;
+    for (int i=capture ? 2 : 1; i<argc; ++i) {
+        const std::string prefix=std::string(argv[i]) + "/";
+        std::ifstream in(prefix + "routes.txt");
+        int triangles{}, routes{};
+        std::string site;
+        in >> site >> triangles >> routes;
+        std::vector<const Line*> schedule;
+        for (const auto& line: plan) if (site == line.site) schedule.push_back(&line);
+        require(!!in && site==argv[i] && seen.insert(site).second && triangles>0 && triangles<=1000000
+                && routes>0 && routes<=32 && std::size_t(routes)==schedule.size(), "site header");
+        std::cout << argv[i] << " triangles=" << triangles << " routes=" << routes << '\n';
+        kiln::World world;
+        loadGeometry(world,prefix,triangles);
+        for (const Line* line: schedule) replay(in,world,c,*line,fc,capture ? &trace : nullptr);
+        in >> std::ws;
+        require(in.eof(), "extra route data");
+    }
+    if (capture) {
+        trace.close();
+        require(!!trace, "finish controller trace");
+    }
 }
 
 int main(int argc, char** argv) {
@@ -249,25 +298,25 @@ int main(int argc, char** argv) {
         const auto c=stock();
         negativeControl(c);
         require(argc>1, "expected location names from contacts.py");
-        const Controller fc;
-        std::set<std::string> seen;
-        for (int i=1; i<argc; ++i) {
-            const std::string prefix=std::string(argv[i]) + "/";
-            std::ifstream in(prefix + "routes.txt");
-            int triangles{}, routes{};
-            std::string site;
-            in >> site >> triangles >> routes;
-            std::vector<const Line*> schedule;
-            for (const auto& line: plan) if (site == line.site) schedule.push_back(&line);
-            require(!!in && site==argv[i] && seen.insert(site).second && triangles>0 && triangles<=1000000
-                    && routes>0 && routes<=32 && std::size_t(routes)==schedule.size(), "site header");
-            std::cout << argv[i] << " triangles=" << triangles << " routes=" << routes << '\n';
-            kiln::World world;
-            loadGeometry(world,prefix,triangles);
-            for (const Line* line: schedule) replay(in,world,c,*line,fc);
-            in >> std::ws;
-            require(in.eof(), "extra route data");
+        Controller fc;
+#ifdef KILN_BF_SHA256
+        if (fc.acquire() != BF_OK) throw std::runtime_error(fc.reason());
+        std::exception_ptr failure;
+        try {
+            checkRoutes(argc,argv,c,fc);
+        } catch (...) {
+            failure = std::current_exception();
         }
+        // All demo sessions have ended, even on a failed route. On this
+        // thread release() calls bf_close then bf_shutdown and unloads only
+        // after BF_OK. Do not call back into the controller after release.
+        if (fc.release() != BF_OK) throw std::runtime_error(fc.reason());
+        std::cout << "Practice controller shutdown and release complete\n";
+        if (failure) std::rethrow_exception(failure);
+#else
+        checkRoutes(argc,argv,c,fc);
+        std::cout << "Legacy controller retained until process exit\n";
+#endif
         std::cout << "PASS launch support and airborne contact checks\n";
     } catch (const std::exception& error) {
         std::cerr << "FAIL " << error.what() << '\n';

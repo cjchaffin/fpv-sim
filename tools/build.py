@@ -114,10 +114,13 @@ def compile_native(work,project,firmware):
              '/I'+str(include/'include'),'/I'+str(include/'gen/include'),'/I'+str(ROOT/'src'),'/I'+str(ROOT/'firmware')]
     inputs = [str(ROOT/'src/Kiln.cpp'),str(lib)]
     if firmware:
-        flags += ['/DKILN_BF']
-        shutil.copy2(work/'firmware/b/bf_flight.lib',target)
-        inputs += [str(target/'bf_flight.lib')]
-        shutil.copy2(work/'firmware/b/bf_flight.dll',project/'bin')
+        # No static firmware import. The host owns one verified local image.
+        module=work/'firmware/b/bf_flight.dll'
+        pin=checksum(module)
+        flags += ['/DKILN_BF','/DKILN_BF_SHA256='+pin]
+        shutil.copy2(module,project/'bin')
+        if checksum(project/'bin/bf_flight.dll')!=pin:
+            raise ValueError('Controller changed during build')
     # ASCII response files are built in the object directory. cl runs under VS's own environment.
     args=flags+['/LD']+inputs+['/link','/INCREMENTAL:NO','/OPT:REF','/OPT:ICF','/OUT:'+str(project/'bin/kiln.dll')]
     (target/'build.rsp').write_text(subprocess.list2cmdline(args)+'\n',encoding='utf8')

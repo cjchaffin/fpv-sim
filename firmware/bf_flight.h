@@ -72,7 +72,20 @@ BF_API const char *bf_arm_reason(void); // empty when no inhibit flags
 // to restore pilot settings. bf_reset keeps the active profile mode.
 // All int functions return BF_OK on success unless documented otherwise.
 BF_API int bf_open(const char *profile_dir, int hd);
+// If the final EEPROM write failed, bf_open refuses profile changes with BF_IO.
+// Keep the original profile locked. After restoring write access the owner can
+// call bf_close again to retry that write, then inspect bf_shutdown for BF_OK.
 BF_API void bf_close(void);
+// Optional terminal operation for the sole loader owner on the same simulation
+// thread. Finish all callbacks, close Configurator and call bf_close first.
+// BF_BUSY if still active, servicing or on another thread. BF_IO if unsaved.
+// On error retain the module and state. On success make no further API
+// calls before releasing your module reference. No file I/O or implicit close.
+#define BF_HAS_SHUTDOWN 1
+BF_API int bf_shutdown(void);
+// Constant build capability. Check before attempting any cold reload. Only
+// the opt-in, pinned static build returns 1. This grants no loader ownership.
+BF_API int bf_can_reload(void);
 BF_API int bf_reset(void); // disarm, clear controller history and settle virtual sensors
 BF_API int bf_step(const bf_input *in, bf_output *out); // exactly 1 ms, eight 125 µs slices
 // Optional per-tick virtual switch for normal flight. Pass BF_MODE_* only.

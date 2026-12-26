@@ -184,6 +184,7 @@ func home():
 	line(374,row+131,374,row+141,INK,2.5)
 	line(374,row+141,353,row+141,INK,2.5)
 	chevron(357,row+141,-1,INK,6)
+	button(89,row+190,431,52,"practice","Practice   /   Flight library    ·    J")
 	var mx=68.
 	line(64,flybot,w-64,flybot)
 	for i in 4:
@@ -198,7 +199,7 @@ func home():
 			1:metric(xx,flybot+34,"FLIGHT PACK","%dS   %d mAh"%[spec.cells,spec.capacity_mah],"%s    /    %d° camera"%["HD" if spec.hd else "Analog",a.tilt],width-14)
 			2:metric(xx,flybot+34,"INPUT",("USB radio" if sim.radio_active else "Radio offline") if g.input=="radio" else "Keyboard","Open radio setup" if not sim.radio_active else str(sim.rx.name),width-14)
 			3:
-				var offline=a.controller=="firmware" and sim.fc.available and not sim.fc.active
+				var offline=a.controller=="firmware" and sim.fc.get("supplied",sim.fc.available) and not sim.fc.active
 				var title_text="Offline" if offline else ("Betaflight" if sim.fc.active else "Kiln Acro")
 				var info="Open Controller to recover" if offline else ("2025.12  /  SimITL" if sim.fc.active else "Actual Rates")
 				metric(xx,flybot+34,"FLIGHT CONTROLLER",title_text,info,width-14)
@@ -400,7 +401,7 @@ func help():
 		button(66,633,242,52,"radio","Radio setup")
 	else:
 		help_column(66,w*.46,[["Arm or disarm","F"],["Pitch forward or back","W  /  S"],["Roll left or right","A  /  D"],["Yaw left or right","Q  /  E"],["Raise or lower throttle","Space  /  Ctrl"],["Hold throttle at zero","X"],["Fine keyboard control","Shift"]])
-	help_column(w*.54,w-66,[["Instant reset","R"],["Pause or resume","Esc"],["Camera tilt","[    ]"],["Horizontal FOV","−   ="],["Live sticks","I"],["OSD","H"],["Fullscreen","F11"]])
+	help_column(w*.54,w-66,[["Instant reset","R"],["Pause or resume","Esc"],["Camera tilt","[    ]"],["Horizontal FOV","−   ="],["Sticks   /   OSD","I   /   H"],["Flight DVR","J"],["Fullscreen","F11"]])
 	if sim.fc.active:
 		var chord="Mid throttle + yaw left + pitch forward" if radio_selected else "Space + Q + W"
 		label("Disarmed tuning    /    Hold "+chord+" for 0.8 s, then release.",67,724,20,WHITE,BODY,0,w-136)
@@ -423,10 +424,12 @@ func help_column(x,end,rows):
 
 func pause():
 	var x=w*.5-214
-	marker(x,h*.5-186,"FREE FLIGHT     /     "+sim.site.meta.pads[sim.pad_index][1].to_upper())
-	label("Paused",x-4,h*.5-101,76,WHITE,HEAD)
-	for i in 5:button(x,h*.5-63+58*i,428,49,["resume","reset","delay/inspect","radio","home"][i],["Resume    /    Esc","Reset    /    R","Inspect delay    /    L","Radio setup","Return to hangar"][i],i==0)
-	label("Opening radio setup resets the flight.",w*.5,h*.5+257,18,MUTED,BODY,1)
+	var name_of_pad="SPOT %02d"%sim.practice.spot_slot if sim.practice.spot_slot else sim.site.meta.pads[sim.pad_index][1].to_upper()
+	marker(x,h*.5-228,"FREE FLIGHT     /     "+name_of_pad)
+	label("Paused",x-4,h*.5-143,76,WHITE,HEAD)
+	for i in 6:
+		button(x,h*.5-105+58*i,428,49,["resume","practice","reset","delay/inspect","radio","home"][i],["Resume    /    Esc","Flight DVR    /    J","Reset    /    R","Inspect delay    /    L","Radio setup","Return to hangar"][i],i==0,i==0 and sim.practice.failed)
+	label("Reset to fly again." if sim.practice.failed else "Opening radio setup resets the flight.",w*.5,h*.5+267,18,MUTED,BODY,1)
 
 func flight():
 	if sim.page=="flight" and sim.stick_menu.active:
@@ -470,6 +473,14 @@ func flight():
 	if sim.page=="demo":
 		sim.demo.hud(self)
 		return
+	if sim.practice.reference and sim.practice.ghost:
+		var ghost=sim.practice.ghost
+		var status="Next launch" if sim.practice._ghost_pending else ghost.status
+		if ghost.running and ghost.distance_m>=0. and not sim.practice._ghost_pending:status="%.1f m"%ghost.distance_m
+		var picture_top=.5*maxf(0.,h-w*(9./16. if sim.spec.hd else .75))
+		var ghost_y=picture_top+158 if g.osd else 94.
+		tile(43,ghost_y,276,36,Color("0a1113cf"))
+		label("GHOST   /   "+status,58,ghost_y+24,17,Color("86eced"),MONO,0,247)
 	if sim.modes_enabled():
 		var position=sim.aux_position
 		var observed=["Acro","Angle","Horizon","Assist"][int(s.get("modes",0))&3]
@@ -511,6 +522,10 @@ func _draw():
 		sim.inspection.draw(self)
 		return
 	spring=glass.update(self)
+	if sim.practice.panel!="":
+		sim.practice.draw(self)
+		_update_pointer()
+		return
 	if sim.page not in ["flight","demo","pause","rename"]:header()
 	match sim.page:
 		"home":home()
@@ -558,6 +573,9 @@ func _draw():
 			center=w-390.-width*.5
 		tile(center-width*.5,y,width,49,Color("291f1af5"))
 		label(sim.note,center,y+31,19,LIME,BOLD,1,width-26)
+	_update_pointer()
+
+func _update_pointer():
 	var over=false
 	for target in targets:
 		if target[0].has_point(pointer):over=true

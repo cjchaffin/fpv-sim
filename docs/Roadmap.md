@@ -15,7 +15,7 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 | 0.6 | New lighting, materials and environmental detail | Compare the same routes through open sky, shadow and interior transitions. Check visibility at speed, frame times and memory. |
 | 0.7 | Expanded aircraft customization and component records | Confirm sources, dimensions, physical consequences and compatibility. Upgrade saved aircraft and verify the source tune survives edits to a copy. |
 | 0.8 | [Estuary Quays at 1 km](Connected-World.md), [the 2 km harbour](Outer-Harbour.md) and [Longshore at 4 km](Sound.md) | Fly across joins, measure frame times, loading and density of usable flight lines, then decide whether to expand. |
-| 0.9 | Local DVR, rewind, saved spots and ghosts | Compare playback to the recorded flight. Check seeking, time alignment, storage, re-entry and safe control transfer. |
+| 0.9 | [Local DVR, rewind, saved spots and ghosts](Practice.md) | Compare playback to the recorded flight. Check seeking, time alignment, storage, re-entry and safe control transfer. See the [Windows checks](Practice-Release.md). |
 | 1.0 | A polished, validated Windows simulator | Repeat the acceptance flights, input checks, performance survey and recovery tests on the release package. Report hardware and data limits explicitly. |
 
 ## 0.5 · Simulated Betaflight screens

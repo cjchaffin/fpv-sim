@@ -538,6 +538,8 @@ int wmain(int argc, wchar_t **argv) {
     const auto profile = fs::path(argv[1]) / L"Virtual FC \u03b1";
     const auto path = profile.u8string();
     CHECK(bf_abi() == BF_ABI);
+    const int canReload = bf_can_reload();
+    CHECK(canReload == 0 || canReload == 1);
     std::cout << bf_version() << '\n';
     CHECK(bf_open("relative", 0) == BF_INVALID);
     CHECK(bf_open(path.c_str(), 2) == BF_INVALID && !fs::exists(profile));
@@ -546,6 +548,7 @@ int wmain(int argc, wchar_t **argv) {
     bf_output modeCheck{};
     CHECK(bf_step_mode(&idle, &modeCheck, BF_MODE_ANGLE) == BF_OFFLINE);
     CHECK(bf_open(path.c_str(), 0) == BF_OK);
+    CHECK(bf_shutdown() == BF_BUSY);
     CHECK(bf_step_mode(&idle, &modeCheck, 3) == BF_INVALID && !modeCheck.armed);
     CHECK(bf_step(nullptr, nullptr) == BF_INVALID && bf_get_settings(nullptr) == BF_INVALID);
     CHECK(bf_configurator(80) == BF_INVALID && bf_configurator(65536) == BF_INVALID);
@@ -567,6 +570,8 @@ int wmain(int argc, wchar_t **argv) {
     verifyDemo(profile.parent_path());
     bf_close();
     CHECK(bf_reset() == BF_OFFLINE);
+    CHECK(bf_can_reload() == canReload);
+    CHECK(bf_shutdown() == BF_OK);
     std::cout << checks << " MSVC checks, " << ticks << " 1 ms controller ticks passed\n";
     return 0;
 }

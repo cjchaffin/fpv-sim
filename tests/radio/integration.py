@@ -14,7 +14,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from build import msvc, run, sync
+from build import checksum, msvc, run, sync
 
 
 def edit(file, *changes):
@@ -85,8 +85,9 @@ def build_test_core(work, scratch, game):
              "/bigobj /W3 /external:anglebrackets /external:W0 /DTYPED_METHOD_BIND "
              "/DNOMINMAX /DWINDOWS_ENABLED /DTHREADS_ENABLED /DNDEBUG /DGDEXTENSION "
              "/DKILN_BF /LD").split()
+    flags += ["/DKILN_BF_SHA256=" + checksum(game / "bin/bf_flight.dll")]
     args = flags + ["/I" + str(d) for d in includes] + [
-        "Kiln.cpp", str(lib), str(firmware / "bf_flight.lib"), "/link",
+        "Kiln.cpp", str(lib), "/link",
         "/INCREMENTAL:NO", "/OPT:REF", "/OPT:ICF", "/OUT:" + str(game / "bin/kiln.dll")]
     (scratch / "build.rsp").write_text(subprocess.list2cmdline(args) + "\n", encoding="utf8")
     (scratch / "build.cmd").write_text(

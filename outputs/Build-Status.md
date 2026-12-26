@@ -1,12 +1,60 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.8.2
+## Current playable · Kiln FPV 0.9.0
+
+Press **J** during a flight, drag back along the throttle trace and choose **Retry here**. Press **Esc** when it pauses, center the controls and wait for the arm prompt to take over. **Mark spot** creates a new ground start below the selected moment. Save a flight from a named pad and choose **Use ghost**, then reset to chase it. Recordings stay on this PC.
+
+[Practice guide](../docs/Practice.md) · [Windows report](../docs/Practice-Release.md) · [Six previews](Previews/0.9.0/) · [Four-kilometre crossings](Footage/Longshore-0.8.2.mp4) · [Earlier 0.8.2 game](Play/0.8.2/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/0.9.0/Kiln.exe) · [Pilot card](Play/0.9.0/Flight%20card.txt) · [Checksums](Play/0.9.0/Checksums.sha256)
+
+### 2026-12-26 13:51 UTC · 0.9.0 · Practice installed and checked
+
+**Play** · Start [Kiln 0.9.0](Play/0.9.0/Kiln.exe) and press **J** after a flight. Review up to two minutes, retry an earlier input, mark a surface for a fresh launch or follow your own ghost. [Six views](Previews/0.9.0/) are from candidate A. The only game source change in installed B was the rendered exit handler. Earlier packages remain in place. [Practice controls and limits](../docs/Practice.md).
+
+**Shutdown** · The first package stalled twice after reporting a successful video check. Candidate B synchronizes pending rendering and waits until a low-priority task can run. This addresses a possible worker shutdown race. The exact waiting engine call in A was not identified. The [regression](../docs/Shutdown-Review.md) passed 34 video runs, 10 other rendered exercises, 24 headless starts in groups of four and four exit and reopen pairs. One additional profile with a long path produced a shader-cache error and was repeated with a shorter path. The ordinary launcher now requires fresh output, the expected test result and a normal exit.
+
+**Verified B** · The host `96a38a0ac4c44e77`, virtual controller `852049740fafd835`, pack `d59a1b1003ee9827` and export `fb21d68fc88302c6` matched the audit. All 159 inputs, 30 staged files and 286 packed entries matched. The installed copy passed its [Windows checks](../docs/Practice-Release.md). At 1920 × 1080 High with WASAPI and a 165 fps cap, 153,614 warm intervals across the six areas had a median of 6.060 ms, p95 6.083 ms, p99 6.183 ms and a peak of 14.784 ms. No dropped simulation ticks, clamped time or sampled audio skips. All 17 native flights matched within 0.063 mm over 941,950 steps. The earlier warning timing difference remains documented in [Battery replay](../docs/Battery-Replay.md).
+
+**Status** · Controller and keyboard tests use synthetic input. No pilot files, attached equipment or real aircraft measurements were used. Local activity, GitHub reports and the proposal inbox were checked. The contributor tracer remains separate. Next are guided first flights, clearer warnings on exit, release input and recovery tests, and another clean source build.
+
+## Earlier playable · Kiln FPV 0.8.2
 
 Press **M → Estuary Quays → 5** to fly North passage from Airfield, or **6** for South passage from Gardens. **Tab** changes playback speed and **Enter** hands you a fresh aircraft at the start, disarmed. **1–4** revisit the earlier flights. Choose Terminus for the station or Highland for cliffside flying.
 
 [Longshore map and timings](../docs/Sound.md) · [Both crossings](../docs/SoundCrossing.md) · [15 previews](Previews/0.8.2/) · [Harbour film](Footage/Harbour-Run-0.8.1.mp4) · [Earlier 2 km game](Play/0.8.1/Kiln.exe)
 
 **Local installation only** · [Run Win64](Play/0.8.2/Kiln.exe) · [Pilot card](Play/0.8.2/Flight%20card.txt) · [Checksums](Play/0.8.2/Checksums.sha256)
+
+### 2026-12-26 13:10 UTC · 0.9.0 A · Flight survey passed, repeatable exit failure
+
+**Hold A** · The sensor exercise again completed 26 assertions and all eight images, then stalled after printing success. It reached the runner timeout on the third fresh profile after two normal exits. That instance had no other tests running. A matching symptom in the first run showed the main engine thread waiting, the virtual controller unloaded and the worker threads asleep. [Godot's low-priority queue issue](https://github.com/godotengine/godot/issues/126038) is a possible explanation. The production hangar and a sensor test that returns there just before exiting both need review. [0.8.2](Play/0.8.2/Kiln.exe) remains installed.
+
+**Results** · All 114 checks across 17 guide flights passed at 1920 × 1080 High, 165 fps cap. 153,616 warm intervals, median 6.060 ms, p95 6.083 ms, p99 6.184 ms, maximum 12.019 ms. 9 above 8.33 ms, 0 above 16.67 ms. No measured audio skips, dropped ticks, impacts or clamped replay time. The 941,950-step native replay passed. Flight QA reproduced the controller input and output bytes across all 17. The expanded project passed the complete practice suite, including 267,059 retry assertions. The stricter test launcher accepted 21 pairs of completed logs, refused an incomplete video log and rejected a real headless map-only exit in place of a requested pilot test. Rerunning on the same tag protected the previous logs.
+
+**Next** · The lead is repeating the unmodified case and comparing shutdown changes. Optics QA is independently reviewing the final rendered frame and engine queue. Flight QA is checking measured package results. Local and public reports were reviewed and the private proposal inbox was empty. Retest a new candidate before installation.
+
+### 2026-12-26 12:47 UTC · 0.9.0 A · Practice staged, shutdown retest open
+
+**Candidate A** · [Practice](../docs/Practice.md) adds two minutes of local playback, retry at recorded command boundaries, 24 launch spots and a previous-flight ghost. [Six previews](Previews/0.9.0/) show the exported menus and a 1.27 m chase. Pack `b539061e5ac2e499`, host `96a38a0ac4c44e77`, controller `852049740fafd835` and record `d2e9e426af005cdb` matched 159 export inputs, 30 staged files and 286 archive members. Independent Flight QA matched the 73 compiled scripts to their inputs, checked the controller exports and found all nine practice resources reachable.
+
+**Tested** · The export passed 77 practice checks and 18 on reopen, including restoring the current flight after deleting the saved copy. The controller passed 91 and 7, parts 79 and 24, settings 41 and 65, the delay lab 69,185, the Northbank exercise 142 and the map tour 553. Isolation refused 46 unsafe starts while retaining all 235 synthetic files. Source tests passed 119,004 menu checks and 851 cross-sensor checks. The video clock and receiver origin now follow the restored moment. Mock radio integration passed 390 checks, App access passed 136 with a simulated link and map transitions passed 217. Two older test fixtures needed updates to send a tagged click and use the Battery tab.
+
+**Observed exception** · One video process printed all 26 passes then remained in an engine wait after the virtual controller had already unloaded. The lead stopped only the stalled test process. Two further runs exited normally, one with verbose Vulkan loader notices. Shutdown repetition remains a gate before promotion. A [5 Hz voltage check](../docs/Battery-Replay.md) can observe a five-millisecond dip in Mesa depending on prior guide order. Motion, charge and all controller fields match for a fixed schedule. Keep that scheduling behavior and compare warnings from fresh controller starts.
+
+**Next** · Measure all 17 guides in a quiet graphics slot, compare the recorded endpoints with native simulation and exercise normal shutdown repeatedly. Independent package QA is paused for the timing window. Local reports and the public project feed were checked. The open contributor conversation has no new branch to integrate. The current playable remains 0.8.2.
+
+### 2026-12-26 12:29 UTC · 0.9 · Practice flight, recovery and camera checks
+
+**Watch [Longshore in both directions](Footage/Longshore-0.8.2.mp4)** · North passage in sun and South passage at blue hour from the installed 0.8.2 game. The combined 1080p60 film decoded to 20,352 frames and 16,281,600 stereo sample pairs in 339.2 seconds. The local copy matched SHA-256 `f35b33c5d89b69fe`. The [0.8.2 source](https://github.com/cjchaffin/fpv-sim/tree/agent/longshore-082) also passed a clean checkout with 60 tests and 25 notices.
+
+**Practice development build** · The new flight library can save a clip, reopen it after a restart, mark a launch point, select a ghost and return to an earlier control sample. On host `96a38a0a` and virtual controller `85204974`, a clean profile passed 69 live checks and 18 after closing and reopening the game. The chase put the ghost 1.27 m ahead in the rendered 16:9, 4:3 and 21:9 views. A retry keeps the pilot's simulated receiver at the launch point. A second reset retains the last actual flight. The [map check](../docs/Practice-Maps.md) covered an unavailable map and the [input check](../docs/Practice-Input.md) covered both virtual controllers.
+
+**Recovery** · Testing found that a blocked save in the 0.9 prototype could overwrite an externally replaced tune on close. The rebuilt controller checks the original file and the host checks the tune and both display banks. Repeating the interrupted saves, including a replacement with the same byte length, passed 428 profile checks and 26 cold resets. Separate 256-cycle tests showed no handle or private memory growth after warm-up. These were synthetic local files. Simultaneous writers are unsupported.
+
+**Open checks** · The standard 17-guide sequence matched all 177,086,600 virtual controller input and output bytes against 0.8.2. Reordering warm guide resets changed a 200 ms battery warning on Mesa without changing flight, charge or motor values. Flight QA and firmware review are isolating that observation. Camera return across sensors and clean build instructions are under independent review. The next gate is the full staged game, including performance and recovery. The installed playable remains 0.8.2.
+
+The public dashboard and local reports were reconciled. No new contributor PR or outstanding proposal appeared at this check. Nathan's live trail is still a separate contribution.
 
 ### 2026-12-26 12:02 UTC · 0.8.2 · Longshore delivered, 4 km selected for 1.0
 

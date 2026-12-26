@@ -152,7 +152,7 @@ func fingerprints():
 func configure_pilot():
 	for id in ["bench","copy","format"]:g.action(id)
 	g.select_part("battery","rl5")
-	for id in ["tilt+","fov-","back","fc","t/rate_01+","t/save","t/osd","t/warn+","t/save","back"]:
+	for id in ["tilt+","fov-","back","fc","t/rate_01+","t/save","t/battery","t/power/warn+","t/save","back"]:
 		g.action(id)
 	for id in ["options","latency","wind+","osd","sticks","back"]:g.action(id)
 	expect(g.aircraft.id!="k5" and not g.spec.hd and g.fc.srate.x==71 and g.fc.warn==351,"distinct analog aircraft and pilot tune")

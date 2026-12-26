@@ -42,7 +42,7 @@ def main():
          ("OS.shell_open(", endpoint + ".shell_open(", 1))
     # Also prevent any accidental native listener from this test build.
     bridge = Path(shutil.copy2(ROOT / "src/Firmware.inc", scratch))
-    edit(bridge, ("ok=bf_configurator(value?5761:0)==BF_OK;", "ok=false;", 1))
+    edit(bridge, ("ok=bf.bf_configurator(value?5761:0)==BF_OK;", "ok=false;", 1))
 
     build_test_core(work, scratch, game)
     os.environ["KILN_OFFLINE_CONTROLLER"] = "1"

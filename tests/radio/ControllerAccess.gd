@@ -118,6 +118,9 @@ func link():
 	expect(closed() and "53761" in g.tuning.last_error and app.opened.is_empty() and app.shell.is_empty(),"busy companion closes controller")
 	app.fail_app=false
 	g.auto_mode=true
+	var before=app.starts
+	await click_button("t/launch",false)
+	expect(app.starts==before and closed() and app.opened.is_empty() and app.shell.is_empty(),"automated launch ignores an untagged click")
 	await click_button("t/launch")
 	expect(g.fc.port==5761 and app.url==Offline.ADDRESS and app.opened.is_empty() and app.shell.is_empty(),"automation suppresses browser")
 	g.auto_mode=false

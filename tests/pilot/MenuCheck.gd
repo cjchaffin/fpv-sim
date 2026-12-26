@@ -257,8 +257,16 @@ class ResumeCore extends RefCounted:
 	func interrupt():
 		request=false
 
+	# This menu fixture supplies pose and arming signals only. The full host
+	# exercises the actual cold controller and journal in PracticeTest.gd.
+	func reset_practice(point,yaw):
+		reset_pad(point,yaw)
+		return true
+
 	func reset_pad(point,_yaw):
 		pose.p=point
+		pose.tick=0
+		pose.q=Quaternion(Vector3.UP,_yaw)
 		pose.armed=false
 		pose.hover=.21
 		request=false
@@ -273,6 +281,7 @@ class ResumeCore extends RefCounted:
 
 	func tick(_dt,_values,_armed,_idle):
 		ticks+=1
+		pose.tick+=roundi(_dt*1000.)
 
 	func telemetry():
 		return pose.duplicate()
@@ -330,6 +339,7 @@ func resume_prompts(suite,firmware,key,pad_index):
 	suite.key(KEY_ENTER)
 	suite.expect(g.page=="flight" and g.pilot.launches==1 and not g.state.armed,"Enter starts disarmed "+pad[0])
 	suite.expect(g.state.p.is_equal_approx(launch_point) and g.fc.active==firmware,"Start position and controller "+pad[0])
+	suite.expect(g.practice.live!=null and g.practice.live.pad_id==pad[0] and g.practice.live.end_tick==0,"Recording starts at requested pad "+pad[0])
 	g.flight(.016)
 	await suite.draw_page("flight")
 	suite.expect(deck.has_phrase("Press F to arm"),"Fresh keyboard launch")
@@ -373,6 +383,7 @@ func resume_prompts(suite,firmware,key,pad_index):
 	suite.key(KEY_R)
 	suite.expect(g.page=="flight" and not g.pending_hold and not g.state.armed,"Reset releases the previous hold")
 	suite.expect(g.state.p.is_equal_approx(launch_point) and g.pad_index==pad_index,"Reset returns to "+pad[0])
+	suite.expect(g.practice.recent!=null and g.practice.recent.count>1 and g.practice.live!=null and g.practice.live.count==1,"Reset preserves the last recording")
 	suite.key(KEY_F)
 	g.core.pose.armed=true
 	g.flight(.016)

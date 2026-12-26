@@ -282,6 +282,7 @@ func test():
 		await test_controller()
 		await menus.controller(self)
 		await preload("res://MapCheck.gd").new().run(self)
+		await preload("res://PracticeCheck.gd").new().run(self)
 		await menus.controller_labels(self)
 		await menus.prompts(self)
 	await menus.import_report(self)

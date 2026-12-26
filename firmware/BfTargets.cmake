@@ -128,6 +128,16 @@ void sim_reset_takeoff_guard(void) { runawayTakeoffCheckDisabled = false; }]=] _
     "${LIBFPV_GEN_DIR}/embedded_hd_font.cpp"
     $<TARGET_OBJECTS:fpv_zstd>)
   target_compile_definitions(bf_flight PRIVATE BF_BUILD FMT_HEADER_ONLY=1 NOMINMAX)
+  # Off by default. The terminal operation depends on this target's private,
+  # statically linked libstdc++ and the exact pinned MinGW release.
+  option(KILN_EXPERIMENTAL_STATIC_CLEANUP "Release the pinned static GNU exception reserve on final unload" OFF)
+  if(KILN_EXPERIMENTAL_STATIC_CLEANUP)
+    if(NOT MINGW OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+       NOT CMAKE_CXX_COMPILER_VERSION VERSION_EQUAL "16.2.0" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+      message(FATAL_ERROR "Experimental cleanup requires the pinned Win64 MinGW toolchain")
+    endif()
+    target_compile_definitions(bf_flight PRIVATE KILN_EXPERIMENTAL_STATIC_CLEANUP=1)
+  endif()
   target_compile_options(bf_flight PRIVATE -mno-ms-bitfields -Wa,-mbig-obj)
   target_include_directories(bf_flight PRIVATE
     include src/server src/shared src/client "${ZSTD_DIR}"

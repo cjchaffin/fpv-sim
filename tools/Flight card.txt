@@ -29,6 +29,36 @@ View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
 Hangar     Left/right changes pad. M maps, B Workbench, R Radio.
 Limits     Turn back at an edge warning. Crossing resets you at your pad.
 
+PRACTICE
+
+J freezes free flight and opens its last two minutes. From the hangar,
+J opens the local library. A guide in Maps has its own playback controls.
+
+Space      Play or pause. Tab cycles 1×, ½×, ¼×, 2× and reverse.
+← / →      Seek one second. Hold Shift for 50 ms. Home / End jump to
+           either end. Drag the throttle graph to find the move.
+I          Show or hide sticks. S saves this clip. B opens the library.
+Esc        Close the viewer. From pause, Esc resumes the flight.
+
+Missed a gap? Seek back on your current flight and choose Retry here.
+Kiln repeats your inputs and pauses at the last recorded step at or before
+the cursor. For an armed retry, press Esc, center the controls, then arm
+again. Be ready to apply throttle. Canceling a retry requires a reset.
+A new tune, camera edit or the five-minute input limit ends retry access.
+
+Mark spot saves a clear, level surface below the aircraft. Choose Library
+→ Launch spots → Fly here for a fresh pack and a disarmed start. R
+returns to that spot until you leave free flight.
+
+Use ghost compares the next launch with a recording from the same named
+pad. Capture the first arm and some flight. Choose the clip in the hangar
+or return from the viewer and press R. The cyan quad hides behind walls,
+on very close passes and at long range. Library → Clear ghost removes it.
+
+Save clip keeps the recording locally. Saved clips can be viewed but cannot
+be rewound into a live flight. Up to 24 clips share 128 MiB. The separate
+24 launch spots store position and heading. Changing map ends your run.
+
 LIGHT AND VISIBILITY
 
 Settings → Daylight changes the sky for all daylight maps. Late sun casts

@@ -19,7 +19,8 @@
 #include "flight/PadRest.hpp"
 #include "ProfileLock.hpp"
 #ifdef KILN_BF
-#include "bf_flight.h"
+#include "ControllerModule.hpp"
+#include "ControllerProfile.hpp"
 #endif
 #include "radio/Radio.hpp"
 
@@ -48,7 +49,7 @@ class KilnCore final : public RefCounted {
     flight::Environment air;
     double fraction{},impact{},peak{},elapsed{},cooldown{};
     int drops{},bumps{};
-    bool powered{},bf_active{};
+    bool powered{},bf_active{},practice_blocked{};
     String fc_message;
     double ground=0.;
     Vector3 requested;
@@ -56,6 +57,8 @@ class KilnCore final : public RefCounted {
     double motor_scale=1.;
     int selected_mode=-1; // -1 retains the controller's own configuration
     #ifdef KILN_BF
+    kiln::ControllerModule bf;
+    kiln::ControllerProfile profile;
     bf_output brain{};
     bf_canvas previous_osd{};
     bool have_osd=false;
@@ -69,12 +72,18 @@ protected:
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
         KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
-        KILN_BIND(past_pose); KILN_BIND(select_mode);
+        KILN_BIND(past_pose); KILN_BIND(select_mode); KILN_BIND(reset_practice);
     }
 public:
+    KilnCore(){
+        #ifdef KILN_BF
+        if(bf.acquire()!=BF_OK)fc_message=String::utf8(bf.reason());
+        #endif
+    }
     ~KilnCore(){
         #ifdef KILN_BF
-        if(bf_active)bf_close();
+        if(bf.ready() && bf.release()!=BF_OK)
+            UtilityFunctions::printerr("Virtual controller shutdown failed. Restart Kiln.");
         #endif
     }
     String lock_profile(String path){return text(profile_lock.acquire(raw_text(path)));}
@@ -178,7 +187,11 @@ public:
         #ifdef KILN_BF
         if(bf_active){
             brain={};
-            if(bf_reset()!=BF_OK)fc_message=String::utf8(bf_last_error());
+            have_osd=false;
+            // A warm pad reset cannot repair or acknowledge an invalid
+            // profile. Preserve the diagnostic until a verified reset or open.
+            if(!practice_blocked)
+                fc_message=bf.bf_reset()==BF_OK?String():String::utf8(bf.bf_last_error());
         }
         #endif
     }
@@ -189,7 +202,7 @@ public:
     bool select_mode(int64_t mode){
         selected_mode=-1;
         #if defined(KILN_BF) && defined(BF_HAS_VIRTUAL_MODES)
-        if(bf_active && !bf_port() && mode>=0 && mode<=2){
+        if(!practice_blocked && bf_active && !bf.bf_port() && mode>=0 && mode<=2){
             selected_mode=int(mode);
             return true;
         }
@@ -239,11 +252,11 @@ public:
         if(use_radio)ok=radio.poll() && radio.read(s);
         else{s.roll=channels.x;s.pitch=channels.y;s.yaw=channels.z;s.throttle=channels.w;}
         const bool empty=craft.state.soc<=0;
-        if(!ok || empty)gate.reset();
+        if(!ok || empty || practice_blocked)gate.reset();
         Dictionary d;
-        d["ok"]=ok;d["armed"]=ok && !empty && gate.update(s,seconds,arm_edge);
+        d["ok"]=ok;d["armed"]=ok && !empty && !practice_blocked && gate.update(s,seconds,arm_edge);
         d["ready"]=gate.ready();d["bound"]=s.armBound;d["safe"]=s.armSafe;
-        d["status"]=!ok?String("Radio lost. Reconnect and rescan."):
+        d["status"]=practice_blocked?fc_message:!ok?String("Radio lost. Reconnect and rescan."):
             (empty?String("Battery empty. Press R to reset."):String::utf8(gate.status()));
         d["sticks"]=Vector4(s.roll,s.pitch,s.yaw,s.throttle);
         return d;
@@ -257,7 +270,7 @@ public:
         return a;
     }
     void tick(double seconds,Vector4 channels,bool arm,bool stationary){
-        if(!std::isfinite(seconds) || seconds<=0.)return;
+        if(practice_blocked || !std::isfinite(seconds) || seconds<=0.)return;
         fraction+=std::min(3600.,seconds)*1000.;
         int count=int(std::floor(fraction+1e-8));fraction-=count;
         if(count>100){drops+=count-100;count=100;}
@@ -310,10 +323,11 @@ public:
         d["hover"]=craft.hoverThrottle();d["armed"]=powered;
         d["firmware"]=bf_active;d["status"]=fc_message;
         d["motor_limit"]=bf_active?motor_scale*100.:100.;
+        d["modes"]=0;
         #ifdef KILN_BF
-        d["modes"]=bf_active?int(brain.modes & 3):0;
-        d["drive"]=view(drives);
+        if(bf_active)d["modes"]=int(brain.modes & 3);
         #endif
+        d["drive"]=view(drives);
         return d;
     }
     #include "Firmware.inc"

@@ -3,8 +3,9 @@
 Run from an x64 MSVC developer prompt. Use the expanded import project under
 work/out, which contains the source tapes and .site files. Northbank remains
 the default for the original 0.4.1 command. Select all to run every line in the
-import. Sound has 17, Harbour 15, the original Estuary 14, pre-Estuary 11
-and pre-Violet nine.
+import. Practice and Sound have 17, Harbour 15, the original Estuary 14,
+pre-Estuary 11 and pre-Violet nine. Use --trace to keep one binary record
+per tick in the scratch directory. See docs/Practice-Parity.md for the ABI.
 """
 
 import argparse
@@ -27,6 +28,16 @@ FIRMWARE = "20db87cb98a01b542a92a85f00adb362fd6c4d6d41898956addaadf33e283cb5"
 CURRENT = "6d6a2959312e55c36ee9ba12334acc606d3ca0b4002c55730e844772fcf6bda1"
 POWER_PREVIEW = "98c848f66e927094cab1fc2e722b052698b17d6d3aaf945f0d6d28dceec67415"
 POWER = "513e0892743b55c7568e1936870f519b09e3b48d8221ed4b897ef72fb5a9a68e"
+PRACTICE_DEV = "7af87ddb8869b09377ac1c173cb702e74ddf9003f0d33226881ce4d5d3df7703"
+PRACTICE = "852049740fafd835b13843c73c119a1d51efedcb4f6fec20991b6573393199cf"
+# Explicit comparisons are limited to previously verified images. A supplied
+# digest selects a comparison with the same module lifetime.
+CONTROLLERS = {
+    FIRMWARE: (FIRMWARE, CURRENT),
+    CURRENT: (CURRENT,),
+    POWER: (POWER, POWER_PREVIEW, CURRENT),
+    PRACTICE: (PRACTICE, PRACTICE_DEV),
+}
 # The packed site selects the Estuary generation independently of the tapes.
 ESTUARY_080 = "15e621caaadecc05161bd14e1e9d85b729c765a381fb8897831412b0bedbf895"
 ESTUARY_HARBOUR = "9d3ba95299feef240afe753055a94ab2e83c5465189ac562fa068c875a7bfe71"
@@ -274,6 +285,14 @@ def inventory(project, requested):
             controller = POWER
         if "Estuary" in sites:
             sites["Estuary"] = estuary
+    # The 0.9.0 import reuses the entire 0.8.2 itinerary. Select its
+    # controller from the imported source, never the current checkout or a
+    # benchmark version. Legacy fixtures may not include Main.gd.
+    main = project/"Main.gd"
+    source = main.read_text(encoding="utf-8-sig") if main.is_file() else ""
+    if re.search(r'^const\s+BUILD\s*:?=\s*"0\.9\.0"\s*$', source, re.M):
+        check(estuary is SOUND, "Practice requires the Sound route set")
+        controller = PRACTICE
     return sites, controller
 
 
@@ -402,12 +421,8 @@ def run(args):
     shutil.copyfile(project/"bin/bf_flight.dll", dll)
     actual = digest(dll.read_bytes())
     expected = controller if args.controller_sha256 is None else args.controller_sha256.lower()
-    check(actual == expected and not (actual == FIRMWARE and controller != FIRMWARE),
-          "controller digest mismatch")
-    if controller == POWER:
-        check(actual in (POWER, POWER_PREVIEW, CURRENT), "unverified Harbour or Sound controller")
-    else:
-        check(actual not in (POWER, POWER_PREVIEW), "Harbour controller with an earlier project")
+    check(actual == expected, "controller digest mismatch")
+    check(actual in CONTROLLERS[controller], "unverified controller for this project")
     print(f"Verified virtual controller / {actual}")
     for key, site in sites.items():
         target = scratch/key
@@ -420,10 +435,20 @@ def run(args):
     for key in ("APPDATA", "LOCALAPPDATA"):
         (scratch/key).mkdir()
         env[key] = str(scratch/key)
-    subprocess.run(["cl", "/nologo", "/std:c++17", "/O2", "/MT", "/EHsc", "/W4", "/WX",
-                    "/fp:precise", "/utf-8", "/I.", "contacts.cpp"], cwd=scratch, env=env, check=True)
+    compiler = ["cl", "/nologo", "/std:c++17", "/O2", "/MT", "/EHsc", "/W4", "/WX",
+                "/fp:precise", "/utf-8", "/I."]
+    if controller == PRACTICE:
+        shutil.copyfile(ROOT/"src/ControllerModule.hpp", scratch/"ControllerModule.hpp")
+        compiler.append("/DKILN_BF_SHA256=" + actual)
+    subprocess.run([*compiler, "contacts.cpp"], cwd=scratch, env=env, check=True)
     sys.stdout.flush()
-    subprocess.run([scratch/"contacts.exe", *locations], cwd=scratch, env=env, check=True, timeout=90)
+    flags = ["--trace"] if args.trace else []
+    subprocess.run([scratch/"contacts.exe", *flags, *locations], cwd=scratch, env=env, check=True, timeout=90)
+    if args.trace:
+        steps = sum(duration for site in sites.values() for _, duration, _, _ in site.routes.values())
+        trace = scratch/"controller.bin"
+        check(trace.stat().st_size == steps*(120+68), "incomplete controller trace")
+        print(f"Controller trace / {steps} input-output pairs / SHA-256 {file_digest(trace)}")
 
 
 def main():
@@ -435,8 +460,10 @@ def main():
     parser.add_argument("--benchmark", type=Path,
                         help="optional benchmark.json, or a directory of <Location>.json files for all")
     parser.add_argument("--fixture", type=Path, help="verify a stock replay fixture.txt instead of the embedded copy")
+    parser.add_argument("--trace", action="store_true",
+                        help="write synthetic bf_input and bf_output pairs to controller.bin in scratch")
     parser.add_argument("--controller-sha256",
-                        help="trusted rebuild pin, or the preview or 0.8.0 pin for a Harbour comparison")
+                        help="select a verified comparison controller by full SHA-256")
     try:
         run(parser.parse_args())
     except (OSError, ValueError, IndexError, KeyError, TypeError, OverflowError, RecursionError,

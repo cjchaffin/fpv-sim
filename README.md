@@ -8,6 +8,10 @@
 
 Press **M → Estuary Quays → 1** to follow the double stripe across four bridges and back to Foundry quay. Press **Tab** to slow down at the yellow hoops. **3** from the Estuary map takes you through the hoops in both directions, with a fast turn over the south bank. Try **Enter** to fly the same launch with your own aircraft.
 
+### Try the gap again
+
+Press **J** in free flight, drag the throttle graph back a few seconds and choose **Retry here**. Kiln replays your inputs and pauses before you take over. Choose **Mark spot** to start a fresh attempt from the surface below. **Save clip** keeps up to two minutes on this PC. Choose **Use ghost** on a recording from a named pad, then reset and chase the cyan quad. See the [practice guide](docs/Practice.md) for controls and limits, and the [Windows report](docs/Practice-Release.md) for recovery and flight checks.
+
 ### Build a second quad
 
 Press **B** for Workbench. Select **Frame**, press **P**, then choose **Dash X 212**. Inspect the smaller props and electronics, tap **Tab** to compare with your current quad and press **Ctrl+D** to fit the new parts to a copy. **C** compares the two builds. See [Workbench](docs/Workbench.md) for the 68 choices, compatible combinations and saved camera kits.
@@ -66,4 +70,4 @@ The kickoff moved development into implementation on December 25, 2026 local tim
 
 Keep House build read-only, including its source, packaged game, map and pilot save. Keep private house geometry, photos and deployment files out of this repository. Kiln uses its own project ID, map, save slot and build directory.
 
-Prioritize accurate handling, configuration and the pilot's view. A timed line, ghosts and rewind are optional later ideas.
+Prioritize accurate handling, configuration and the pilot's view. The practice library supports rewind, saved launch points and a local ghost. Guided runs use recorded stick inputs and a fixed simulation clock.

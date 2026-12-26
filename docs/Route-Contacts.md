@@ -106,7 +106,7 @@ Use a fresh absolute scratch directory outside the checkout and expanded project
 - `--location` accepts `Northbank`, `Tideway`, `Mesa`, `Meridian`, `Violet` or `all`. Names are case sensitive. Omitting it selects the three Northbank lines, including on the original 0.4.1 project. The five-map project requires all eleven lines for `all`. The original nine are accepted only with the pinned older approach tape and both Violet assets absent.
 - `--benchmark` accepts a completed `benchmark.json` for one location. For `all`, give it a directory containing `Northbank.json`, `Tideway.json`, `Mesa.json`, `Meridian.json` and, for the five-map project, `Violet.json`. The driver checks the location, seed, failures, exact route set, ticks, interruption counters and endpoints. The old Northbank format has no location field. Each measured endpoint must be within 0.1 mm of the embedded reference. The native run compares directly with that measured endpoint, allowing 0.2 mm for printed precision. Without this argument it compares with the embedded endpoints only.
 - `--fixture` accepts `stock-1000-exact/fixture.txt` from the [host replay](Validation.md#reproduction). It must match the embedded stock fixture byte for byte.
-- `--controller-sha256` accepts a digest from a separately trusted controller rebuild. The default selects the controller used here.
+- `--controller-sha256` selects a [verified comparison build](Practice-Parity.md) by its full digest. Each project generation has its own list. A local rebuild with another digest needs separate verification before inclusion.
 
 ## Inputs and limits
 

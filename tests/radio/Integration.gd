@@ -166,7 +166,7 @@ func keyboard():
 	g.action("back")
 	print("QA_KEYBOARD ",g.aircraft.controller," ",passed)
 
-func click_button(id):
+func click_button(id,fixture=true):
 	# Use the actual hit boxes drawn for this step, including after an automatic capture.
 	g.deck.queue_redraw()
 	await process_frame
@@ -174,6 +174,7 @@ func click_button(id):
 	for target in g.deck.targets:
 		if target[1]!=id:continue
 		var event=InputEventMouseButton.new()
+		if fixture:event.set_meta("kiln_fixture",true)
 		event.position=target[0].get_center()
 		event.button_index=MOUSE_BUTTON_LEFT
 		event.pressed=true
