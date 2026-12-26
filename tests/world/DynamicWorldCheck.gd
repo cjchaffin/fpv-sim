@@ -1,15 +1,13 @@
 extends SceneTree
-## Headless verification suite for Kiln FPV 1.5c:
-## Moving Chase Targets (game/world/ChasePaths.gd, ChaseWorld.gd)
-## and Wind & Turbulence Controls (game/world/WindConfig.gd, Profiles.gd, KilnCore).
+## Headless verification suite for Kiln FPV 1.5c: Wind & Turbulence Controls
+## (game/world/WindConfig.gd, Profiles.gd, KilnCore).
+## Moving Chase Targets were removed from 1.5 (deferred to 3.0); this suite also
+## checks that saves from 1.5 previews carrying a "chase" option still load.
 
 const World := preload("res://site/World.gd")
-const Boundary := preload("res://site/Boundary.gd")
 const Profiles := preload("res://Profiles.gd")
 const Match := preload("res://aircraft/Match.gd")
 const WindConfig := preload("res://world/WindConfig.gd")
-const ChasePaths := preload("res://world/ChasePaths.gd")
-const ChaseWorld := preload("res://world/ChaseWorld.gd")
 
 var checks: int = 0
 var failures: int = 0
@@ -21,107 +19,25 @@ func expect(ok: bool, label: String) -> void:
 		print("DYNAMIC_WORLD_FAIL ", label)
 
 func _init() -> void:
-	_test_chase_paths()
-	_test_chase_world_runtime()
+	_test_chase_removed()
 	_test_wind_config()
 	_test_kiln_core_wind_physics()
 	_test_profiles_roundtrip()
 	print("DYNAMIC_WORLD_CHECK %d/%d %s" % [checks - failures, checks, "PASS" if failures == 0 else "FAIL"])
 	quit(0 if failures == 0 else 1)
 
-func _test_chase_paths() -> void:
-	expect(ChasePaths.SPEED_COUNT == 4, "4 chase speed presets (Off/Slow/Medium/Fast)")
-	expect(ChasePaths.speed_scale(0) == 0.0, "Off preset has 0 scale")
-	expect(ChasePaths.speed_scale(1) > 0.0 and ChasePaths.speed_scale(1) < ChasePaths.speed_scale(2), "Slow < Medium")
-	expect(ChasePaths.speed_scale(2) < ChasePaths.speed_scale(3), "Medium < Fast")
-
-	for loc in range(World.KEYS.size()):
-		var key: String = World.KEYS[loc]
-		var lim: float = World.limit(loc)
-		var defs: Array = ChasePaths.targets_for_location(loc)
-		expect(defs.size() >= 2, key + " has >= 2 chase targets")
-
-		for def in defs:
-			var tid: String = str(def["id"])
-			var p_slow: Dictionary = ChasePaths.evaluate(def, 5.0, 1)
-			var p_med: Dictionary = ChasePaths.evaluate(def, 5.0, 2)
-			var p_fast: Dictionary = ChasePaths.evaluate(def, 5.0, 3)
-			expect(float(p_slow["speed"]) < float(p_med["speed"]) and float(p_med["speed"]) < float(p_fast["speed"]),
-				tid + " speed increases monotonically with preset")
-
-			var period: float = float(p_med["period"])
-			expect(period > 5.0 and is_finite(period), tid + " valid positive loop period")
-
-			# Determinism & exact loop wrap
-			var repeat_pose: Dictionary = ChasePaths.evaluate(def, 12.345, 2)
-			var repeat_pose2: Dictionary = ChasePaths.evaluate(def, 12.345, 2)
-			expect((repeat_pose["position"] as Vector3) == (repeat_pose2["position"] as Vector3), tid + " deterministic position")
-			expect((repeat_pose["velocity"] as Vector3) == (repeat_pose2["velocity"] as Vector3), tid + " deterministic velocity")
-			var wrapped_pose: Dictionary = ChasePaths.evaluate(def, 12.345 + period, 2)
-			expect((repeat_pose["position"] as Vector3).distance_to(wrapped_pose["position"] as Vector3) < 0.02,
-				tid + " wraps cleanly after one period")
-
-			# Check 64 samples around the closed loop for bounds & C1 smoothness
-			var all_inside: bool = true
-			var all_smooth: bool = true
-			var prev_pos: Vector3 = Vector3.ZERO
-			var prev_fwd: Vector3 = Vector3.FORWARD
-			var max_step: float = float(p_med["speed"]) * (period / 64.0) * 1.6 + 0.5
-			for i in range(65):
-				var t: float = period * float(i) / 64.0
-				var pose: Dictionary = ChasePaths.evaluate(def, t, 2)
-				var pos: Vector3 = pose["position"]
-				var fwd: Vector3 = pose["forward"]
-				var vel: Vector3 = pose["velocity"]
-				if Boundary.outside(pos, lim) or not pos.is_finite() or not vel.is_finite() or absf(fwd.length() - 1.0) > 0.01:
-					all_inside = false
-				if i > 0:
-					if pos.distance_to(prev_pos) > max_step or fwd.dot(prev_fwd) < 0.65:
-						all_smooth = false
-				prev_pos = pos
-				prev_fwd = fwd
-			expect(all_inside, tid + " stays strictly inside World.limit(" + key + ")")
-			expect(all_smooth, tid + " smooth continuous velocity/heading across full loop and seam")
-
-func _test_chase_world_runtime() -> void:
-	var cw: Node3D = ChaseWorld.new()
-	root.add_child(cw)
-	cw.configure(0, 0)
-	expect(not cw.visible, "ChaseWorld hidden when chase=0 (default Off)")
-	expect(cw.active_poses().is_empty(), "ChaseWorld has no active poses when Off")
-	expect(not bool(cw.nearest_target(Vector3.ZERO)["active"]), "nearest_target inactive when Off")
-	expect(not bool(cw.check_proximity(Vector3.ZERO)["hit"]), "check_proximity clear when Off")
-
-	cw.configure(0, 2)
-	expect(cw.visible, "ChaseWorld visible when chase=2 (Medium)")
-	expect(cw.active_poses().size() >= 2, "ChaseWorld populates active poses")
-	var pos0: Vector3 = cw.active_poses()[0]["position"]
-	cw.step(1.0)
-	var pos1: Vector3 = cw.active_poses()[0]["position"]
-	expect(pos0.distance_to(pos1) > 5.0, "ChaseWorld advances target on step(1.0)")
-
-	cw.reset_clock()
-	var pos_reset: Vector3 = cw.active_poses()[0]["position"]
-	expect(pos_reset.distance_to(pos0) < 0.001, "ChaseWorld reset_clock restores t=0 pose")
-
-	cw.sync(7.5)
-	var pose_sync: Dictionary = cw.active_poses()[0]
-	var direct_hit: Dictionary = cw.check_proximity(pose_sync["position"], 0.25)
-	expect(bool(direct_hit["hit"]) and float(direct_hit["clearance"]) < 0.0, "OBB proximity detects direct overlap")
-	var far_pos: Vector3 = (pose_sync["position"] as Vector3) + Vector3(0.0, 12.0, 0.0)
-	var far_check: Dictionary = cw.check_proximity(far_pos, 0.25)
-	expect(not bool(far_check["hit"]) and float(far_check["clearance"]) > 5.0, "OBB proximity clear when 12 m above")
-
-	var near: Dictionary = cw.nearest_target((pose_sync["position"] as Vector3) + Vector3(0.0, 0.0, 15.0), Vector3.FORWARD)
-	expect(bool(near["active"]) and absf(float(near["distance"]) - 15.0) < 0.05, "nearest_target reports accurate distance")
-	expect(absf(float(near["bearing_deg"])) < 1.0, "nearest_target reports 0 deg bearing directly ahead")
-
-	# Switch to Violet (4) and Estuary (5)
-	cw.configure(4, 3)
-	expect(cw.active_poses().size() >= 2 and str(cw.active_poses()[0]["id"]) == "violet_drift", "Violet drift car loads")
-	cw.configure(5, 1)
-	expect(cw.active_poses().size() >= 2 and str(cw.active_poses()[0]["id"]) == "estuary_boat", "Estuary patrol boat loads")
-	cw.queue_free()
+func _test_chase_removed() -> void:
+	expect(not FileAccess.file_exists("res://world/ChasePaths.gd"), "ChasePaths.gd removed from 1.5")
+	expect(not FileAccess.file_exists("res://world/ChaseWorld.gd"), "ChaseWorld.gd removed from 1.5")
+	for path in ["res://Main.gd", "res://Deck.gd"]:
+		var src: String = FileAccess.get_file_as_string(path)
+		expect(not src.is_empty(), path + " readable")
+		expect(not src.contains("ChaseWorld") and not src.contains("ChasePaths") and not src.contains("chase_world"),
+			path + " has no chase target wiring")
+		expect(not src.contains("Chase targets") and not src.contains("CHASE %s"), path + " has no chase target UI")
+	var deck: String = FileAccess.get_file_as_string("res://Deck.gd")
+	expect(deck.contains('["Wind","wind"') and deck.contains('["Wind heading","wind_dir"') and deck.contains('["Turbulence","wind_gust"'),
+		"Wind, Wind heading and Turbulence steppers remain in Settings")
 
 func _test_wind_config() -> void:
 	# Calm (preset 0) MUST always be exact zero wind and zero turbulence
@@ -187,46 +103,78 @@ func _test_kiln_core_wind_physics() -> void:
 	var dx: float = p_windy.x - p_calm.x
 	expect(dx > 0.5, "Strong East wind produces measurable +X drift (dx=%.3f m)" % dx)
 
+func _write(path: String, body: String) -> bool:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(body)
+	f.close()
+	return true
+
 func _test_profiles_roundtrip() -> void:
 	var defs: Dictionary = Profiles.DEFAULT_OPTIONS
-	expect(int(defs["wind"]) == 0 and int(defs.get("wind_dir", 0)) == 0 and int(defs.get("wind_gust", 0)) == 0 and int(defs.get("chase", 0)) == 0,
-		"DEFAULT_OPTIONS defaults wind/wind_dir/wind_gust/chase to 0")
+	expect(int(defs["wind"]) == 0 and int(defs.get("wind_dir", 0)) == 0 and int(defs.get("wind_gust", 0)) == 0,
+		"DEFAULT_OPTIONS defaults wind/wind_dir/wind_gust to 0")
 
 	var scratch_path: String = OS.get_environment("KILN_WORLD_TEST_PROFILE")
 	if scratch_path.is_empty():
 		scratch_path = "user://dynamic_world_test_hangar.json"
 
 	# 1. Legacy save without new keys loads with 0 defaults
-	var legacy: String = '{"version":1,"options":{"wind":2},"airframes":[{"id":"k5","parts":{}}]}'
-	var f: FileAccess = FileAccess.open(scratch_path, FileAccess.WRITE)
-	expect(f != null, "open scratch profile for legacy test")
-	if f:
-		f.store_string(legacy)
-		f.close()
+	expect(_write(scratch_path, '{"version":1,"options":{"wind":2},"airframes":[{"id":"k5","parts":{}}]}'), "open scratch profile for legacy test")
 	var p1: RefCounted = Profiles.new(scratch_path)
 	p1.restore()
-	expect(int(p1.global_settings["wind"]) == 2 and int(p1.global_settings.get("wind_dir", 0)) == 0 and int(p1.global_settings.get("wind_gust", 0)) == 0 and int(p1.global_settings.get("chase", 0)) == 0,
-		"Legacy save preserves wind=2 and defaults wind_dir/wind_gust/chase to 0")
+	expect(int(p1.global_settings["wind"]) == 2 and int(p1.global_settings.get("wind_dir", 0)) == 0 and int(p1.global_settings.get("wind_gust", 0)) == 0,
+		"Legacy save preserves wind=2 and defaults wind_dir/wind_gust to 0")
 
-	# 2. Save and reload custom values
+	# 2. Save and reload custom wind values
 	p1.global_settings["wind"] = 3
 	p1.global_settings["wind_dir"] = 5
 	p1.global_settings["wind_gust"] = 2
-	p1.global_settings["chase"] = 3
-	expect(p1.store(), "Store updated wind/chase options")
+	expect(p1.store(), "Store updated wind options")
 	var p2: RefCounted = Profiles.new(scratch_path)
 	p2.restore()
-	expect(int(p2.global_settings["wind"]) == 3 and int(p2.global_settings["wind_dir"]) == 5 and int(p2.global_settings["wind_gust"]) == 2 and int(p2.global_settings["chase"]) == 3,
-		"Custom wind/wind_dir/wind_gust/chase round-trip cleanly")
+	expect(int(p2.global_settings["wind"]) == 3 and int(p2.global_settings["wind_dir"]) == 5 and int(p2.global_settings["wind_gust"]) == 2,
+		"Custom wind/wind_dir/wind_gust round-trip cleanly")
 
 	# 3. Out-of-range values clamp cleanly
-	var bad: String = '{"version":1,"options":{"wind":99,"wind_dir":-4,"wind_gust":9,"chase":12},"airframes":[{"id":"k5","parts":{}}]}'
-	var f2: FileAccess = FileAccess.open(scratch_path, FileAccess.WRITE)
-	if f2:
-		f2.store_string(bad)
-		f2.close()
+	expect(_write(scratch_path, '{"version":1,"options":{"wind":99,"wind_dir":-4,"wind_gust":9},"airframes":[{"id":"k5","parts":{}}]}'), "write out-of-range save")
 	var p3: RefCounted = Profiles.new(scratch_path)
 	p3.restore()
-	expect(int(p3.global_settings["wind"]) == 3 and int(p3.global_settings.get("wind_dir", 0)) == 0 and int(p3.global_settings.get("wind_gust", 0)) == 3 and int(p3.global_settings.get("chase", 0)) == 3,
-		"Out-of-range wind/chase values clamp cleanly")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(scratch_path))
+	expect(int(p3.global_settings["wind"]) == 3 and int(p3.global_settings.get("wind_dir", 0)) == 0 and int(p3.global_settings.get("wind_gust", 0)) == 3,
+		"Out-of-range wind values clamp cleanly")
+
+	# 4. Saves written by 1.5 previews with a retired "chase" option load cleanly
+	var legacy_chase: Array = [
+		['{"version":1,"options":{"wind":2,"wind_dir":3,"wind_gust":1,"chase":3},"airframes":[{"id":"k5","parts":{}}]}', 2, 3, 1],
+		['{"version":1,"options":{"wind":1,"chase":0},"airframes":[{"id":"k5","parts":{}}]}', 1, 0, 0],
+		['{"version":1,"options":{"wind":3,"wind_gust":2,"chase":12},"airframes":[{"id":"k5","parts":{}}]}', 3, 0, 2],
+		['{"version":1,"options":{"wind":2,"chase":"fast"},"airframes":[{"id":"k5","parts":{}}]}', 2, 0, 0],
+		['{"version":1,"options":{"wind":2,"chase":null},"airframes":[{"id":"k5","parts":{}}]}', 2, 0, 0],
+		['{"version":1,"options":{"wind":2,"chase":{"nested":true}},"airframes":[{"id":"k5","parts":{}}]}', 2, 0, 0],
+	]
+	for row in legacy_chase:
+		expect(_write(scratch_path, str(row[0])), "write preview save with chase option")
+		var pc: RefCounted = Profiles.new(scratch_path)
+		pc.restore()
+		expect(pc.valid_primary, "Preview save with chase loads as a valid primary: " + str(row[0]))
+		expect(str(pc.warning).is_empty(), "Preview save with chase loads without warning: " + str(row[0]))
+		expect(pc.airframes.size() == 1 and str(pc.active().id) == "k5", "Preview save with chase keeps its airframe")
+		expect(int(pc.global_settings["wind"]) == int(row[1]) and int(pc.global_settings.get("wind_dir", 0)) == int(row[2])
+			and int(pc.global_settings.get("wind_gust", 0)) == int(row[3]),
+			"Preview save with chase keeps wind/wind_dir/wind_gust: " + str(row[0]))
+		expect(not pc.global_settings.has("chase"), "Retired chase option is not kept in memory")
+		expect(pc.store(), "Re-saving a preview save with chase succeeds")
+		var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(scratch_path))
+		expect(typeof(saved) == TYPE_DICTIONARY and not (saved["options"] as Dictionary).has("chase"),
+			"Re-saved hangar drops the retired chase option")
+		expect(typeof(saved) == TYPE_DICTIONARY and int((saved["options"] as Dictionary).get("wind", 0)) == int(row[1]),
+			"Re-saved hangar keeps wind")
+		var pr: RefCounted = Profiles.new(scratch_path)
+		pr.restore()
+		expect(pr.valid_primary and int(pr.global_settings["wind"]) == int(row[1]), "Re-saved hangar reloads cleanly")
+
+	for suffix in ["", ".bak", ".new", ".bak.new"]:
+		var abs_path: String = ProjectSettings.globalize_path(scratch_path + suffix)
+		if FileAccess.file_exists(abs_path):
+			DirAccess.remove_absolute(abs_path)
