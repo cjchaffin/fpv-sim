@@ -32,7 +32,7 @@ func _ready():
 	add_child(sky)
 	cam=Camera3D.new()
 	cam.near=.002
-	cam.far=2.
+	cam.far=3.
 	cam.fov=32
 	add_child(cam)
 	cam.current=true
@@ -56,8 +56,8 @@ func light(rot,en,hex,shadow=false):
 
 func refresh(spec,accent):
 	spec.accent=Color(COLORS[accent])
-	var span := clampf(float(spec.get("wheelbase_m", .225)), .190, .280)
-	var inches := clampf(float(spec.get("prop_inches", 5.1)), 3.5, 6.)
+	var span := clampf(float(spec.get("wheelbase_m", .225)), .110, .360)
+	var inches := clampf(float(spec.get("prop_inches", 5.1)), 2.5, 8.)
 	_reach = span * .5 + inches * .0127
 	_wide = span > .235 or inches > 5.1
 	quad.build(spec)

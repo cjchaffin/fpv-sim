@@ -60,16 +60,16 @@ func build(spec: Dictionary = {}) -> void:
 			var rotor := _part("M%d %s" % [i + 1, ROTOR_NAMES[i]])
 			rotor.rotation.y = deg_to_rad(START_PHASES[i])
 			_rotors.push_back(rotor)
-	var diagonal := clampf(float(spec.get("wheelbase_m", .225)) * 1000.0, 190.0, 280.0)
-	var radius := clampf(float(spec.get("prop_inches", 5.1)), 3.5, 6.0) * 12.7
-	var pitch := clampf(float(spec.get("pitch_inches", 4.3)), 2.0, 6.0)
+	var diagonal := clampf(float(spec.get("wheelbase_m", .225)) * 1000.0, 120.0, 360.0)
+	var radius := clampf(float(spec.get("prop_inches", 5.1)), 2.5, 8.0) * 12.7
+	var pitch := clampf(float(spec.get("pitch_inches", 4.3)), 1.5, 6.0)
 	var blades := clampi(int(spec.get("blades", 3)), 2, 5)
 	var cells := clampi(int(spec.get("cells", 6)), 4, 6)
-	var mah := clampi(int(spec.get("capacity_mah", 1300)), 650, 2400)
-	var nominal_size := clampf(float(mah - 1300) / 250.0, -1.0, 2.0)
+	var mah := clampi(int(spec.get("capacity_mah", 1300)), 300, 6000)
+	var nominal_size := clampf(float(mah - 1300) / 250.0, -1.5, 3.0)
 	var dims := Vector3(38,40,76) + Vector3(1,6,4)*nominal_size
 	if spec.get("battery_size") is Vector3:
-		dims = (Vector3(spec.battery_size)*1000.0).clamp(Vector3(32,30,65),Vector3(46,58,88))
+		dims = (Vector3(spec.battery_size)*1000.0).clamp(Vector3(24,20,48),Vector3(56,64,125))
 	var hd := bool(spec.get("hd", true))
 	var action := bool(spec.get("action_cam", false))
 	var gps := bool(spec.get("gps", false))
@@ -139,9 +139,10 @@ func _bolt(g: Forge, p: Vector3, axis: Vector3, radius := 2.25, tone := SHELL) -
 func _chassis(diagonal: float, hd: bool, guard: String, long_stem: bool, kit: Dictionary) -> ArrayMesh:
 	var g := Forge.new()
 	var span := diagonal * .5
+	var micro := diagonal < 170.0
 	var compact := diagonal < 220.0
-	var front_post := Vector2(11.7,-55.0) if compact else Vector2(12.25,-56.4)
-	var journal := 12.91 if compact else 15.4
+	var front_post := Vector2(8.5,-34.0) if micro else (Vector2(11.7,-55.0) if compact else Vector2(12.25,-56.4))
+	var journal := 11.2 if micro else (12.91 if compact else 15.4)
 	# The arm roots are captured between the lower and upper carbon plates.
 	g.plate(PackedVector2Array([
 		Vector2(-11,-31),Vector2(11,-31),Vector2(24,-21),Vector2(24,-14),Vector2(18,-7),
@@ -170,7 +171,7 @@ func _chassis(diagonal: float, hd: bool, guard: String, long_stem: bool, kit: Di
 		for post: Vector2 in [front_post,Vector2(14,-31),Vector2(14,19),Vector2(11.4,49.8)]:
 			var p := Vector3(post.x * sign_x, 0, post.y)
 			# Slim nose posts fit between the tilting camera and prop discs.
-			var radius := (1.62 if compact else 2.09) if post == front_post else 2.35
+			var radius := (1.25 if micro else (1.62 if compact else 2.09)) if post == front_post else (1.6 if micro else 2.35)
 			g.tube(p-Y*13.9, p+Y*10, radius, GRAPHITE, F.BRUSHED, 8, -1, 0, true)
 			for y: float in [-13.85, 8.25]:
 				g.tube(p+Y*y, p+Y*(y+1.68), radius*1.135, ENAMEL, F.METAL, 12)

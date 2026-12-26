@@ -1,6 +1,7 @@
 extends Node3D
 
 const Parts=preload("res://catalog/Catalog.gd")
+const Fleet=preload("res://catalog/Fleet.gd")
 const Profiles=preload("res://Profiles.gd")
 const World=preload("res://site/World.gd")
 const Boundary=preload("res://site/Boundary.gd")
@@ -355,8 +356,15 @@ func rebuild():
 		elif not DirAccess.dir_exists_absolute(path) and DirAccess.make_dir_recursive_absolute(path)!=OK:
 			notify("Could not open this aircraft’s storage.")
 		else:
+			var had_eeprom=FileAccess.file_exists(path.path_join("controller.eeprom"))
 			fc=core.controller("open",path,int(spec.hd))
-			if fc.ok and fc.active:aircraft.firmware_seen=true
+			if fc.ok and fc.active:
+				if not had_eeprom:
+					var tune=Fleet.cli_script(aircraft.get("class_id","freestyle5"))
+					if not tune.is_empty():
+						var applied=core.controller("apply",tune,0)
+						if applied.ok and applied.active:fc=applied
+				aircraft.firmware_seen=true
 			else:notify("Controller unavailable. Open Controller for recovery.")
 	reset_craft()
 	preview_view()
@@ -389,6 +397,33 @@ func abort_copy():
 	core.controller("close","",0)
 	saves.abort_copy()
 	rebuild()
+
+func select_fleet(class_id:String):
+	var key=Fleet.normalize_class(class_id)
+	var existing=saves.find_class(key)
+	if existing>=0:
+		if saves.index!=existing:
+			saves.index=existing
+			rebuild()
+			if not saves.store():notify(saves.warning)
+		return
+	if fc.port or saves.copying() or not saves.allow_write:
+		notify("Cannot add a fleet class while the hangar is busy or read only.")
+		return
+	core.controller("close","",0)
+	if not saves.begin_class(key):
+		rebuild()
+		notify("Could not add "+Fleet.info(key).name+".")
+		return
+	rebuild()
+	if aircraft.controller=="firmware" and not fc.active:
+		abort_copy()
+		notify("Could not initialize Betaflight profile for "+Fleet.info(key).name+".")
+		return
+	if not commit_copy():
+		notify(copy_error)
+		return
+	notify("Added "+aircraft.name+" with class-matched Betaflight profile.")
 
 func commit_copy() -> bool:
 	if not saves.copying():
@@ -1102,6 +1137,9 @@ func action(id:String):
 		tuning.press(id.substr(2))
 		return
 	if page=="fc" and id not in ["fullscreen","fc"] and not tuning.can_leave():return
+	if id.begins_with("fleet/"):
+		select_fleet(id.trim_prefix("fleet/"))
+		return
 	if id.begins_with("slot"):
 		slot=id.substr(4).to_int()
 		return

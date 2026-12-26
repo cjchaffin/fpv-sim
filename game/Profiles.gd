@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Parts=preload("res://catalog/Catalog.gd")
+const Fleet=preload("res://catalog/Fleet.gd")
 const Kit=preload("res://catalog/Kit.gd")
 const Match=preload("res://aircraft/Match.gd")
 const Modes=preload("res://aircraft/ModesView.gd")
@@ -109,6 +110,9 @@ func _read(path:String):
 		a.id=entry.id
 		used[a.id]=true
 		a.name=display_name(entry.get("name","Freestyle"))
+		if entry.has("class_id"):
+			var cid=Fleet.normalize_class(entry.get("class_id"))
+			if cid!="freestyle5":a.class_id=cid
 		a.parts=Parts.normalize(entry.parts)
 		a.match_data=Match.normalize(entry.get("match_data"))
 		a.motor_limit=motor_limit(entry.get("motor_limit"))
@@ -259,6 +263,8 @@ func _saved_airframes() -> Array:
 		var ranges=Modes.normalize(row.get("mode_ranges"))
 		if ranges.angle==0 and ranges.horizon==0:row.erase("mode_ranges")
 		else:row.mode_ranges=ranges
+		if row.has("class_id") and Fleet.normalize_class(row.get("class_id"))=="freestyle5":
+			row.erase("class_id")
 		rows.append(row)
 	return rows
 
@@ -422,3 +428,36 @@ func commit_copy() -> bool:
 
 func duplicate_active(fresh=false) -> bool:
 	return begin_copy(fresh) and commit_copy()
+
+func find_class(class_id:String) -> int:
+	var key=Fleet.normalize_class(class_id)
+	var stock=Fleet.stock_id(key)
+	for i in airframes.size():
+		if airframes[i].id==stock:return i
+	for i in airframes.size():
+		if Fleet.normalize_class(airframes[i].get("class_id","freestyle5"))==key and (key!="freestyle5" or airframes[i].id=="k5"):
+			return i
+	return -1
+
+func begin_class(class_id:String) -> bool:
+	if copying() or airframes.size()>=32 or not allow_write:return false
+	var key=Fleet.normalize_class(class_id)
+	var preferred=Fleet.stock_id(key)
+	var taken=false
+	for a in airframes:
+		if a.id==preferred:taken=true
+	var folder=DirAccess.open("user://aircraft")
+	if folder and (folder.is_link(preferred) or folder.file_exists(preferred) or folder.dir_exists(preferred)):
+		taken=true
+	var id=preferred if not taken else _unique_id(preferred+"_")
+	if id.is_empty() or not safe_id(id) or not _safe_folder(id):return false
+	var target=ProjectSettings.globalize_path("user://aircraft/"+id)
+	if DirAccess.make_dir_recursive_absolute(target.get_base_dir())!=OK or DirAccess.make_dir_absolute(target)!=OK:return false
+	var entry=Fleet.airframe(key,id)
+	if key=="freestyle5":entry.erase("class_id")
+	_pending={"index":index,"options":global_settings.duplicate(true),"id":id,"hashes":{},
+			"airframes":airframes.duplicate()}
+	airframes.append(entry)
+	index=airframes.size()-1
+	global_settings.active=id
+	return true

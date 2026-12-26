@@ -48,7 +48,7 @@ def project(directory, source, minor=None):
     directory.mkdir()
     expected = {**COMMON, "Profiles.gd": WRITER.get(minor)}
     if minor is None:
-        expected.update({"catalog/Kit.gd": None, "aircraft/BuildEdit.gd": None})
+        expected.update({"catalog/Kit.gd": None, "catalog/Fleet.gd": None, "aircraft/BuildEdit.gd": None})
     for name, reference in expected.items():
         target = directory / name
         target.parent.mkdir(exist_ok=True)
