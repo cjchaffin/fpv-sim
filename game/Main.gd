@@ -29,6 +29,7 @@ var workshop=preload("res://Workshop.gd").new()
 var map=preload("res://Map.gd").new()
 var demo=preload("res://FlightDemo.gd").new()
 var practice=preload("res://practice/Practice.gd").new()
+var race=preload("res://race/RaceController.gd").new()
 var inspection
 var core=KilnCore.new()
 var site
@@ -262,6 +263,7 @@ func _ready():
 	map.attach(self)
 	demo.attach(self)
 	practice.attach(self)
+	race.attach(self)
 	_setup_audio()
 	if auto_mode:AudioServer.set_bus_mute(0,true)
 	apply_display()
@@ -668,6 +670,7 @@ func select_location(index:int):
 	site=next
 	add_child(site)
 	location=index
+	race.location_changed()
 	camera.far=World.sight_range(location)
 	pad_index=last_pad.get(index,0)
 	change_pad(0)
@@ -779,7 +782,9 @@ func flight(dt):
 	if fc.get("active",false) and not sampled.armed:channels=Vector4.ZERO
 	core.tick(dt,channels,sampled.armed,false)
 	state=core.telemetry()
-	if not Boundary.outside(state.p,World.limit(location)):practice.capture(channels)
+	if not Boundary.outside(state.p,World.limit(location)):
+		practice.capture(channels)
+		race.tick_flight(dt)
 	if resume_sound and not player.playing:_start_sound()
 	render_flight(dt,bench,Time.get_ticks_usec())
 
@@ -820,6 +825,9 @@ func _process(delta):
 		return
 	if practice.panel!="":
 		practice.process(dt)
+		deck.queue_redraw()
+		return
+	if race.panel!="":
 		deck.queue_redraw()
 		return
 	match page:
@@ -886,6 +894,9 @@ func _input(event):
 	if tuning.dialog and tuning.dialog.visible:return
 	if practice.panel!="":
 		practice.input(event)
+		return
+	if race.panel!="":
+		race.input(event)
 		return
 	if page=="flight" and stick_menu.active and event is InputEventKey:
 		if event.keycode==KEY_F and event.pressed:
@@ -982,6 +993,10 @@ func _input(event):
 					action("watch")
 			KEY_J:
 				if page in ["home","pause","flight"]:action("practice")
+			KEY_K:
+				if page in ["home","pause","flight"]:action("race")
+			KEY_T:
+				if page=="flight" and race.builder.recording_active:race.drop_gate_live()
 			KEY_I:
 				if page=="flight":action("sticks")
 			KEY_H:
@@ -1062,6 +1077,9 @@ func action(id:String):
 	if practice.panel!="":
 		practice.press(id)
 		return
+	if race.panel!="":
+		race.press(id)
+		return
 	if inspection:
 		inspection.press(id)
 		return
@@ -1119,6 +1137,13 @@ func action(id:String):
 		"practice":
 			practice.attach(self)
 			practice.show()
+		"race":
+			race.attach(self)
+			if race.builder.recording_active and page=="flight":
+				pause_flight()
+				race.finish_fly_to_build()
+			else:
+				race.show()
 		"resume":resume()
 		"reset":
 			if not flight_input_ready():
@@ -1127,6 +1152,7 @@ func action(id:String):
 				return
 			practice.attach(self)
 			if not practice.reset_live(true):return
+			race.on_reset()
 			if pilot.input=="radio" and not radio_active:
 				if page=="flight":pause_flight()
 				notify("Radio disconnected. Reconnect and rescan.")
