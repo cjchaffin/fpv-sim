@@ -13,6 +13,7 @@ def main():
     p.add_argument('--size',default='1600x900')
     p.add_argument('--exe',type=Path)
     p.add_argument('--headless',action='store_true')
+    p.add_argument('--verbose',action='store_true',help='Include engine resource and exit diagnostics in the local log.')
     p.add_argument('--seconds',type=int,default=75)
     p.add_argument('--driver')
     p.add_argument('--position')
@@ -40,6 +41,7 @@ def main():
         for k in ('PYTHONPATH','GODOT_PATH','GODOT_HOME','VIRTUAL_ENV'):
             os.environ.pop(k,None)
         os.environ['PATH']=os.environ['SystemRoot']+'\\System32;'+os.environ['SystemRoot']
+    if cfg.verbose:cmd+=['--verbose']
     if cfg.headless:cmd+=['--headless']
     else:
         # An entirely obscured Vulkan swapchain is throttled by the desktop.

@@ -2,7 +2,7 @@
 
 ## Flying the site
 
-The **Cooling tower** pad faces north from the disused fire road. Follow the yellow approach markings. A line about 3.5 m above the apron passes through the intake directly below the CT / 08 sign. At the far side it exits under the matching sign. For a vertical entry, follow the open centre of the shell and use the paired ochre markings above the damaged fill to identify the exits. The V-shaped openings narrow toward the top.
+The **Cooling tower** pad faces north from the disused fire road. Follow the yellow approach markings. A line about 3.5 m above the apron passes through the intake directly below the CT / 08 sign. At the far side it exits under the matching sign. For a vertical entry, follow the open centre of the shell. The yellow and charcoal edges mark the steel on both sides of the gap in the fill. Keep the projecting beam ends outside your line as you pull out. The paired ochre markings on the shell identify the exits. The V-shaped openings narrow toward the top.
 
 The cross route runs west to east under the return pipe, through two intake openings and across both empty settling cells. The smaller opening below the clarifier bridge lies between the rake supports. Farther south there is room to circle the overhead pipe at the lift house. Watch the railings and the surviving slats on the partial roof.
 
@@ -18,7 +18,9 @@ The circular basin includes a sloped floor, collection channel, centre well and 
 
 ## Collision evidence
 
-At seed 198604 the district contributes 69,040 triangles in 48 batches, including 64,548 collision triangles. Its bounds are X −90.69 to 86.99 and Z −200.48 to −97.79. The fire road at Z −82.5 stays open. Seeds change casting tint, runoff and the angle of damaged slats. The structure and route openings stay in place.
+At seed 198604 the district contributes 69,512 triangles in 48 batches, including 64,548 collision triangles. Its bounds are X −90.69 to 86.99 and Z −200.48 to −97.79. The fire road at Z −82.5 stays open. Seeds change casting tint, runoff, paint wear and the angle of damaged slats. The structure and route openings stay in place.
+
+The post-0.4.0 visibility pass adds 472 decorative triangles to the upper faces of the grid. The paint sits 4 mm above the existing 220 mm beams and the higher 410 mm cross members. It uses a separate seeded wear pattern. On the eight seeds below, all paint faces stayed within the steel footprints and the original district vertices, indices and metadata matched the unpainted geometry. In the combined seed 198604 site, total triangles rose from 760,254 to 760,726. All 425,480 collision triangles retained their exact coordinates and order. The 584 batches, 205 probes and 11 pads remained unchanged.
 
 The [headless test](../tests/site/cooling_ccd.gd) uses the same binary site reader layout and native sweeper as the game. All 15 regional probes passed both ways on eight seeds and together with the rest of the site. Blocked probes target the crown, throat, pier, fill, wall, supply pipe, rake deck and culvert. The curved checks trace four independent 12 m radius quarter-circle catches with a 0.48 m sphere and one 4.8 m radius loop around the lift-house pipe with a 0.42 m sphere. That adds 388 segments per world.
 

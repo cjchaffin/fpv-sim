@@ -27,6 +27,7 @@ def inventory(folder):
 
 def native_id(work,project,firmware):
     files={'sources':inventory(ROOT/'src'),'bindings':checksum(ROOT/'tools/bindings.json'),
+           'builder':checksum(ROOT/'tools/build.py'),
            'module':checksum(project/'bin/kiln.dll')}
     if firmware:
         files['controller']={name:checksum(work/'firmware/b'/name)
@@ -99,9 +100,12 @@ def compile_native(work,project,firmware):
         run([sys.executable,'-B','-m','SCons','platform=windows','target=template_release','arch=x86_64',
              'api_version=4.8','use_static_cpp=yes','disable_exceptions=no','build_profile='+str(ROOT/'tools/bindings.json'),'-j8'],
              work/'cpp.log',cpp,timeout=600)
+    # cl keeps __FILE__ in the binding diagnostics. Relative includes keep the
+    # developer's local profile and build directory out of those messages.
+    include=Path(os.path.relpath(cpp, target))
     flags = ['/nologo','/EHsc','/std:c++17','/Zc:__cplusplus','/utf-8','/MT','/O2','/permissive-','/bigobj','/W3','/external:anglebrackets','/external:W0',
              '/DTYPED_METHOD_BIND','/DNOMINMAX','/DWINDOWS_ENABLED','/DTHREADS_ENABLED','/DNDEBUG','/DGDEXTENSION',
-             '/I'+str(cpp/'include'),'/I'+str(cpp/'gen/include'),'/I'+str(ROOT/'src'),'/I'+str(ROOT/'firmware')]
+             '/I'+str(include/'include'),'/I'+str(include/'gen/include'),'/I'+str(ROOT/'src'),'/I'+str(ROOT/'firmware')]
     inputs = [str(ROOT/'src/Kiln.cpp'),str(lib)]
     if firmware:
         flags += ['/DKILN_BF']
@@ -114,6 +118,12 @@ def compile_native(work,project,firmware):
     (target/'build.cmd').write_text(f'@call "{msvc()}" >nul || exit /b 1\n@cl @build.rsp\n',encoding='utf8')
     out=run(['cmd.exe','/D','/C','build.cmd'],work/'native.log',target)
     print(out[-700:],flush=True)
+    data=(project/'bin/kiln.dll').read_bytes().lower()
+    for folder in (work, ROOT):
+        for address in (str(folder), folder.as_posix()):
+            for encoding in ('utf8','utf-16-le'):
+                if address.encode(encoding).lower() in data:
+                    raise ValueError('Local build path embedded in the native library.')
 
 def bake_light(work):
     source=ROOT/'tools/site/Skylight.cpp'

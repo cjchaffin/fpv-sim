@@ -15,6 +15,7 @@ var index=0
 var warning=""
 var file_path=FILE
 var valid_primary=false
+var valid_backup=false
 var allow_write=true
 var newer_schema=false
 var _pending={}
@@ -180,6 +181,7 @@ func restore():
 	var primary=_read(file_path) if primary_ok else {}
 	var previous=_read(backup) if backup_ok else {}
 	valid_primary=not primary.is_empty()
+	valid_backup=not previous.is_empty()
 	if newer_schema:
 		allow_write=false
 		active().controller="acro"
@@ -236,6 +238,13 @@ func store():
 		if not _safe_file(path):
 			warning="Could not open the local save."
 			return false
+	var rotate=valid_primary and FileAccess.file_exists(file_path)
+	# Leaving a menu or closing immediately after Save should not replace
+	# the last distinct revision with a second copy of the same hangar.
+	# A damaged backup has already been preserved on restore. Repair that
+	# generation even when the pilot has made no further edits.
+	if rotate and valid_backup and FileAccess.file_exists(backup) and FileAccess.get_sha256(file_path)==body.sha256_text():
+		return true
 	var stream=FileAccess.open(temp,FileAccess.WRITE)
 	if not stream:
 		warning="Could not open the local save."
@@ -247,15 +256,40 @@ func store():
 	if not success or FileAccess.get_file_as_string(temp)!=body:
 		warning="Save verification failed."
 		return false
-	if valid_primary and FileAccess.file_exists(file_path):
-		if DirAccess.copy_absolute(file_path,backup+".new")!=OK or DirAccess.rename_absolute(backup+".new",backup)!=OK:
+	var held=""
+	var staged_hash=""
+	if rotate:
+		staged_hash=FileAccess.get_sha256(file_path)
+		if staged_hash=="" or DirAccess.copy_absolute(file_path,backup+".new")!=OK or FileAccess.get_sha256(backup+".new")!=staged_hash:
 			warning="Could not preserve previous save."
+			return false
+		# A reader may permit copying the primary but deny its final rename.
+		# Keep the old backup intact until the new primary is in place.
+		if FileAccess.file_exists(backup):
+			held=backup+".rollback-"+str(Time.get_ticks_usec())
+			if not _safe_file(held) or FileAccess.file_exists(held) or DirAccess.rename_absolute(backup,held)!=OK:
+				warning="Could not preserve previous save."
+				return false
+		if DirAccess.rename_absolute(backup+".new",backup)!=OK:
+			warning="Could not preserve previous save."
+			if held!="" and DirAccess.rename_absolute(held,backup)!=OK:_hold_for_recovery()
 			return false
 	if DirAccess.rename_absolute(temp,file_path)!=OK:
 		warning="Save replacement failed."
+		if rotate:
+			if held!="":
+				if DirAccess.rename_absolute(held,backup)!=OK:_hold_for_recovery()
+			elif FileAccess.get_sha256(backup)==staged_hash:
+				if DirAccess.remove_absolute(backup)!=OK:_hold_for_recovery()
 		return false
 	valid_primary=true
+	if rotate:valid_backup=true
+	if held!="":DirAccess.remove_absolute(held)
 	return true
+
+func _hold_for_recovery():
+	allow_write=false
+	warning="Hangar read only. Keep the backup and rollback files."
 
 func copying() -> bool:
 	return not _pending.is_empty()

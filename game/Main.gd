@@ -7,7 +7,7 @@ const Boundary=preload("res://site/Boundary.gd")
 const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.4.0"
+const BUILD="0.4.1"
 const VOLUMES=[0,15,30,45,60,75,90,100]
 const CAPS=[60,90,120,144,165,240,0]
 const WINDS=[0.,2.,5.,9.]
@@ -70,6 +70,13 @@ func _ready():
 	headless=DisplayServer.get_name()=="headless"
 	auto_mode=out_dir!="" or headless
 	set_process(false)
+	# Test switches must never drive the pilot's normal hangar. In particular,
+	# the UI tour changes controller modes and the keyboard test changes input.
+	for option in ["--tour","--drive","--app-session","--app-check","--settings-write","--settings-read","--app-read","--test-lines","--benchmark","--film","--video","--shots","--models"]:
+		if option in args and not preload("res://SetupTest.gd").new().isolated(self):
+			print("KILN_QA_PROFILE_REQUIRED Use tools/run.py with an isolated local test directory.")
+			get_tree().quit(8)
+			return
 	var block=core.lock_profile(OS.get_user_data_dir())
 	if block!="":
 		saves.allow_write=false
@@ -304,6 +311,10 @@ func pilot_view():
 
 func apply_display():
 	Engine.max_fps=pilot.limit
+	# A review may share a desktop with other GPU work. Static tests and
+	# fixed-time capture can run slowly without altering the pilot settings.
+	if auto_mode and "--quiet-capture" in args and "--benchmark" not in args and "--drive" not in args:
+		Engine.max_fps=24 if "--app-session" in args else 10
 	site.sun.directional_shadow_max_distance=[92.,156.,230.][pilot.quality]
 	site.env.ssao_enabled=pilot.quality>0
 	get_viewport().msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][pilot.quality]
@@ -406,7 +417,7 @@ func launch():
 		notify("Reconnect the saved radio or choose keyboard.")
 		return
 	if aircraft.controller=="firmware" and fc.available and not fc.active:
-		notify("Open Controller to create a clean copy or select Acro.")
+		notify("Open Controller to create a clean copy or select Kiln Acro.")
 		return
 	fc=core.firmware_state()
 	if fc.port!=0:fc=core.controller("connect","",0)
@@ -609,6 +620,9 @@ func _input(event):
 			KEY_M:
 				if page=="home":open_menu("map")
 				elif page=="map":navigate("home")
+			KEY_1,KEY_2,KEY_3:
+				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+					demo.begin(event.keycode-KEY_1)
 			KEY_I:
 				if page=="flight":action("sticks")
 			KEY_H:
@@ -660,7 +674,6 @@ func action(id:String):
 	if id.begins_with("t/"):
 		if page!="fc":return
 		tuning.press(id.substr(2))
-		if id=="t/save" and not saves.store():notify(saves.warning)
 		return
 	if page=="fc" and id not in ["fullscreen","fc"] and not tuning.can_leave():return
 	if id.begins_with("slot"):
@@ -797,5 +810,24 @@ func tour():
 				if tab=="import":action("t/sample")
 				await Inspect.grab(self,out_dir,"fc-"+tab)
 				if tab=="import":action("t/discard")
+			action("controller")
+			if fc.active or aircraft.controller!="acro":
+				get_tree().quit(4)
+				return
+			await Inspect.grab(self,out_dir,"fc-acro")
+			action("home")
+			await Inspect.grab(self,out_dir,"home-acro")
+			var original_fps=pilot.fps
+			pilot.fps=true
+			launch()
+			await Inspect.grab(self,out_dir,"flight-acro")
+			pause_flight()
+			action("home")
+			pilot.fps=original_fps
+			action("fc")
+			action("controller")
+			if not fc.active or aircraft.controller!="firmware":
+				get_tree().quit(4)
+				return
 	print("KILN_TOUR COMPLETE")
 	get_tree().quit(0 if site.failures.is_empty() else 3)

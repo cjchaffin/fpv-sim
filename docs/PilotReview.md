@@ -1,5 +1,23 @@
 # Pilot visual review
 
+## 0.4.1 menu checks · 26 December 2026
+
+The [pilot fixture](../tests/pilot/check.py) passed 28,586 assertions on the candidate scripts at 16:9, 21:9, 16:10 and 4:3. The checks exposed two layout problems at every ratio. The draft warning covered the Flight Controller heading, and the top of ACRO crossed the frame-rate panel in independent mode. The revised warning clears the heading and App button. ACRO now has its own background with 12 logical pixels between the panels when FPS is on.
+
+- **Map and replays.** On all eleven pad selections the demo rows identify pads 01, 09 and 11. The narrowest row measures 401.8 logical pixels, leaving about 68.8 between the title and pad details. Keys 1–3 and clicks pick the same lines. The [HUD checks](../tests/pilot/MenuCheck.gd) cover each cue, paused and finished instructions, and the fresh-flight pad at the end.
+- **First flight and Workbench.** Keyboard prompts ask for neutral controls before F and wait for arming before suggesting Space for lift. A switch-bound radio gets a separate resume cue. “Radio model” leaves 86 logical pixels before either model name and at least 269 beyond the name before the next-part control.
+- **Controller.** The hangar and editor identify Betaflight, Kiln Acro with its separate Actual Rates settings and the offline recovery state. An unsaved OSD edit and a pending import survive attempts to leave. Revert and Discard restore navigation. The App page distinguishes closed, listening and connected states. Stopping simulated playback twice preserves the skip count.
+
+The headless fixture measures widths with the bundled fonts and estimates text heights. It uses synthetic replay, receiver, App and audio states. GPU image quality, motion and physical control response remain unverified.
+
+### Packaged pilot review
+
+Reviewed 98 stills from the first 0.4.1 export and three follow-ups. Radio setup explains the two-second hold, including centered throttle. The controller and Workbench stayed legible at 4:3, 16:9 and 21:9. In the 16:9 captures both draft warnings clear the heading. Each replay ends with the correct launch pad (01, 09 or 11). The tower stripes are clearer than in 0.4.0 at 9.5 s, and the pull-up cue appears before the recorded pull. At weak reception, analog snow obscures the timer while HD keeps the digits sharp over broken video.
+
+Two issues surfaced in the first export. At 4:3 the stick panels obscured current and time. A completed copy still said “Preview”. In the revised captures both readings clear the panels at 1440 × 1080 and 1728 × 1080, and the copy shows “Import Report”.
+
+The expanded [pilot fixture](../tests/pilot/MenuCheck.gd) passed 28,780 checks. Restoring both defects in isolation failed exactly eight checks, covering both readings at 4:3 and 16:10 and the import heading at all four ratios. The fixture uses a synthetic controller and the factory OSD layout. Motion and physical input remain untested here.
+
 ## Route presentation · 26 December 2026
 
 Reviewed 26 flight and map stills from the 0.4.0 candidate (`q4a-limits`) and eight menu stills (`q4a-tour`), all at 1920 × 1080. Numeric frame suffixes give elapsed milliseconds. Timing comes from the [demo player](../game/FlightDemo.gd) and stick recordings. A still cannot show flicker, motion clarity or control response.

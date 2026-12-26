@@ -27,25 +27,37 @@ class Stand extends SubViewport:
 class View extends "res://Deck.gd":
 	var text=[]
 	var bounds=[]
+	var overflows=[]
 	var last_tile=Rect2()
 	var notice=Rect2()
+	var fps_tile=Rect2()
+	var acro_tile=Rect2()
+	var stick_tiles=[]
 	var draws=0
 
 	func _draw():
 		text.clear()
 		bounds.clear()
+		overflows.clear()
 		last_tile=Rect2()
 		notice=Rect2()
+		fps_tile=Rect2()
+		acro_tile=Rect2()
+		stick_tiles.clear()
 		draws+=1
 		super._draw()
 
 	func tile(x,y,wi,he,c=DARK):
 		last_tile=Rect2(x,y,wi,he)
+		if sim.page in ["flight","demo"] and wi==98 and he==98:stick_tiles.append(last_tile)
 		super.tile(x,y,wi,he,c)
 
 	func label(value,x,y,px=21,color=WHITE,font=BODY,align=0,limit=0.):
 		var width=super.label(value,x,y,px,color,font,align,limit)
+		if limit>0 and width>limit+1:overflows.append("%s (%d > %d)"%[value,width,limit])
 		if sim.note!="" and value==sim.note:notice=last_tile
+		if str(value).ends_with(" FPS"):fps_tile=last_tile
+		if value=="ACRO":acro_tile=last_tile
 		text.append(str(value))
 		bounds.append(Rect2(x-width*align*.5,y-px*.74,width,px*.90))
 		return width
@@ -65,10 +77,18 @@ class View extends "res://Deck.gd":
 			if target[1]==id:return target[0]
 		return Rect2()
 
+	# A part name can also occur in the stepper and detail panel. Check the
+	# instance inside the actual hit target, using the production font width.
+	func label_in(value,rect):
+		for i in text.size():
+			if text[i]==value and rect.encloses(bounds[i]):return bounds[i]
+		return Rect2()
+
 var sim=Host.new()
 var deck=View.new()
 var checks=0
 var failed=0
+var menus=preload("res://MenuCheck.gd").new()
 const SIZES=[Vector2(1600,900),Vector2(2100,900),Vector2(1600,1000),Vector2(1600,1200)]
 
 func expect(ok,message):
@@ -88,6 +108,8 @@ func draw_page(page):
 	await process_frame
 	expect(deck.draws>count and not deck.text.is_empty(),"Draw "+page)
 	var screen=Rect2(Vector2.ZERO,deck.size).grow(1.)
+	for line_text in deck.overflows:
+		expect(false,"%s overflow %s"%[page,line_text])
 	for i in deck.bounds.size():
 		var box=deck.bounds[i]
 		expect(screen.encloses(box),"%s off-screen %s"%[page,deck.text[i]])
@@ -182,13 +204,13 @@ func test_camera():
 
 func test_controller():
 	sim.fc={"available":true,"active":true,"port":0,"props_out":false,"pid_profile":0,"rate_profile":0,
-		"limit":Vector3i(1998,1998,1998),"critical":330}
+		"limit":Vector3i(1998,1998,1998),"critical":330,"warn":350,"vbat_pos":2081,"clients":0,
+		"type":3,"rc_rate":Vector3i(14,14,12),"srate":Vector3i(70,70,56),"expo":Vector3i(25,25,20)}
 	sim.core.fc=sim.fc
 	var t=sim.tuning
 	t.sim=sim
 	t.tab="rates"
-	t.mode_label="Actual"
-	t.edit=[[14,70,25],[14,70,25],[12,56,20]]
+	t.snapshot()
 	await draw_page("fc")
 	expect(deck.has_phrase("Roll + Pitch"),"Coincident axes")
 	sim.fc.limit.y=600
@@ -230,6 +252,8 @@ func test_map():
 		for entry in deck.targets:
 			if entry[0].has_point(current):hits.append(entry[1])
 		expect(hits==["pin/"+str(i)],"Selectable pin %d"%i)
+		menus.map_rows(self)
+	menus.shortcuts(self)
 	sim.aircraft.fov=118
 	sim.pad_index=0
 	sim.map.view.free()
@@ -258,12 +282,17 @@ func test():
 	root.add_child(deck)
 	sim.workshop.attach(sim)
 	test_keys()
+	menus.audio(self)
 	for dimensions in SIZES:
 		deck.size=dimensions
 		await test_controls()
 		await test_camera()
 		await test_controller()
+		await menus.controller(self)
 		await test_map()
+		await menus.controller_labels(self)
+		await menus.prompts(self)
+	await menus.import_report(self)
 	print("Pilot pages ",checks)
 	await preload("res://WorkshopCheck.gd").new().run(self)
 	sim.studio.free()

@@ -1,0 +1,33 @@
+# Limits and recovery
+
+The [build ledger](../outputs/Build-Status.md) identifies the current Windows folder. The [flight card](../tools/Flight%20card.txt) in source follows development. Use the card in your own package for its exact controls.
+
+## Pilot troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Nothing happens when I press F. | Release flight keys, including Space. Hold roll, pitch and yaw centred and throttle low. Wait for the arm prompt. With an arm switch bound, cycle it fully off, then on. F still disarms. |
+| Throttle won't centre during setup. | Centre both sticks, including throttle, for the first calibration hold. Keep throttle low for arming. Confirm the correct device in the live bars. See [radio setup](Radio.md). |
+| I paused and can no longer fly. | Rescan the selected transmitter or choose keyboard. Re-entering radio setup resets the paused attempt. A bound switch must return to off. |
+| The flight screen still says “Flight frozen.” | A focus-loss message can last a few seconds after a quick resume in 0.4.1. Check the current arm prompt. If resuming in the air on keyboard, tap Space after arming to restore throttle. A message from Radio can also briefly obscure the hangar readouts. |
+| A second copy cannot open the hangar. | Use the running copy or close it first. Older 0.2.0 and 0.3.0 versions lack the lock. All Windows versions share the pilot directory. |
+| The controller is offline. | Leave the original files intact. Check the selected aircraft. **Create a clean copy** supplies a fresh tune on a different aircraft. Kiln Acro has a separate rate profile. |
+| I see a save or read-only warning. | Keep the hangar, backup and controller files together. Avoid launching an older version against a newer save. A draft that did not commit needs a retry or Revert. |
+| Windows blocked a save. | Close other copies and any application holding the hangar file open, then retry. If a rollback warning appears, preserve the entire folder including any `.bak`, `.rollback-` and `.recovery-` files. Avoid further edits until the two save generations are checked. |
+| The App will not connect. | Use the bundled ZIP from this exact export. Close a previous session inside Kiln, then retry. Verify the loopback address and SimITL target in the [controller guide](Virtual-Controller.md). |
+| My layout changed and then reverted. | In the Betaflight App, wait for **OSD settings saved** before disconnecting. The layout is transmitted in many individual writes. In Kiln's own editor use **Save settings**. |
+| The image breaks into blocks or lines. | Turn off **Signal effects** and repeat the line. If the artifact remains, report the pad, viewpoint, graphics setting and video format. |
+| I see a border or the view seems tilted. | Analog and HD preserve sensor aspect ratios. The scout view sits above the pad. In Acro the camera tilts upward relative to the frame, and the aircraft stays banked when the sticks centre. |
+
+## Evidence boundaries
+
+- **Flight.** Stock mass, inertia, drag, propwash, ground effect, wind, motor and battery behavior include estimates. A matched static test covers one motor and prop combination. The remaining builds need measured inputs. Neither handling nor catch timing has been validated against the owner's aircraft. See [flight evidence](Flight.md) and the [trace comparison procedure](Trace-Comparison.md).
+- **Devices.** Automated input checks use simulated Windows joystick responses. Physical Tango 2 channel order, switch behavior, travel and latency still need a pilot. A transmitter that repeats stale values while its USB connection remains healthy may appear connected.
+- **Firmware.** The pinned SimITL fork reports Betaflight 2025.12.0 beta. The importer supports selected text settings. Hardware commands, full controller backups, flashing and model transfer to real aircraft are outside scope. The local controller link has no client authentication. Close it when finished.
+- **World.** The district is resident in memory. Distant hills are scenery. The 500 m map has a small margin before the ±255 m horizontal reset. The height limit is 183 m above the yard. Fine vegetation and decorative surfaces can be non-solid. Frame and rotor collisions use swept proxies. No deformable wreckage or permanent component damage is simulated.
+- **Display and sound.** Delay values are model inputs. End-to-end controller, monitor, speaker and headset latency remain unmeasured. Full-size screenshot writes can stall the capture harness. Benchmark runs exclude capture. Motor audio is synthesized and wind sound uses ground-relative speed.
+- **Performance.** The recorded results come from one Windows PC. Achieved frame times depend on resolution, quality, GPU load, frame cap and driver. Replaying a 30 Hz input schedule on a 1 kHz physics loop is a determinism test, separate from measuring an actual 30 fps render.
+
+## Useful feedback
+
+Report the version, pad number, aircraft, active controller, input method and shortest repeatable sequence. On a catch, note the throttle point, how much room remained and whether the aircraft kept too much or too little speed. For a visual issue, identify the landmark and direction. Keep configurations, raw traces and personal data out of public issues.

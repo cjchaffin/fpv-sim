@@ -13,6 +13,8 @@ func run(suite):
 	for dimensions in suite.SIZES:
 		deck.size=dimensions
 		var before=suite.checks
+		var model_gap=INF
+		var arrow_gap=INF
 		for i in slots.size():
 			var slot=slots[i]
 			await suite.draw_page("bench")
@@ -27,6 +29,14 @@ func run(suite):
 				visited.append(id)
 				suite.expect(item.details in deck.text,"Details follow selection "+id)
 				suite.expect(deck.has_action("launch")==sim.spec.compatible,"Launch availability "+id)
+				if slot=="radio":
+					var row=deck.rect_for("slot"+str(i))
+					var title=deck.label_in("Radio model",row)
+					var value=deck.label_in(item.label,row)
+					suite.expect(title.has_area() and value.has_area(),"Radio model row "+id)
+					suite.expect(deck.has_phrase("RADIO MODEL    /    "),"Radio model detail "+id)
+					model_gap=minf(model_gap,value.position.x-title.end.x)
+					arrow_gap=minf(arrow_gap,deck.rect_for("part+").position.x-value.end.x)
 				suite.key(KEY_RIGHT)
 				var next=sim.aircraft.parts[slot]
 				suite.key(KEY_LEFT)
@@ -68,7 +78,8 @@ func run(suite):
 			suite.expect(shop.other.name=="Factory K5","Factory comparison")
 		suite.key(KEY_ESCAPE)
 		suite.expect(sim.page=="bench","Leave comparison")
-		print("Workshop ",dimensions," assertions ",suite.checks-before)
+		suite.expect(is_finite(model_gap) and model_gap>=1 and arrow_gap>=1,"Radio model text clears value and next control")
+		print("Workshop ",dimensions," assertions ",suite.checks-before," radio gaps ",model_gap," / ",arrow_gap)
 	print("Catalog variants inspected across sizes ",variants)
 	await keyboard(suite)
 	lenses(suite)

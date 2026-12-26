@@ -4,6 +4,7 @@ import ctypes
 import json
 import os
 import re
+import stat
 import sys
 import time
 import threading
@@ -20,10 +21,38 @@ BG, PANEL, TILE, LINE = '#10151d', '#19222e', '#202d3c', '#324255'
 WHITE, GREY, LIME = '#f2f6fb', '#a6b8cb', '#c1f477'
 COLORS = {'Next': '#b9c7dc', 'Active': '#ffb374', 'Tested': '#86caff', 'Delivered': LIME}
 FONT = 'Segoe UI'
+VERSION = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9]+)?')
 
 
 def read(path):
     return path.read_text(encoding='utf-8-sig')
+
+
+def playable_version(log):
+    """Only the release heading identifies the playable, even during a new export."""
+    headings = [line for line in log.splitlines() if line.startswith('## Current playable')]
+    if len(headings) != 1:
+        return ''
+    version = headings[0].removeprefix('## Current playable · Kiln FPV ')
+    return version if VERSION.fullmatch(version) else ''
+
+
+def playable_folder(base, version):
+    if not VERSION.fullmatch(version) or not base.is_absolute() or base.drive.startswith('\\'):
+        return None
+    play = base / 'Play'
+    folder = play / version
+    try:
+        # Inspect each component before descending. Reject junctions and file
+        # links as well as empty folders left by an unfinished promotion.
+        for path, kind in ((play, stat.S_ISDIR), (folder, stat.S_ISDIR),
+                           (folder/'Kiln.exe', stat.S_ISREG)):
+            info = path.lstat()
+            if not kind(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                return None
+    except OSError:
+        return None
+    return folder
 
 
 def report(base, args):
@@ -201,7 +230,7 @@ class Desk(tk.Tk):
             cloud = self.cloud
             sig = (sources,reports,recent,[(p,p.stat().st_mtime_ns) for p in [board,ledger,*files]],
                    cloud,int(time.time()/30))
-            if sig != self.signature:
+            if sig != self.signature or self.playable != playable_folder(self.base, self.version):
                 b = json.loads(read(board))
                 log = read(ledger)
                 remote,self.branches,self.connection,self.synced = cloud
@@ -220,7 +249,8 @@ class Desk(tk.Tk):
                     except (ValueError, KeyError, TypeError):
                         self.ideas.append((path.name,'Check the local JSON file.','Unreadable','',''))
                 self.b, self.log = b, log
-                self.version = next(iter(re.findall(r'Current playable.*?(\d+\.\d+\.\d+)', log)), 'See ledger')
+                self.version = playable_version(log)
+                self.playable = playable_folder(self.base, self.version)
                 self.stale = latest_heading(log) != b['checkpoint']
                 self.signature = sig
                 self.draw()
@@ -258,6 +288,34 @@ class Desk(tk.Tk):
         self.c.yview_moveto(0)
         self.draw()
 
+    def reveal_build(self, version):
+        # A new ledger or a moved release can arrive between draws.
+        try:
+            if playable_version(read(self.base/'Build-Status.md')) == version:
+                folder = playable_folder(self.base, version)
+                if folder:
+                    os.startfile(str(folder), 'explore')
+                    return
+        except (OSError, UnicodeError):
+            pass
+        messagebox.showinfo('Playable build', 'Could not open the local build folder. Check the build ledger.',
+                            parent=self)
+
+    def build_tile(self):
+        if self.playable:
+            tile = self.box(42,94,165,86,'#223c34')
+        self.label(54,111,'PLAYABLE',12,GREY,True)
+        if len(self.version) > 10:
+            self.fit(54,137,self.version,142)
+        else:
+            self.label(54,137,self.version or 'See ledger',23,WHITE,True)
+        if self.playable:
+            self.label(54,163,'Open game folder',14,LIME,True)
+            self.label(195,163,'→',16,LIME,True,'e')
+            self.link(tile, lambda v=self.version:self.reveal_build(v), '#315342')
+        else:
+            self.label(54,163,'No local build',14,GREY)
+
     def draw(self, event=None):
         if not self.signature:
             return
@@ -282,8 +340,7 @@ class Desk(tk.Tk):
         self.link(a,lambda:self.detail('Build ledger',self.log))
         self.box(32,85,w,104)
         n = b['delivered']
-        self.label(54,112,'PLAYABLE',12,GREY,True)
-        self.label(54,151,self.version,26,WHITE,True)
+        self.build_tile()
         self.label(223,112,f'STAGES DELIVERED     {n} / 6',12,GREY,True)
         step = (w-520)/6
         for i in range(6):

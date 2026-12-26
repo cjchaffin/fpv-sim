@@ -195,8 +195,8 @@ func home():
 			2:metric(xx,flybot+34,"INPUT",("USB radio" if sim.radio_active else "Radio offline") if g.input=="radio" else "Keyboard","Open radio setup" if not sim.radio_active else str(sim.rx.name),width-14)
 			3:
 				var offline=a.controller=="firmware" and sim.fc.available and not sim.fc.active
-				var title_text="Offline" if offline else ("Betaflight" if sim.fc.active else "Acro")
-				var info="Open Controller to recover" if offline else ("2025.12  /  SimITL" if sim.fc.active else "Independent rates")
+				var title_text="Offline" if offline else ("Betaflight" if sim.fc.active else "Kiln Acro")
+				var info="Open Controller to recover" if offline else ("2025.12  /  SimITL" if sim.fc.active else "Actual Rates")
 				metric(xx,flybot+34,"FLIGHT CONTROLLER",title_text,info,width-14)
 	label("KILN   /   "+sim.BUILD+"     •     DEVELOPMENT BUILD",67,h-24,14,Color("d7c8bc"),MONO)
 	label("M    Launch map & demos       /       ←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
@@ -399,7 +399,9 @@ func flight():
 	if g.osd and not sim.fc.active:
 		tile(43,35,155,44,Color("0a111397"))
 		label("%.2f V"%s.volts,58,65,24,WHITE if s.volts>21. else AMBER,MONO)
-		label("ACRO",w-47,65,24,WHITE,MONO,2)
+		var acro_y=68 if g.fps else 35
+		tile(w-145,acro_y,102,44,Color("0a111397"))
+		label("ACRO",w-65,acro_y+30,24,WHITE,MONO,2)
 	if sim.page=="flight" and s.armed and not sim.pending_hold:
 		var warning=sim.Boundary.cue(s.p,s.v)
 		if warning!="":
@@ -408,9 +410,12 @@ func flight():
 			label(warning,w*.5,top+27,18,AMBER,MONO,1,420)
 	if g.sticks:
 		var v=live.sticks
+		# Match the sensor's lower edge on letterboxed windows. The last
+		# firmware rows contain current and the flight timer.
+		var picture_bottom=h-.5*maxf(0.,h-w*(9./16. if sim.spec.hd else .75))
 		for i in 2:
 			var x=99 if i==0 else w-99
-			var y=h-205
+			var y=picture_bottom-205
 			var p=Vector2(x,y)
 			tile(x-49,y-49,98,98,Color("1015155f"))
 			draw_rect(Rect2(x-49,y-49,98,98),Color("e0efed99"),false,1.5,true)
@@ -429,10 +434,12 @@ func flight():
 		tile(x,y,4,94,LIME)
 		var heading=live.status
 		if live.ready:heading="Switch arm ON" if live.bound else "Press F to arm"
+		elif not sim.radio_active and not live.armed:
+			heading="Release Space to lower throttle" if live.sticks.w>.05 else "Release the flight keys"
 		if sim.pending_hold:heading="Resume   /   "+heading
 		elif live.armed and not s.armed:heading="Arming   /   "+s.status
 		label(heading,w*.5,y+38,29,LIME,BOLD,1,660)
-		var sub="Radio   •   Direct throttle     /     R reset     /     Esc pause" if sim.radio_active else "Space lift   •   W S pitch   •   A D roll   •   Q E yaw   •   Esc pause"
+		var sub="Radio   •   Direct throttle     /     R reset     /     Esc pause" if sim.radio_active else "W S pitch   •   A D roll   •   Q E yaw   •   R reset   •   Esc pause"
 		label(sub,w*.5,y+72,19,WHITE,BODY,1)
 	elif not sim.radio_active and not sim.lifting:
 		tile(w*.5-183,h-112,366,50,DARK)
@@ -474,9 +481,11 @@ func _draw():
 			y=137
 			width=560
 		elif sim.page=="fc":
-			# Keep status away from Save, Revert and the import pager.
-			y=196
-			center=65+width*.5
+			# Keep status between the heading and App button. Reserve the
+			# bottom edge for the import pager and Save / Revert.
+			y=147
+			width=minf(690.,w-935.)
+			center=w-390.-width*.5
 		tile(center-width*.5,y,width,49,Color("291f1af5"))
 		label(sim.note,center,y+31,19,LIME,BOLD,1,width-26)
 	var over=false

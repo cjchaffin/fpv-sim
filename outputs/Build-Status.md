@@ -1,8 +1,35 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.4.0
+## Current playable · Kiln FPV 0.4.1
+
+[Build from source](../docs/Building.md) · [Flight report](../docs/Release.md) · [Dashboard](Open%20Dashboard.cmd)
+
+**Local installation only** · [Run Win64](Play/0.4.1/Kiln.exe) · [Pilot card](Play/0.4.1/Flight%20card.txt) · [Three flights](Footage/Northbank-0.4.1.mp4) · [Screenshots](Previews/0.4.1/) · [Checksums](Play/0.4.1/Checksums.sha256)
+
+### 2026-12-26 05:15 UTC · Northbank 0.4.1 delivered
+
+Stages 0 through 5 are complete for the first five-inch Windows release. Close earlier versions before launching. From the hangar use **M** and press **1**, **2** or **3**. Try Dispatch roll, press **Tab** for half speed, then **Enter** to start from the pad with your own quad. [The pilot guide](../docs/Northbank.md) covers all 11 launch points. The dashboard now opens the current game folder. Public checkouts contain source and docs only.
+
+- Delivered `kiln-041-c` as 0.4.1 with pack digest prefix `cc9fd6037f2143b9`. Retained 0.2.0, 0.3.0 and 0.4.0. Rechecked all 32 files and the installed executable with disposable pilot data and a Windows-only search path. The native controller, 205 site probes, 11 pads and audio flight passed. Windowed reset took 50.6 ms. The staged copy passed 133 line checks, 106 setup and restart checks and 12 video checks. The official App saved roll, warning voltage and profile visibility. Wait for **OSD settings saved**.
+- The three replays had no airborne contacts across 53,150 native ticks. At 1080p High, the default cap held 165 fps on each route. No timed frame exceeded 16.67 ms across 15 samples covering Low, High and Ultra. Screenshot writes still stall the automated drive. The 53.15 s local flight reel decoded to 3,189 frames. See the [full report and commands](../docs/Release.md), [catalog](../docs/Catalog.md), [provenance](../docs/Provenance.md) and [known issues](../docs/Known-Issues.md).
+- The first App layout test disconnected before the last write. A complete save and restart passed. The final candidate also fixes backup replacement after a failed rename, tall-window telemetry overlap and embedded host build paths. The packaged pilot card explains USB rescan and calibration. Physical Tango 2 behavior, measured latency and actual quad handling remain unverified. A focus-loss message can briefly persist after a quick resume.
+- Next, review the 0.4.1 source against public base `1f2a560` on its own pull request. The two independent dashboard reporting checks passed. Keep the dashboard branch separate. Tideway Docks, Meridian Plaza and Red Mesa are under test for 0.4.2-maps. A later source change corrects the resume and radio messages. Those changes are outside this package. Test the four-location UI, check the map export independently and retain both releases.
+
+## Earlier playable · Kiln FPV 0.4.0
 
 [Run Win64](Play/0.4.0/Kiln.exe) · [Pilot card](Play/0.4.0/Flight%20card.txt) · [Checksums](Play/0.4.0/Checksums.sha256) · [Launch guide](../docs/Northbank.md) · [Dashboard](Open%20Dashboard.cmd)
+
+### 2026-12-26 04:52 UTC · Route readability and save recovery
+
+0.4.0 remains the playable. The first 0.4.1 export passed 133 route checks, 41 setup checks plus 65 on restart and 12 video checks. Native menu tours ran at 1920×1080, 1440×1080 and 2520×1080. The verified site has 760,726 triangles, including 425,480 solid. The four regenerated scenery products matched byte for byte. The terrain join in Tower dive fell from 32.2 to 3.56 brightness levels out of 255 in the sampled image. The verbose line test reported loader notices and no retained mixer objects.
+
+- The integrated host passed 373 radio, 124 offline controller and 220 save recovery checks. The staged executable refused 23 unsafe test starts and accepted a correctly isolated one. None of the 120 synthetic files changed. Input replay passed 280,500 scheduled ticks and 25,500 more after warm resets. The holdout tool detected injected timing and voltage offsets in synthetic data.
+- The public 0.4.0 checkout rebuilt using both cached dependencies and fresh downloads. See [Building](../docs/Building.md). Public main was at 1f2a560. Both dashboard reports were tested. Keep future reviewed changes on a topic branch for pull request review.
+- The 4:3 HD stick displays covered two telemetry values. A blocked final Windows rename could replace the older backup. The first candidate also retained four build path strings in native diagnostics. A second candidate will include fixes for all three, clearer import status and measurement of replay clock clamps. Verify upgrade and recovery, repeat the packaged tests, exercise the official App, inspect moving footage and record benchmark timings before promotion.
+
+### 2026-12-26 04:42 UTC · Actual Rates labels
+
+0.4.1 source only. The hangar and controller screen now identify Kiln Acro and its Actual Rates profile. The two controllers store settings separately. Flight math and saves are unchanged. Headless Godot 4.8 matched 3,003 graph samples to the Betaflight formula with synthetic settings. Check both controller labels in the next staged Windows build.
 
 ### 2026-12-26 04:30 UTC · Third playable on Windows
 

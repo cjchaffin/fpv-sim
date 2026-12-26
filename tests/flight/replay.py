@@ -79,6 +79,8 @@ def verify_record(path):
         with path.open(encoding="utf-8", newline="") as log:
             rows = csv.DictReader(log)
             times = {name: 0 for name in TRACES}
+            rpm_peak = [0.] * 4
+            largest_setpoint = 0.
             for event in csv.DictReader(trace):
                 name = event["trace"]
                 for _ in range(int(event["duration_ms"])):
@@ -87,10 +89,19 @@ def verify_record(path):
                     check(r["trace"] == name and r["phase"] == event["segment"]
                           and int(r["tick"]) == times[name] and int(r["drops"]) == 0,
                           "Missing or out-of-order samples")
+                    for j, pos in enumerate(("rr", "fr", "rl", "fl")):
+                        rpm = float(r["rpm_" + pos])
+                        check(math.isfinite(rpm) and rpm >= 0., "Invalid mechanical rotor speed")
+                        rpm_peak[j] = max(rpm_peak[j], rpm)
+                    for axis in ("roll", "pitch", "yaw"):
+                        command = float(r[f"setpoint_{axis}_dps"])
+                        check(math.isfinite(command), "Invalid firmware rate setpoint")
+                        largest_setpoint = max(largest_setpoint, abs(command))
                     for axis, key in zip("rpyt", ("roll", "pitch", "yaw", "throttle")):
                         check(abs(float(r[axis]) - float(event[key])) < 1e-6,
                               "Different input reached the host")
             check(times == TRACES and next(rows, None) is None, "Recording length")
+            check(min(rpm_peak) > 1000. and largest_setpoint > 1., "Missing RPM or rate signal")
 
 
 def frame_ticks(fps, duration):

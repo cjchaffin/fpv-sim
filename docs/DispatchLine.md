@@ -1,6 +1,6 @@
 # Dispatch roll
 
-The 23.20-second [stick recording](../game/lines/DispatchRun.gd) starts at the [Dispatch hall](Dispatch.md) pad, facing north. Fly low through D02, turn right under the sorting bridge and follow the cross aisle east. Climb while turning right again. The broken upper window above D05 leads back outside. Clear the awning, roll right and sweep west across the court. Turn north to thread the open trailer into D03. Brake beyond the sorter and finish looking toward tower 12.
+The 23.20-second [stick recording](../game/lines/DispatchRun.gd) starts at the [Dispatch hall](Dispatch.md) pad, facing north. Fly low through D02, turn right under the sorting bridge and follow the cross aisle east. Climb while turning right again. The broken upper window above D05 leads back outside. Clear the awning, roll right and sweep west across the court. Turn north to thread the open trailer into D03. Brake beyond the sorter by the spiral chute at the base of tower 12.
 
 ## Measured line
 

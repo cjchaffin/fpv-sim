@@ -15,8 +15,6 @@ const MATERIALS={
 	"clad":["worn_corrugated_iron",2.75,1.85,.24,.88,.93,.50],
 	"plate":["metal_plate",1.12,1.45,.47,.8,.61,.55],
 	"red":["rusty_painted_metal",2.7,1.6,.18,.72,.61,.18],
-	"grass":["leafy_grass",3.88,1.05,0,.81,.82,.11],
-	"wild":["aerial_grass_rock",34.,.9,0.,.69,.73,.1],
 }
 var meta:Dictionary
 var mats:Dictionary={}
@@ -52,6 +50,10 @@ func read_lighting():
 	return true
 
 func material(key:String):
+	# Mesh and collision groups stay separate. The overlapping apron, lip
+	# and visual hills all sample the same terrain in world metres.
+	if key in ["grass","wild"]:
+		key="yard"
 	if mats.has(key):
 		return mats[key]
 	var m
@@ -69,11 +71,12 @@ func material(key:String):
 		var sheet=Image.create_from_data(n,n,false,Image.FORMAT_RGBA8,file.get_buffer(4*n*n))
 		sheet.generate_mipmaps()
 		m.set_shader_parameter("grade",ImageTexture.create_from_image(sheet))
-		var names=["worn_asphalt","damaged_concrete_floor_02","leafy_grass","cracked_concrete"]
-		var ids=["asphalt","slab","meadow","split"]
+		var names=["worn_asphalt","damaged_concrete_floor_02","leafy_grass","cracked_concrete","aerial_grass_rock"]
+		var ids=["asphalt","slab","meadow","split","ridge"]
 		for j in names.size():
 			for channel in ["diff","nor_gl"]:
 				m.set_shader_parameter(ids[j]+"_"+channel,load("res://surface/"+names[j]+"_"+channel+"_1k.jpg"))
+		m.set_shader_parameter("ridge_arm",preload("res://surface/aerial_grass_rock_arm_1k.jpg"))
 	elif key=="canopy":
 		m=ShaderMaterial.new()
 		m.shader=load("res://site/Canopy.gdshader")

@@ -6,14 +6,15 @@ const RUNS=[preload("res://lines/TurbineRun.gd"),preload("res://lines/CoolingDiv
 const NAMES=["Turbine loop","Tower dive","Dispatch roll"]
 const CALLOUTS=[
 	[[0,"Lift and pitch forward"],[1800,"Stay under the crane"],[6160,"Line up the pipe rack"],[8940,"Pull back and add power"],[9600,"Cut and coast inverted"],[12040,"Catch the dive"],[13500,"Level out over the road"]],
-	[[0,"Climb off the apron"],[3380,"Set the entry above the rim"],[5350,"Pitch the nose down"],[7500,"Hold the dive through the throat"],[11650,"Look for the far opening"],[12250,"Catch before the basin"],[13550,"Exit between the supports"]],
-	[[0,"Line up with D02"],[2600,"Duck under the sorting bridge"],[4140,"Bank right into the cross aisle"],[7070,"Climb toward bay five"],[9870,"Thread the broken window"],[12760,"Roll over the loading court"],[14100,"Swing back toward the trailer"],[17400,"Hold the D03 tunnel"],[19950,"Brake and face tower 12"]]
+	[[0,"Climb off the apron"],[3380,"Set the entry above the rim"],[5350,"Pitch the nose down"],[7450,"Keep the throat centred"],[9450,"Line up between the racks"],[11350,"Pull back and catch the dive"],[12650,"Exit between the supports"],[13800,"Level before the trees"]],
+	[[0,"Line up with D02"],[2600,"Duck under the sorting bridge"],[4140,"Bank right into the cross aisle"],[7070,"Climb toward bay five"],[9870,"Thread the broken window"],[12760,"Roll over the loading court"],[14100,"Swing back toward the trailer"],[17400,"Hold the D03 tunnel"],[19950,"Brake by the spiral chute"]]
 ]
 var sim
 var run
 var index=0
 var tick=0
 var remainder=0.
+var clamped_us=0
 var paused=false
 var closed=true
 var slow=false
@@ -78,6 +79,7 @@ func restart():
 	problem=""
 	tick=0
 	remainder=0.
+	clamped_us=0
 	frozen=false
 	paused=false
 	if sim.page=="demo":
@@ -111,6 +113,9 @@ func play_pause():
 
 func process(dt):
 	if paused or frozen:return
+	# Input blocks are shorter than the native scheduler's backlog limit.
+	# Record any discarded wall time before the demo splits them.
+	if dt>.1:clamped_us+=roundi((dt-.1)*1000000.)
 	remainder+=minf(dt,.1)*(500. if slow else 1000.)
 	var steps=floori(remainder)
 	remainder-=steps

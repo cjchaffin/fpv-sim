@@ -289,6 +289,9 @@ func tune_script():
 func save():
 	if not dirty or sim.fc.port:return
 	last_error=""
+	if not sim.saves.allow_write:
+		sim.notify("Hangar is read only. Revert to leave.")
+		return
 	if sim.fc.active:
 		var script=tune_script() if tab=="rates" else "set osd_vbat_pos = %d\nset vbat_warning_cell_voltage = %d"%[volts,warn]
 		if script!="":
@@ -297,11 +300,28 @@ func save():
 				sim.notify(result.status)
 				return
 			sim.fc=result
+		# The controller has already committed its own image. Keep the
+		# notification accurate if writing the hangar metadata fails.
+		if not sim.saves.store():
+			snapshot()
+			sim.notify("Controller saved. Could not update the hangar.")
+			return
 	else:
+		# Local rates and the aircraft live in the same JSON. Keep both
+		# the old live rates and the draft available until it is durable.
+		var old_center=sim.aircraft.center.duplicate()
+		var old_rates=sim.aircraft.rates.duplicate()
+		var old_expo=sim.aircraft.expo.duplicate()
 		for i in 3:
 			sim.aircraft.center[i]=edit[i][0]
 			sim.aircraft.rates[i]=edit[i][1]
 			sim.aircraft.expo[i]=edit[i][2]
+		if not sim.saves.store():
+			sim.aircraft.center=old_center
+			sim.aircraft.rates=old_rates
+			sim.aircraft.expo=old_expo
+			sim.notify("Could not save rates. Retry Save or choose Revert.")
+			return
 		sim.rebuild()
 	snapshot()
 	sim.notify("Saved to "+sim.aircraft.name+".")
@@ -334,7 +354,9 @@ func press(id):
 		return
 	match id:
 		"save":save()
-		"undo":snapshot()
+		"undo":
+			snapshot()
+			sim.note=""
 		"plug":start_link()
 		"launch":sim.deck.glass.open_window(sim)
 		"discard":

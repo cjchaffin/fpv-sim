@@ -3,12 +3,12 @@ const Flights=preload("res://FlightDemo.gd")
 ## The overview and preview render the same scene the pilot flies. Both
 ## cameras draw once on demand and stay inactive during regular flight.
 const PADS={
-	"apron":["OPEN APPROACH","Thread the turbine hall below the hook.","Climb over the pipes on the far side."],
-	"boilers":["PIPE RACKS","Skim under two rows of pipes, then","rise between the hoppers and stacks."],
-	"silos":["VERTICAL DIVE","Climb to the open rim of silo 06.","Drop through and find the low exit."],
+	"apron":["OPEN APPROACH","Stay low under the hook and pipe rack.","Pull up after the rack for a loop."],
+	"boilers":["PIPE RACKS","Skim under two rows of pipes, then","edge right between hoppers 3 and 2."],
+	"silos":["VERTICAL DIVE","Dive silo 06. Take the low south exit","and ease left between tanks 01 and 02."],
 	"inside":["INDOOR","Fly over a turbine and through a","broken window or a missing roof panel."],
 	"field":["OPEN SPACE","Use the straight to check hover, roll","reversal and a low throttle catch."],
-	"roof":["ROOFTOP","Take a short drop past a truss and","follow the overhead crane to daylight."],
+	"roof":["ROOFTOP","Aim west at the nearest roof opening.","Drop through its centre past the crane."],
 	"rail":["FREIGHT YARD","Follow the tracks past the freight cars.","Hook back around the crane bridge."],
 	"east":["EAST MILL","Line up a bay in the rolling mill.","Trace the steelwork high into the roof."],
 	"cooling":["VERTICAL DIVE","Go above the striped rim, drop inside","and exit between the concrete piers."],
@@ -141,11 +141,17 @@ func draw(d):
 	for i in slots:
 		var top=bot+5.-52.*(slots-i)
 		var on=d.hit(right,top,width,47,"play/"+str(i))
+		var start_pad=0
+		for j in entries.size():
+			if entries[j][0]==Flights.RUNS[i].PAD:
+				start_pad=j+1
+				break
 		d.tile(right,top,width,47,Color("ffffff38") if on else Color("ffffff17"))
-		d.draw_colored_polygon(PackedVector2Array([Vector2(right+20,top+16),Vector2(right+20,top+31),Vector2(right+32,top+23.5)]),d.LIME)
-		d.label(Flights.NAMES[i],right+49,top+31,21,d.WHITE,d.BOLD,0,width-145)
-		d.label("%.1f s"%(Flights.RUNS[i].DURATION_MS*.001),right+width-18,top+30,16,d.MUTED,d.MONO,2)
-	d.label("↑  ↓    Select a launch point      /      Click a pin on the map      /      M    Back",66,d.h-22,15,d.MUTED,d.MONO)
+		d.surface(Rect2(right+12,top+11,25,25),d.LIME,6)
+		d.label(str(i+1),right+24,top+29,16,d.INK,d.MONO,1)
+		d.label(Flights.NAMES[i],right+49,top+31,21,d.WHITE,d.BOLD,0,width-218)
+		d.label("PAD %02d  ·  %.1f s"%[start_pad,Flights.RUNS[i].DURATION_MS*.001],right+width-15,top+30,15,d.MUTED,d.MONO,2)
+	d.label("↑  ↓    Select a pad      /      Click a pin      /      1  2  3    Watch a line      /      M    Back",66,d.h-22,15,d.MUTED,d.MONO)
 	d.label("EAST  %+.1f m     NORTH  %+.1f m"%[pad[2],-pad[4]],d.w-66,d.h-22,15,d.MUTED,d.MONO,2)
 
 func preview_map(d,entries,chosen):

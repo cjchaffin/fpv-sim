@@ -19,7 +19,7 @@ const LABELS := {
 	"gps": "GPS",
 	"action_cam": "Action camera",
 	"accessory": "Accessories",
-	"radio": "Radio",
+	"radio": "Radio model",
 	"goggles": "Goggles",
 	"ballast": "CG ballast",
 }

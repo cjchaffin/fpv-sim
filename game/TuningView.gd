@@ -15,9 +15,9 @@ static func draw(d):
 	if fc.active and t.app and t.tab!="app":
 		d.button(d.w-365,143,300,56,"t/launch","Open Betaflight App  ↗",true)
 	d.label("ACTIVE CONTROLLER",66,y+2,15,d.MUTED,d.MONO)
-	d.label("Betaflight" if fc.active else ("Offline" if sim.aircraft.controller=="firmware" else "Independent Acro"),65,y+46,42,d.WHITE,d.TITLE)
-	d.label("2025.12   /   SimITL" if fc.active else ("Check this aircraft’s save." if sim.aircraft.controller=="firmware" else "Built-in Actual rates"),67,y+82,19,d.MUTED)
-	d.button(66,y+109,372,47,"controller","Switch to independent Acro" if sim.aircraft.controller=="firmware" else "Switch to Betaflight",false,fc.port!=0 or not fc.available)
+	d.label("Betaflight" if fc.active else ("Offline" if sim.aircraft.controller=="firmware" else "Kiln Acro"),65,y+46,42,d.WHITE,d.TITLE)
+	d.label("2025.12   /   SimITL" if fc.active else ("Check this aircraft’s save." if sim.aircraft.controller=="firmware" else "Actual Rates · Separate from Betaflight"),67,y+82,19,d.MUTED)
+	d.button(66,y+109,372,47,"controller","Switch to Kiln Acro" if sim.aircraft.controller=="firmware" else "Switch to Betaflight",false,fc.port!=0 or not fc.available)
 	d.line(66,y+188,438,y+188)
 	for i in 4:
 		var item=["rates","osd","import","app"][i]
@@ -65,13 +65,13 @@ static func rate(t,i,u):
 
 static func rates(d,t,x,y,wide):
 	var fc=t.sim.fc
-	d.marker(x,y+2,t.mode_label.to_upper()+" RATES    /    "+("PROFILE %02d"%(fc.rate_profile+1) if fc.active else "LOCAL"))
+	d.marker(x,y+2,t.mode_label.to_upper()+" RATES    /    "+("PROFILE %02d"%(fc.rate_profile+1) if fc.active else "KILN ACRO"))
 	if t.family not in [0,3]:
 		d.label("Edit this family in the Betaflight App.",x,y+90,31,d.WHITE,d.TITLE)
 		return
 	var span=(wide-142)/3.
 	for j in 3:
-		d.label((["Center °/s","Maximum °/s","Expo"] if t.family==3 else ["RC rate","Super rate","Expo"])[j],x+131+span*(j+.5),y+53,18,d.MUTED,d.BOLD,1)
+		d.label((["Center Sens. °/s","Max Rate °/s","Expo"] if t.family==3 else ["RC rate","Super rate","Expo"])[j],x+131+span*(j+.5),y+53,18,d.MUTED,d.BOLD,1)
 	for i in 3:
 		var row=y+100+i*65
 		d.line(x,row+32,x+wide,row+32)
@@ -153,7 +153,8 @@ static func osd(d,t,x,y,wide):
 	d.label("Click the grid to move pack voltage. The outline shows the new position.",x,y+497,19,d.MUTED,d.BODY,0,wide)
 
 static func imports(d,t,x,y,wide):
-	d.marker(x,y+2,"PREVIEW    /    VIRTUAL SETTINGS ONLY")
+	var phase="PREVIEW" if t.allowed else ("IMPORT REPORT" if t.summary!="" else "IMPORT")
+	d.marker(x,y+2,phase+"    /    VIRTUAL SETTINGS ONLY")
 	if t.allowed:
 		d.button(x,y+27,222,49,"t/discard","Discard preview")
 		d.label("Review the changes below. Apply creates a separate aircraft.",x+250,y+58,18,d.MUTED,d.BODY,0,wide-250)
@@ -188,10 +189,10 @@ static func link(d,t,x,y,wide):
 	d.marker(x,y+2,"LOCAL CONFIGURATOR    /    VIRTUAL MSP")
 	d.label(("Connected" if fc.clients else "Listening") if online else "Link closed",x,y+87,63,d.LIME if online else d.WHITE,d.TITLE)
 	d.label("ws://127.0.0.1:5761",x,y+136,25,d.WHITE,d.MONO)
-	d.button(x+344,y+173,226,57,"t/plug","Close link" if online else "Start link")
-	d.button(x,y+173,326,57,"t/launch","Open Betaflight App  ↗",true,not t.app)
+	d.button(x+344,y+173,226,57,"t/plug","Close link" if online else "Start link only")
+	d.button(x,y+173,326,57,"t/launch","App connected" if fc.clients else "Open Betaflight App  ↗",true,not t.app or fc.clients>0)
 	d.line(x,y+270,x+wide,y+270)
-	var rows=["Open the App to start the virtual link in a separate browser window.","If prompted, connect to the prefilled virtual address above.","Save in the App, disconnect, then close the link to return to flight.","This aircraft uses a private virtual controller. Leaving this page closes the link."]
+	var rows=["Open the App to start the virtual link in a separate browser window.","Use the prefilled address above. Leave real flight controllers unplugged.","Save in the App, disconnect, then use Close link here in Kiln.","The link stays open if you close only the browser. Leaving this page closes it."]
 	for i in 4:
 		d.label("0"+str(i+1),x,y+320+44*i,18,d.LIME,d.MONO)
 		d.label(rows[i],x+51,y+320+44*i,21,d.WHITE if i<3 else d.MUTED,d.BODY,0,wide-56)

@@ -5,35 +5,47 @@ Start Kiln.exe in this folder. Keep the DLLs, Kiln.pck, Betaflight-App.zip
 and Licenses together. No editor or install needed. Close earlier versions
 first. All versions on this PC share %APPDATA%\KilnFPV. Builds from 0.4
 onward block a second writer. Older versions cannot check for one.
+To back up your aircraft and tunes, close Kiln and copy the whole
+%APPDATA%\KilnFPV folder, including its backups.
 
 FLY NOW
 
-Free flight → Turbine apron → Enter. Hold roll, pitch and yaw centered
-with throttle low. When ready, press F to arm. If you bound an arm switch,
-use OFF → ON instead. F can always disarm. Tap Space to lift on keyboard.
-On a transmitter, slowly raise the throttle yourself.
+Free flight → Turbine apron → Enter.
+Keyboard   Release flight keys. When prompted, press F to arm. Wait for
+           “Tap Space to lift off”, then tap Space.
+Radio      Center roll, pitch and yaw with throttle low. When ready, use
+           OFF → ON on a bound arm switch or F if unbound. Raise throttle
+           slowly. F can always disarm.
 R resets at the selected pad with a fresh pack. Esc pauses or resumes.
-After a pause, rearm from low throttle. After signal loss, rescan in Radio.
+After a pause, rearm from low throttle, then tap Space or raise throttle.
 Acro holds your bank. Use opposite stick to level.
 
 Keyboard   W/S pitch, A/D roll, Q/E yaw. Shift reduces sensitivity.
-           Space climbs, Ctrl descends, X cuts throttle. After lifting,
-           released throttle returns near estimated hover.
+           Space climbs, Ctrl descends. Hold X for zero throttle. After
+           lifting, releasing the keys restores estimated hover power.
+           F disarms.
 View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
 Hangar     Left/right changes pad. M map, B Workbench, R Radio.
 Limits     Turn back at an edge warning. Crossing resets you at your pad.
 
 RADIO
 
-Select USB joystick mode on the transmitter. Choose the device whose bars
-move with the sticks. Leave the arm switch off. Radio → Start calibration.
+For Tango 2, use a USB data cable and select joystick mode. In Radio,
+click Rescan, then Next device if needed until all four axes follow your
+sticks. Leave the arm switch off. Select Start calibration.
 Hold both sticks centered, including throttle, for 2 seconds until the bar
 fills. Follow the eight prompts, holding each end for 2 seconds. After
 throttle down, keep it low. The last hold saves and selects the radio.
 Click Reset calibration to start over. Cancel restores your previous setup.
 If travel is short, hold that end and press Enter to capture it manually.
-Check all directions. For an optional arm switch, Record off, move the
-switch on, Bind on, then switch off before flying.
+Check THR from 0 to 100% and positive forward pitch, right roll and right
+yaw under the raw bars. A completed calibration replaces the previous one
+across all aircraft and clears the arm binding. To bind it again, select
+Record off, move the switch on, select Bind on, then switch off. A middle
+position disarms but does not count as OFF for rearming.
+
+A detected USB disconnect freezes flight. Reconnect, open Radio setup and
+click Rescan, or choose Use keyboard. Opening setup resets the flight.
 
 FIND A LINE
 
@@ -41,14 +53,17 @@ Press M from Free flight. Choose one of 11 pins or use the arrows.
 The scout view shows the approach. Enter starts on the ground.
 
 Watch a line plays a stock K5 through the flight controller and physics.
-Space pauses or resumes, Tab halves speed, R restarts, V hides the guide,
-H toggles the OSD and I toggles sticks. Esc returns to the map. Enter
-puts your own aircraft on that pad, disarmed, ready for a fresh attempt.
+On the map, press 1, 2 or 3 to watch the matching flight below.
+Space pauses, resumes or replays a finished line. Tab toggles half speed.
+R restarts. V hides the guide during playback. H toggles the OSD and I
+toggles sticks. Esc returns to the map. Enter puts your own aircraft
+on that pad, disarmed, ready for a fresh attempt.
 
-Turbine loop   Fly under the crane, then loop the pipes behind the hall.
-Tower dive     Clear the striped rim, drop inside and catch before the basin.
-Dispatch roll  Enter D02 low, climb out through D05 and roll over the yard.
-               Turn back through the empty D03 trailer toward the sorting hall.
+1  Turbine loop   Pass under the crane, then loop the pipes behind the hall.
+2  Tower dive     Clear the rim and aim between the striped rack edges.
+                  Catch the dive before the basin. Level before the trees.
+3  Dispatch roll  Enter D02 low, exit D05 and roll over the loading court.
+                  Return through the D03 trailer and brake by the spiral chute.
 
 YOUR AIRCRAFT
 
@@ -61,20 +76,29 @@ Workbench  Up/down slot, left/right part, PgUp/PgDn aircraft. Shift+arrows
 Rename     Enter saves. Esc cancels. Tab stays in the name field.
 Compare    Left/right reference, Tab estimates or parts, Esc back.
 
-Controller → Rates or OSD & voltage → Save settings. Click or drag battery
-voltage on the grid. Settings switches HD or analog and optional delay.
+Radio selects the input. Controller switches this aircraft between
+Betaflight and Kiln Acro. Each has its own rates. The OSD editor, import
+and App require Betaflight. Close the App link before switching.
+
+Controller → Rates or OSD & voltage → Save settings or Ctrl+S. Choose
+Revert to undo a draft. Click or drag battery voltage on the grid.
+Settings switches HD or analog and optional delay.
 Controller → Import settings → Try example, or drop a copy of a text diff.
-Read the report. Apply to copy creates another aircraft. Unsupported and
+Apply to copy creates another aircraft. Discard preview cancels. Unsupported and
 hardware settings are skipped. Never use simulator settings to fly a real quad.
 
 Controller → Open Betaflight App starts a local link. Use ONLY the prefilled
 simulator address ws://127.0.0.1:5761 and confirm SIMULATOR
 and SimITL. Leave all real flight controllers disconnected. Never choose
-a serial port or flash firmware. Save, disconnect in the App, then Close
-link in Kiln. The App is optional. The game works without the browser.
+a serial port or flash firmware. Save and wait for the App to finish.
+For OSD edits, wait for the Save spinner to stop and “OSD settings saved”.
+This can take several seconds. Disconnect in the App, then use Close link
+in Kiln. The App is optional. The game works without the browser.
 
 If a saved tune is missing or damaged, Controller → Create a clean copy
 keeps the original aircraft and makes a new one with stock settings.
+This needs a writable hangar and a free slot. If full at 32 aircraft,
+try Switch to Kiln Acro in Controller.
 
 This is a development build. The flight model, signal effects and
 component data include estimates. Real transmitter travel, end-to-end

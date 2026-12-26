@@ -75,8 +75,9 @@ func feedback(id,hot):
 func open_window(sim):
 	var t=sim.tuning
 	var app=t.app
-	if sim.page!="fc" or not sim.fc.active or not app:return
+	if sim.page!="fc" or not sim.fc.active or not app or sim.fc.get("clients",0)>0:return
 	if not t.change_tab("app"):return
+	sim.note=""
 	if not sim.fc.port:t.start_link()
 	if not sim.fc.port or app.url=="" or t.last_error!="":return
 	if sim.auto_mode:return
@@ -88,4 +89,5 @@ func open_window(sim):
 			if FileAccess.file_exists(edge) and OS.create_process(edge,["--new-window","--window-size=1280,840",app.url])>0:
 				return
 	if OS.shell_open(app.url)!=OK:
-		sim.notify("Could not open the browser. Close the link or retry.")
+		t.stop_link()
+		sim.notify("Could not open the browser. Link closed. Try again.")

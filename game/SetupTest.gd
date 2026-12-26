@@ -22,9 +22,14 @@ func end(sim):
 	sim.get_tree().quit(0 if failures.is_empty() else 7)
 
 func isolated(sim):
-	var work=sim.out_dir.replace("\\","/").get_base_dir()
-	var path=OS.get_user_data_dir().replace("\\","/")
-	return not sim.out_dir.is_empty() and work.get_file()=="work" and path.begins_with(work+"/")
+	var output=sim.out_dir.replace("\\","/").simplify_path()
+	var work=output.get_base_dir()
+	var path=OS.get_user_data_dir().replace("\\","/").simplify_path()
+	if not output.is_absolute_path() or work.get_file()!="work" or not path.begins_with(work+"/"):return false
+	# run.py can deliberately reuse a named profile for a restart test.
+	# Both that profile and the capture tag must live directly under work.
+	var relative=path.trim_prefix(work+"/").split("/")
+	return relative.size()==3 and relative[0]!="" and relative[1]=="roaming" and relative[2]=="KilnFPV"
 
 func motion(core,expected):
 	core.reset(Vector3(0,40,0),0)
@@ -203,6 +208,7 @@ func write(sim):
 		expect(sim.page=="fc" and sim.fc.active and not sim.fc.port and t.tab=="rates" and t.edit[0][1]==71 and t.dirty,"retain draft on "+id)
 	t.drop(PackedStringArray(["ignore-before-file-access"]))
 	expect(t.dirty and t.tab=="rates" and t.edit[0][1]==71,"file drop keeps existing rate edits")
+	await Inspect.grab(sim,sim.out_dir,"retained-rate")
 	sim.action("t/undo")
 	expect(not t.dirty and t.edit[0][1]==70,"explicit revert of staged rate")
 	sim.action("t/rate_01+")
@@ -226,6 +232,7 @@ func write(sim):
 		expect(sim.page=="fc" and t.tab=="import" and t.allowed and t.text_copy==t.SAMPLE and not sim.fc.port,"preserve preview on "+id)
 	t.drop(PackedStringArray([input]))
 	expect(t.allowed and t.text_copy==t.SAMPLE,"second drop cannot replace pending preview")
+	await Inspect.grab(sim,sim.out_dir,"retained-import")
 	sim.action("t/discard")
 	expect(not t.allowed and t.text_copy=="" and t.report.is_empty(),"discard clears the preview")
 	put(input,(t.SAMPLE+"# NEVER_PRINT_THIS\n").to_utf8_buffer())

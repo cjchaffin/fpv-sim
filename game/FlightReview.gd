@@ -14,9 +14,20 @@ func require(pass_test,why):
 	return pass_test
 
 func finish(sim):
-	print("KILN_LINES ",count," checks ",("PASS" if failures.is_empty() else str(failures)))
+	sim.set_process(false)
+	sim.set_process_input(false)
+	var handle=sim.playback.get_instance_id() if sim.playback else 0
 	sim._stop_sound()
+	sim.player.stream=null
 	sim.core.controller("close","",0)
+	# The mixer retires its queue on an independent audio clock. An elapsed
+	# game timer can include the entire preceding screenshot stall.
+	if handle:
+		var deadline=Time.get_ticks_msec()+500
+		while is_instance_id_valid(handle) and Time.get_ticks_msec()<deadline:
+			await sim.get_tree().process_frame
+		require(not is_instance_id_valid(handle),"released mixer queue")
+	print("KILN_LINES ",count," checks ",("PASS" if failures.is_empty() else str(failures)))
 	sim.get_tree().quit(0 if failures.is_empty() else 1)
 
 func ready(sim):
@@ -24,7 +35,7 @@ func ready(sim):
 
 func test(sim):
 	if not ready(sim):
-		finish(sim)
+		await finish(sim)
 		return
 	var setup=Setup.new()
 	sim.action("fc")
@@ -42,7 +53,7 @@ func test(sim):
 	Pilot.press(KEY_M)
 	await Inspect.grab(sim,sim.out_dir,"select")
 	if not require(sim.page=="map" and sim.map.chart!=null,"map opened"):
-		finish(sim)
+		await finish(sim)
 		return
 	var pads=sim.site.meta.pads
 	for i in pads.size():
@@ -71,7 +82,7 @@ func test(sim):
 				setup.click(sim,target[0].get_center())
 				break
 		if not require(sim.page=="demo" and not stop.closed,"play map flight"):
-			finish(sim)
+			await finish(sim)
 			return
 		require(sim.fc.port==0 and sim.fc.srate.x==70 and sim.spec.grams==670 and sim.spec.hd,"isolated stock controller")
 		require(sim.pilot.latency==false and sim.pilot.sticks,"undelayed flight")
@@ -80,6 +91,9 @@ func test(sim):
 		var held=sim.state.tick
 		stop.process(.1)
 		require(held==sim.state.tick and stop.paused,"pause")
+		if i==0:
+			sim.deck.queue_redraw()
+			await Inspect.grab(sim,sim.out_dir,"replay-paused")
 		Pilot.press(KEY_SPACE)
 		Pilot.press(KEY_TAB)
 		stop.process(.08)
@@ -100,6 +114,11 @@ func test(sim):
 		require(sim.page=="map" and not sim.state.armed and stop.closed,"return disarmed")
 		require(sim.aircraft==original and sim.pilot==globals and not sim.spec.hd and sim.fc.srate.x==71,"pilot restored exactly")
 		require(not digest.is_empty() and FileAccess.get_sha256(path)==digest,"EEPROM unchanged")
+	for i in stop.RUNS.size():
+		Pilot.press(KEY_1+i)
+		require(sim.page=="demo" and stop.index==i and stop.tick==0,"number key starts the matching route")
+		Pilot.press(KEY_ESCAPE)
+		require(sim.page=="map" and sim.aircraft==original and sim.pilot==globals,"shortcut return preserves hangar")
 	sim.action("play/1")
 	stop.advance_to(6900)
 	Pilot.press(KEY_ENTER)
@@ -108,7 +127,7 @@ func test(sim):
 	sim.set_process(true)
 	await Inspect.grab(sim,sim.out_dir,"take-over")
 	await boundary(sim)
-	finish(sim)
+	await finish(sim)
 
 func boundary(sim):
 	sim.set_process(false)
@@ -154,7 +173,7 @@ func summary(samples):
 
 func benchmark(sim):
 	if not ready(sim):
-		finish(sim)
+		await finish(sim)
 		return
 	var quality=2 if "--ultra" in sim.args else (0 if "--low" in sim.args else 1)
 	sim.pilot.quality=quality
@@ -181,6 +200,7 @@ func benchmark(sim):
 		var samples=PackedInt64Array()
 		var previous=0
 		var skips=0
+		var start_tick=0
 		var counters={}
 		var stalls=0
 		var then=Time.get_ticks_usec()
@@ -192,6 +212,7 @@ func benchmark(sim):
 					samples.append(now-previous)
 					if now-previous>100000:stalls+=1
 				else:
+					start_tick=state.tick
 					skips=sim.audio_skips()
 					counters=sim.profile.duplicate()
 				previous=now
@@ -206,6 +227,8 @@ func benchmark(sim):
 		require(row.window==row.drawable,"native resolution")
 		row.skips=sim.audio_skips()-skips
 		row.sim_drops=sim.state.drops
+		row.start_tick=start_tick
+		row.clamped_us=state.clamped_us
 		row.over100=stalls
 		row.final_m=str(sim.state.p)
 		row.contacts=sim.state.contacts
@@ -213,7 +236,7 @@ func benchmark(sim):
 		row.work_us={}
 		for key in counters:row.work_us[key]=sim.profile[key]-counters[key]
 		print("ROUTE ",JSON.stringify(row))
-		require(row.sim_drops==0 and row.contacts==0 and row.over100==0,"controller completion with no clamps or contacts")
+		require(row.sim_drops==0 and row.contacts==0 and row.over100==0 and row.clamped_us==0,"controller completion with no clamps or contacts")
 		row.frame_us=Array(samples)
 		measurement.runs.append(row)
 		state.leave()
@@ -222,4 +245,4 @@ func benchmark(sim):
 	var out=FileAccess.open(sim.out_dir.path_join("benchmark.json"),FileAccess.WRITE)
 	out.store_string(JSON.stringify(measurement))
 	out.close()
-	finish(sim)
+	await finish(sim)

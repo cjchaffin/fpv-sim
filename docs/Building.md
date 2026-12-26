@@ -58,6 +58,8 @@ python -B "$src\tools\bootstrap.py" $work --cache $cache --offline
 
 This still compiles the controller and App from source. The cache needs `engine\editor.zip`, `engine\templates.tpz`, `cpp\.git`, the wheel under `wheels` or a verified pip HTTP-cache copy, the three controller archives under `firmware`, Git objects under `firmware\libfpv` and its five `third_party` checkouts, `bf-app\upstream\.git` and `bf-app\npm-cache\_cacache`. Git fetches committed objects into independent checkouts. npm uses a fresh copy of the cache. Missing inputs or mismatched hashes stop setup.
 
+To test the setup helper itself, run `python -B tests/BootstrapTests.py --scratch $newLocalDirectory` in a checkout. The 19 offline cases use small local repositories and synthetic inputs. They cover incomplete archives, missing objects, partial checkouts, bad digests and the distinction between cached and online setup.
+
 To rebuild only the host and game, supply trusted SHA-256 values from the same verified build for the controller DLL, import library and App ZIP. The cache must contain `firmware\b\bf_flight.dll`, `firmware\b\bf_flight.lib` and `bf-app\Betaflight-App.zip` plus the engine, bindings and wheel inputs. Set the three variables to the expected values from the trusted manifest before running this variant.
 
 ```powershell
@@ -65,6 +67,14 @@ python -B "$src\tools\bootstrap.py" $work --cache $cache --offline --firmware ca
 ```
 
 For a fallback-only build, bootstrap with `--firmware skip --app skip`, omit `--firmware` from the host command and omit `--require-bf` from the smoke check. This variant cannot validate the real controller.
+
+## Reproducing 0.4.0
+
+The [public 0.4.0 source](https://github.com/cjchaffin/fpv-sim/tree/1f2a5603c2cb62a180fc226214f2a45e3602c7cb) was cloned without an account on 26 December 2026 UTC. The working tree remained clean through the starter exercise and the full Windows build. The first test used the above offline cache with four controller build jobs. It compiled the firmware and App again, rebuilt the native host, baked the world, imported a clean game and exported with Godot 4.8. The packaged headless controller and site tests passed with a restricted runtime PATH. The inventory matched 101 inputs, 30 stage files, 186 packed resources and 412 companion ZIP members.
+
+Ten records from the flight smoke test matched those from the delivered build, with wall time and temporary file paths excluded. All four generated site files matched byte for byte. The two native modules and the compressed pack can differ across rebuilds. The rebuilt companion ZIP had SHA-256 `f1cb6f039bc3f819d0f8b2c65fc11b2b277acb66c50688540bcbe4aa07d41289`. The game reads the specific digest built into its own export. Keep each staged set together.
+
+A second run used a new empty work folder and fetched the pinned dependencies online. A restricted compiler process initially exited with Windows status `0xC0000005`. The same sources built successfully in a regular Windows development environment. The packaged checks, inventory, ten telemetry records and four site hashes matched the first exercise. The App ZIP matched too. The rebuilt firmware differed at the binary level. Reset took 39.9 ms in the online build's smoke test. Both tests used one PC. Network throughput, toolchain installation and long paths on another machine remain variables.
 
 ## Rebuild a recorded revision
 
