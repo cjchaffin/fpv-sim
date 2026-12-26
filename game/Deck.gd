@@ -504,7 +504,8 @@ func flight():
 		label("%d FPS"%Engine.get_frames_per_second(),w-40,47,17,LIME,MONO,2)
 	if g.osd and not sim.fc.active:
 		tile(43,35,155,44,Color("0a111397"))
-		label("%.2f V"%s.volts,58,65,24,WHITE if s.volts>21. else AMBER,MONO)
+		var cells:int=int(sim.spec.get("cells",6))
+		label("%.2f V"%s.volts,58,65,24,WHITE if s.volts>3.5*cells else AMBER,MONO)
 		var acro_y=68 if g.fps else 35
 		tile(w-145,acro_y,102,44,Color("0a111397"))
 		label("ACRO",w-65,acro_y+30,24,WHITE,MONO,2)
@@ -585,6 +586,7 @@ func _draw():
 		return
 	if sim.inspection:
 		sim.inspection.draw(self)
+		_draw_trail_status()
 		return
 	spring=glass.update(self)
 	if sim.practice.panel!="":
@@ -642,7 +644,16 @@ func _draw():
 			center=w-390.-width*.5
 		tile(center-width*.5,y,width,49,Color("291f1af5"))
 		label(sim.note,center,y+31,19,LIME,BOLD,1,width-26)
+	_draw_trail_status()
 	_update_pointer()
+
+func _draw_trail_status():
+	# Only the optional Issue #4 tracer sets this; empty in 1.5.0.
+	if sim.trail_status=="" or sim.page not in ["flight","pause"]:return
+	var y=88 if sim.page=="flight" and sim.note!="" else 32
+	if sim.page=="pause":y=h-150
+	tile(w*.5-230,y,460,40,Color("0a1113d8"))
+	label(sim.trail_status,w*.5,y+26,18,LIME,MONO,1,440)
 
 func _update_pointer():
 	var over=false

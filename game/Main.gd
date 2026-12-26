@@ -9,7 +9,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="1.0.0"
+const BUILD="1.5.0"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -28,6 +28,14 @@ const CAPS=[60,90,120,144,165,240,0]
 const WINDS=[0.,2.,5.,9.]
 var saves=Profiles.new()
 var copy_error=""
+var tune_apply_failed=false
+# Optional Issue #4 live flight tracer (Nathan / pinkastronaut00). Loaded only
+# when both trail scripts ship; otherwise every path below is a no-op.
+const TRAIL_CAPTURE_PATH="res://video/TrailCapture.gd"
+const TRAIL_WORLD_PATH="res://video/TrailWorld.gd"
+var trail_clip=null
+var trail_world=null
+var trail_status=""
 var tuning=preload("res://Tuning.gd").new()
 var workshop=preload("res://Workshop.gd").new()
 var map=preload("res://Map.gd").new()
@@ -390,16 +398,20 @@ func rebuild():
 		else:
 			var had_eeprom=FileAccess.file_exists(path.path_join("controller.eeprom"))
 			fc=core.controller("open",path,int(spec.hd))
+			tune_apply_failed=false
 			if fc.ok and fc.active:
 				if not had_eeprom:
 					var tune=Fleet.cli_script(aircraft.get("class_id","freestyle5"))
 					if not tune.is_empty():
 						var applied=core.controller("apply",tune,0)
 						if applied.ok and applied.active:fc=applied
-				aircraft.firmware_seen=true
+						else:tune_apply_failed=true
+				# A failed class tune leaves factory settings; do not record it as installed.
+				if not tune_apply_failed:aircraft.firmware_seen=true
 			else:notify("Controller unavailable. Open Controller for recovery.")
 	reset_craft()
 	preview_view()
+	_trail_prepare()
 
 # A controller must open and any requested changes must take effect before
 # its aircraft is allowed into either generation of the hangar. These calls
@@ -448,7 +460,7 @@ func select_fleet(class_id:String):
 		notify("Could not add "+Fleet.info(key).name+".")
 		return
 	rebuild()
-	if aircraft.controller=="firmware" and not fc.active:
+	if aircraft.controller=="firmware" and (not fc.active or tune_apply_failed):
 		abort_copy()
 		notify("Could not initialize Betaflight profile for "+Fleet.info(key).name+".")
 		return
@@ -472,6 +484,7 @@ func triple(t):
 	return Vector3(t[0],t[1],t[2])
 
 func reset_craft():
+	if trail_clip!=null and trail_clip.recording:_trail_clear()
 	stick_menu.cancel()
 	aux_position=1000
 	# Do not play old motor RPM while the flight controller settles.
@@ -737,6 +750,7 @@ func select_location(index:int):
 	last_pad[location]=pad_index
 	deck.targets.clear()
 	practice.clear_ghost()
+	_trail_clear()
 	if remote_fleet:remote_fleet.clear_all()
 	site.free()
 	site=next
@@ -875,6 +889,7 @@ func flight(dt):
 	if fc.get("active",false) and not sampled.armed:channels=Vector4.ZERO
 	core.tick(dt,channels,sampled.armed,false)
 	state=core.telemetry()
+	_trail_advance()
 	if not Boundary.outside(state.p,World.limit(location)):
 		practice.capture(channels)
 		race.tick_flight(dt)
@@ -978,6 +993,56 @@ func _notification(what):
 		if page=="radio" and rx.calibrating:
 			update_radio("cancel")
 			notify("Focus lost. Calibration canceled.")
+
+func _trail_prepare():
+	if trail_world!=null or studio==null:return
+	if not ResourceLoader.exists(TRAIL_CAPTURE_PATH) or not ResourceLoader.exists(TRAIL_WORLD_PATH):return
+	var capture_script=load(TRAIL_CAPTURE_PATH)
+	var world_script=load(TRAIL_WORLD_PATH)
+	if capture_script==null or world_script==null:return
+	trail_clip=capture_script.new()
+	trail_world=world_script.new()
+	add_child(trail_world)
+	trail_world.prepare(self,trail_clip)
+	_trail_refresh_status()
+
+func _trail_toggle():
+	if trail_clip==null:return
+	if trail_clip.recording:
+		trail_clip.finish(core,state.tick)
+		trail_world.place()
+	else:
+		trail_world.discard()
+		trail_clip.begin(core,state.tick,5,12)
+	_trail_refresh_status()
+
+func _trail_advance():
+	if trail_clip==null or not trail_clip.recording:return
+	if trail_clip.advance(core,state.tick):trail_world.place()
+	_trail_refresh_status()
+
+func _trail_set_spacing(a,b):
+	# Ready for the L live inspector interval controls.
+	if trail_clip==null:return
+	trail_clip.spacing(a,b)
+	trail_world.sync()
+
+func _trail_clear():
+	if trail_clip==null:return
+	trail_clip.clear()
+	trail_world.discard()
+	_trail_refresh_status()
+
+func _trail_refresh_status():
+	if trail_clip==null:
+		trail_status=""
+		return
+	match str(trail_clip.status):
+		"recording":trail_status="Recording flight tracer    /    C to finish"
+		"finished":trail_status="Flight tracer captured    /    T to cycle"
+		"full":trail_status="3 min captured · recording stopped"
+		"gap":trail_status="Flight tracer stopped at the last valid pose"
+		_:trail_status=""
 
 func _input(event):
 	if not deck or (not active_window and not auto_mode):return
@@ -1098,6 +1163,11 @@ func _input(event):
 				if page in ["home","pause","flight"]:action("race")
 			KEY_T:
 				if page=="flight" and race.builder.recording_active:race.drop_gate_live()
+				elif trail_world!=null and page=="flight" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+					trail_world.cycle()
+			KEY_C:
+				if trail_clip!=null and page=="flight" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+					_trail_toggle()
 			KEY_I:
 				if page=="flight":action("sticks")
 			KEY_H:

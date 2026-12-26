@@ -18,7 +18,7 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 | 0.9 | [Local DVR, rewind, saved spots and ghosts](Practice.md) | Compare playback to the recorded flight. Check seeking, time alignment, storage, re-entry and safe control transfer. See the [Windows checks](Practice-Release.md). |
 | 1.0 (released) | A polished, validated Windows simulator | Repeat the acceptance flights, input checks, performance survey and recovery tests on the release package. Report hardware and data limits explicitly. |
 
-**1.0.0 is released.** The plan for the next releases, **1.5** (multi-class open-prop fleet, race modes with the Fly-to-Build track creator, moving chase targets and wind, and multiplayer groundwork), **2.0** (live multiplayer) and **2.5** (whoops and indoor flight), is in the [1.5–2.5 roadmap](Roadmap-1.5.md).
+**1.0.0 is released.** The plan for the next releases, **1.5** (multi-class open-prop fleet, race modes with the Fly-to-Build track creator, wind and turbulence, and multiplayer groundwork), **2.0** (live multiplayer) and **2.5** (whoops and indoor flight), is in the [1.5–2.5 roadmap](Roadmap-1.5.md).
 
 ## 0.5 · Simulated Betaflight screens
 
