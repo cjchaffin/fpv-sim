@@ -154,7 +154,17 @@ func _load(data):
 			continue
 		if typeof(v)==typeof(g[k]):g[k]=v
 		elif typeof(g[k])==TYPE_INT and typeof(v)==TYPE_FLOAT:g[k]=int(v)
-	if g.input!="radio":g.input="keys"
+	var raw_udp_mode=data.options.get("udp_mode","off")
+	var udp_mode:String=str(raw_udp_mode).strip_edges().to_lower() if typeof(raw_udp_mode)==TYPE_STRING else "off"
+	if udp_mode not in ["off","auto","elrs","tbs"]:udp_mode="off"
+	if udp_mode!="off":g["udp_mode"]=udp_mode
+	else:g.erase("udp_mode")
+	var raw_udp_port=data.options.get("udp_port",11000)
+	var udp_port:int=int(raw_udp_port) if typeof(raw_udp_port) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(raw_udp_port)) and int(raw_udp_port)>=1024 and int(raw_udp_port)<=65535 else 11000
+	if udp_port!=11000:g["udp_port"]=udp_port
+	else:g.erase("udp_port")
+	if g.input not in ["radio","udp"]:g.input="keys"
+	if g.input=="udp" and udp_mode=="off":g.input="keys"
 	if g.radio.to_utf8_buffer().size()>MAX_RADIO_BYTES:
 		g.radio=""
 		g.input="keys"
@@ -287,6 +297,13 @@ func store():
 	# Preserve the last distinct backup when opening an unchanged older save.
 	for key in ["daylight","wind_dir","wind_gust"]:
 		if int(options.get(key,0))==0:options.erase(key)
+	var save_udp_mode:String=str(options.get("udp_mode","off")).strip_edges().to_lower()
+	if save_udp_mode not in ["auto","elrs","tbs"]:options.erase("udp_mode")
+	else:options["udp_mode"]=save_udp_mode
+	var save_udp_port_raw=options.get("udp_port",11000)
+	var save_udp_port:int=int(save_udp_port_raw) if typeof(save_udp_port_raw) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(save_udp_port_raw)) and int(save_udp_port_raw)>=1024 and int(save_udp_port_raw)<=65535 else 11000
+	if save_udp_port==11000:options.erase("udp_port")
+	else:options["udp_port"]=save_udp_port
 	options.erase("chase")
 	var body=JSON.stringify({"version":1,"airframes":_saved_airframes(),"options":options},"\t")
 	if body.to_utf8_buffer().size()>MAX_HANGAR_BYTES:
