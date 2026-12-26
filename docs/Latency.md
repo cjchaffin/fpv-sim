@@ -1,0 +1,85 @@
+# Latency lab
+
+## Try the same catch twice
+
+Open **Settings → Latency lab → Tower dive**. Leave delay off for this first look.
+The replay freezes at 12.240 s. Select **15 ms**, then **55 ms**. Watch how far
+the amber quad moves from the current pose. Select **Delayed FPV** and tap **Tab**
+to alternate between the two camera views. The timestamp follows the displayed
+pose. Try **Dispatch roll** next. Less distance can still mean more rotation.
+
+The lab lists the current map’s replays. On Northbank, the buttons jump to
+the three selected maneuvers. Other locations preview halfway along each
+available line. Closing a preview keeps your selected location and launch pad.
+
+Use **L** during any stock line or free flight to freeze the moment you choose.
+The pause menu also has **Inspect delay**. Stock examples require the virtual
+Betaflight build. Free flight inspection works with either controller.
+
+| In the inspector | What changes |
+| --- | --- |
+| Left / right or a table row | Compare 0, 15, 25, 35 and 55 ms from one history |
+| Minus / equals | Adjust the preview by 1 ms within available history |
+| V | Cycle the trail, delayed FPV and current FPV |
+| Tab | Extend the trail to 120 ms or switch between the two FPV views |
+| Space in a replay | Advance the recording by the selected delay, at least 1 ms |
+| Esc or L | Return to the lab, paused replay or pause menu |
+
+The trail uses the current aircraft geometry. Grey silhouettes mark earlier
+intervals where there is room. Separation is straight-line distance between
+centres of gravity. Rotation is the shortest 3D angle between attitudes.
+The inspector shows only samples since reset. It never advances a live flight
+or saves the preview delay. Resume an armed flight using the normal rearm
+procedure.
+
+## Try it on the sticks
+
+- **Off** is the default. It adds no simulated delay. You can still inspect a
+  35 ms example without enabling it for flight.
+- **Use parts** reads the aircraft's catalog estimates. This is how older
+  hangars with simulated delay enabled continue to work.
+- **Custom** sets video and stick delay independently from 0 to 120 ms in
+  1 ms steps. Selecting a number switches to Custom. The Settings switch
+  remembers the selected mode. Switching Custom off keeps both numbers.
+  Changing either number from Off resumes Custom with the other value intact,
+  even after using parts. A fresh custom pair starts at zero for both channels.
+
+Try video alone, then sticks alone. Video delay shows the earlier camera
+position and orientation, including the camera mount and tilt. Physics,
+sound and on-screen telemetry remain current. Stick delay queues roll,
+pitch, yaw and throttle before the controller. Arm and disarm bypass the
+queue. Interruption clears pending commands. Stock demonstrations always
+fly their original stick sequence without either queue adding delay.
+
+The total is the sum of the two simulated delays. The computer, radio,
+display, controller response and display frame scheduling contribute their
+own timing. Kiln does not measure glass-to-glass latency or buffer rendered
+frames.
+
+## Verify the exported game
+
+Use the firmware build and the `$work` and `$exe` paths from [Building](Building.md).
+Run from the checkout. Each run needs a fresh synthetic
+profile. The test refuses a reused hangar, skips the radio scan and writes
+captures under the scratch directory. Add `--headless` before `--seconds` to
+exercise the controls and replay logic without screenshots.
+
+```powershell
+$tag = 'delay-' + [guid]::NewGuid().ToString('N')
+python -B tools/run.py $work $tag --exe $exe --clean-path --user "$tag-pilot" --size 1280x720 --seconds 120 -- --test-delay
+if ($LASTEXITCODE) { throw 'Latency check failed' }
+```
+
+Look for `DELAY_MATRIX`, three `DELAY_CUE` measurements and `KILN_DELAY … PASS`.
+The reference records every 1 ms tick through the catch. Six video delays
+(0, 15, 25, 35, 55 and 120 ms) run under 30, 60, 120, 144 Hz and irregular
+**simulated** frame schedules. Each frame must match the reference flight and
+the corresponding earlier camera pose. All 121 final history poses are also
+checked. The stick check shifts commands independently at 0, 1, 4, 35 and
+120 ms while keeping the arm and disarm ticks fixed. The only normalization
+is to treat subnormal float32 rate setpoints as zero after firmware reset.
+
+The UI checks cover the stock lines, previous hangars, both video formats,
+settings persistence, focus, pause, missing radio state, rearming and reset.
+The standalone [history tests](../tests/HistoryTests.cpp) exercise queue
+wraparound, clamping, interruption and immediate disarm without a renderer.

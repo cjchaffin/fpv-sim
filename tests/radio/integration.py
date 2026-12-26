@@ -37,7 +37,7 @@ def prepare_game(work, scratch, game):
     # Headless startup normally stops after checking the site. Continue into
     # the pilot screens with placeholder lighting and no render meshes.
     edit(game / "Main.gd",
-         ("if headless:", "if false:", 1),
+         ("if not scene_view:", "if false:", 1),
          ("\tapply_display()\n\trefresh_radio()",
           "\tsite.sun=DirectionalLight3D.new()\n\tadd_child(site.sun)\n"
           "\tsite.env=Environment.new()\n\tapply_display()\n\trefresh_radio()", 1))

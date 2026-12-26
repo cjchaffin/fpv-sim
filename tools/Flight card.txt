@@ -50,6 +50,20 @@ Tower dive     Clear the striped rim, drop inside and catch before the basin.
 Dispatch roll  Enter D02 low, climb out through D05 and roll over the yard.
                Turn back through the empty D03 trailer toward the sorting hall.
 
+INSPECT DELAY
+
+Settings → Latency lab lets you jump to a stock replay or adjust delays
+for free flight. Off adds nothing. Use parts applies catalog estimates.
+Custom lets you set video and stick delay separately from 0 to 120 ms.
+Your actual computer, display and radio latency are unknown.
+
+Press L in flight, on pause or during a replay. The cyan quad is here
+now. The amber quad marks an earlier pose. Left/right compares simulated
+video delays. Use - or = for 1 ms steps. V cycles trail and FPV views.
+Tab extends the trail or switches between current and delayed FPV.
+Space steps a replay by one interval. Esc returns to the lab or to your
+paused flight or replay. Inspection leaves your flight settings intact.
+
 YOUR AIRCRAFT
 
 Duplicate before trying a new pack or tune. The stock K5 is an estimated

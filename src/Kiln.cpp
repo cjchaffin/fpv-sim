@@ -2,6 +2,7 @@
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
@@ -55,6 +56,7 @@ protected:
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
         KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
+        KILN_BIND(past_pose);
     }
 public:
     ~KilnCore(){
@@ -213,6 +215,10 @@ public:
             if(powered)elapsed+=flight::dt;
         }
         if(!stationary)ground=site.height(s.position,500.);
+    }
+    Transform3D past_pose(int ms) const{
+        const auto& p=history.pose(std::clamp(ms,0,120));
+        return Transform3D(Basis(view(p.attitude)),view(p.position));
     }
     Dictionary telemetry() const{
         const auto& s=craft.state;Dictionary d;
