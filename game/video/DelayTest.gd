@@ -2,7 +2,7 @@ extends "res://SetupTest.gd"
 
 # Refuse a reused hangar before Main restores or seeds any aircraft.
 func fresh(sim):
-	if sim.headless or not isolated(sim):return false
+	if not isolated(sim):return false
 	for suffix in ["",".bak",".new",".bak.new"]:
 		if FileAccess.file_exists(Profiles.FILE+suffix):return false
 	return not DirAccess.dir_exists_absolute("user://aircraft")
@@ -14,11 +14,15 @@ func hit(sim,id):
 			return
 	expect(false,"missing control "+id)
 
-func shot(sim,tag):
+func frame(sim):
 	sim.deck.queue_redraw()
 	await sim.get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	await Inspect.grab(sim,sim.out_dir,tag)
+	if sim.headless:RenderingServer.force_draw(false)
+	else:await RenderingServer.frame_post_draw
+
+func shot(sim,tag):
+	await frame(sim)
+	if not sim.headless:await Inspect.grab(sim,sim.out_dir,tag)
 
 func flight_state(s):
 	return [s.p,s.q,s.v,s.rates,s.rpm,s.motor,s.volts,s.mah,s.armed,s.contacts,s.drops]
@@ -182,6 +186,55 @@ func free_flight(sim):
 	expect(sim.state.tick==0 and not sim.state.armed and sim.state.p==sim.core.past_pose(120).origin,"reset history")
 	sim._stop_sound()
 
+func other_locations(sim):
+	if not sim.has_method("select_location"):return
+	for index in range(1,sim.World.KEYS.size()):
+		var key=sim.World.KEYS[index]
+		sim.navigate("map")
+		sim.select_location(index)
+		expect(sim.location==index,key+" selected")
+		if sim.location!=index:return
+		var routes=sim.map.routes.duplicate()
+		var before=sim.pilot.duplicate(true)
+		sim.navigate("options")
+		# Restoring a pilot can leave the map unopened with its initial routes.
+		sim.map.routes=sim.demo.RUNS
+		Driver.press(KEY_L)
+		await shot(sim,"lab-"+key)
+		var buttons=[]
+		for target in sim.deck.targets:
+			if target[1].begins_with("delay/watch/"):buttons.append(target[1])
+		expect(buttons.size()==routes.size() and not routes.is_empty(),key+" exact button count")
+		sim.action("delay/watch/dispatch")
+		expect(sim.page=="delay" and not sim.inspection,key+" stale button ignored")
+		for route in routes:
+			var id="delay/watch/"+route.PAD
+			expect(id in buttons,key+" button "+route.title)
+			hit(sim,id)
+			if not sim.inspection:
+				expect(false,key+" preview "+route.title)
+				return
+			var tick=sim.state.tick
+			expect(sim.demo.run.PAD==route.PAD and sim.Delay.title(sim.demo,sim.demo.run)==route.title,key+" correct line")
+			expect(sim.demo.paused and tick>120 and tick<route.DURATION_MS and sim.state.contacts==0 and sim.state.drops==0,key+" stopped in flight")
+			expect(sim.inspection.age==35 and sim.state.camera_lag==0 and sim.state.control_lag==0,key+" undelayed recording")
+			await shot(sim,key+"-"+str(sim.demo.index))
+			Driver.press(KEY_V)
+			var past=sim.core.past_pose(35)
+			expect(sim.camera.position.is_equal_approx(past*sim.spec.camera_position),key+" delayed camera")
+			Driver.press(KEY_TAB)
+			expect(sim.camera.position.is_equal_approx(sim.core.past_pose(0)*sim.spec.camera_position),key+" live camera")
+			Driver.press(KEY_SPACE)
+			expect(sim.state.tick==tick+35 and sim.demo.paused,key+" step")
+			Driver.press(KEY_ESCAPE)
+			expect(sim.page=="delay" and sim.demo.closed and not sim.inspection and sim.pilot==before and sim.location==index,key+" preserved pilot and site")
+			expect(sim.spec.camera_lag==35 and sim.spec.control_lag==4,key+" restored delays")
+			print("DELAY_ROUTE ",key," ",route.title," ",tick)
+			await frame(sim)
+	sim.navigate("map")
+	sim.select_location(0)
+	sim.navigate("delay")
+
 func run(sim):
 	if not sim.fc.active or sim.saves.airframes.size()!=1:
 		expect(false,"new isolated firmware profile required")
@@ -202,11 +255,15 @@ func run(sim):
 	hit(sim,"delay/open")
 	expect(sim.page=="delay","open delay")
 	await shot(sim,"off")
-	hit(sim,"delay/watch/0")
+	hit(sim,"delay/watch/cooling")
 	expect(sim.inspection and sim.inspection.age==35,"example while off")
 	Driver.press(KEY_ESCAPE)
 	expect(sim.page=="delay" and not sim.pilot.latency and sim.spec.camera_lag==0,"preview leaves delay off")
-	await RenderingServer.frame_post_draw
+	sim.action("delay/input/4")
+	expect(sim.spec.camera_lag==0 and sim.spec.control_lag==4,"first input edit adds no video delay")
+	sim.action("delay/input/0")
+	sim.action("delay/off")
+	await frame(sim)
 	hit(sim,"delay/video/120")
 	sim.action("delay/video/+")
 	expect(sim.spec.camera_lag==120 and sim.spec.control_lag==0,"manual video limit")
@@ -235,6 +292,24 @@ func run(sim):
 	sim.action("delay/input/-")
 	sim.action("delay/off")
 	expect(sim.spec.control_lag==0 and sim.spec.camera_lag==0,"off")
+	sim.action("delay/video/55")
+	expect(sim.spec.camera_lag==55 and sim.spec.control_lag==4,"video edit from Off keeps input")
+	sim.action("delay/off")
+	sim.action("delay/input/+")
+	expect(sim.spec.camera_lag==55 and sim.spec.control_lag==5,"input step from Off uses remembered pair")
+	sim.action("delay/off")
+	sim.action("delay/input/4")
+	expect(sim.spec.camera_lag==55 and sim.spec.control_lag==4,"input edit from Off keeps video")
+	sim.action("delay/off")
+	sim.action("delay/video/-")
+	expect(sim.spec.camera_lag==54 and sim.spec.control_lag==4,"video step from Off uses remembered pair")
+	sim.action("delay/parts")
+	sim.action("delay/off")
+	var muted=Profiles.new()
+	expect(muted.restore() and not muted.global_settings.latency and muted.global_settings.video_ms==54 and muted.global_settings.input_ms==4,"Off preserves saved pair after Parts")
+	sim.action("delay/video/35")
+	expect(sim.spec.camera_lag==35 and sim.spec.control_lag==4,"editing from Off after Parts keeps custom input")
+	sim.action("delay/off")
 	sim.action("delay/custom")
 	Driver.press(KEY_ESCAPE)
 	sim.action("latency")
@@ -248,17 +323,18 @@ func run(sim):
 	var before=sim.pilot.duplicate(true)
 	var path=sim.saves.directory().path_join("controller.eeprom")
 	var digest=FileAccess.get_sha256(path)
-	for i in sim.Delay.CUES.size():
-		if i>0:await RenderingServer.frame_post_draw
-		hit(sim,"delay/watch/"+str(i))
+	var stock=[["cooling",12240],["apron",9170],["dispatch",13500]]
+	for i in stock.size():
+		if i>0:await frame(sim)
+		var cue=stock[i]
+		hit(sim,"delay/watch/"+cue[0])
 		if not sim.inspection:
 			expect(false,"stock preview opened")
 			end(sim)
 			return
 		var view=sim.inspection
 		var tick=sim.state.tick
-		var cue=sim.Delay.CUES[i]
-		expect(sim.demo.index==cue[0] and tick==cue[1] and sim.demo.paused,"cue")
+		expect(sim.demo.run.PAD==cue[0] and tick==cue[1] and sim.demo.paused,"cue")
 		expect(view.age==35 and sim.state.control_lag==0 and sim.state.camera_lag==0,"unmodified tape")
 		expect(view.distance(0)==0. and view.angle(0)<.001,"zero reference")
 		expect(view.models[1].get_child_count()>0 and view.models[1].get_child(0).mesh==view.models[0].get_child(0).mesh,"shared geometry")
@@ -270,7 +346,7 @@ func run(sim):
 			expect(view.span()==120 and view.models.size()>=4,"extended trail")
 			await shot(sim,"tower-wide")
 			Driver.press(KEY_TAB)
-			await RenderingServer.frame_post_draw
+			await frame(sim)
 			hit(sim,"age/15")
 			await shot(sim,"tower-15")
 			Driver.press(KEY_RIGHT)
@@ -301,6 +377,7 @@ func run(sim):
 		Driver.press(KEY_ESCAPE)
 		expect(sim.page=="delay" and not sim.inspection and sim.pilot==before,"back to lab")
 		expect(not digest.is_empty() and FileAccess.get_sha256(path)==digest,"controller intact")
+	await other_locations(sim)
 	await replay(sim)
 	await free_flight(sim)
 	print("KILN_DELAY ",checks," checks ",("PASS" if failures.is_empty() else "FAIL"))

@@ -8,6 +8,10 @@ the amber quad moves from the current pose. Select **Delayed FPV** and tap **Tab
 to alternate between the two camera views. The timestamp follows the displayed
 pose. Try **Dispatch roll** next. Less distance can still mean more rotation.
 
+The lab lists the current map’s replays. On Northbank, the buttons jump to
+the three selected maneuvers. Other locations preview halfway along each
+available line. Closing a preview keeps your selected location and launch pad.
+
 Use **L** during any stock line or free flight to freeze the moment you choose.
 The pause menu also has **Inspect delay**. Stock examples require the virtual
 Betaflight build. Free flight inspection works with either controller.
@@ -36,7 +40,9 @@ procedure.
   hangars with simulated delay enabled continue to work.
 - **Custom** sets video and stick delay independently from 0 to 120 ms in
   1 ms steps. Selecting a number switches to Custom. The Settings switch
-  remembers the selected mode. The two numbers persist with the pilot.
+  remembers the selected mode. Switching Custom off keeps both numbers.
+  Changing either number from Off resumes Custom with the other value intact,
+  even after using parts. A fresh custom pair starts at zero for both channels.
 
 Try video alone, then sticks alone. Video delay shows the earlier camera
 position and orientation, including the camera mount and tilt. Physics,
@@ -53,9 +59,10 @@ frames.
 ## Verify the exported game
 
 Use the firmware build and the `$work` and `$exe` paths from [Building](Building.md).
-Run from the checkout with a graphics window. Each run needs a fresh synthetic
+Run from the checkout. Each run needs a fresh synthetic
 profile. The test refuses a reused hangar, skips the radio scan and writes
-captures under the scratch directory.
+captures under the scratch directory. Add `--headless` before `--seconds` to
+exercise the controls and replay logic without screenshots.
 
 ```powershell
 $tag = 'delay-' + [guid]::NewGuid().ToString('N')

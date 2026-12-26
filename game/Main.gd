@@ -72,7 +72,7 @@ func _ready():
 	headless=DisplayServer.get_name()=="headless"
 	var delay_test=preload("res://video/DelayTest.gd").new() if "--test-delay" in args else null
 	if delay_test and not delay_test.fresh(self):
-		print("KILN_DELAY Use tools/run.py with a fresh isolated profile and a graphics window.")
+		print("KILN_DELAY Use tools/run.py with a fresh isolated profile.")
 		get_tree().quit(8)
 		return
 	auto_mode=out_dir!="" or headless
@@ -100,10 +100,11 @@ func _ready():
 		return
 	site=World.new()
 	add_child(site)
-	if not site.build(core,not headless):
+	var scene_view=not headless or delay_test!=null
+	if not site.build(core,scene_view):
 		get_tree().quit(2)
 		return
-	if headless:
+	if not scene_view:
 		get_tree().quit(0 if site.failures.is_empty() else 3)
 		return
 	camera=Camera3D.new()
@@ -153,7 +154,7 @@ func _ready():
 	_setup_audio()
 	if auto_mode:AudioServer.set_bus_mute(0,true)
 	apply_display()
-	if not delay_test:refresh_radio()
+	refresh_radio()
 	rebuild()
 	navigate("home")
 	if saves.warning!="":notify(saves.warning)
@@ -181,6 +182,7 @@ func _ready():
 		await preload("res://Film.gd").new().capture(self)
 
 func refresh_radio():
+	if "--test-delay" in args:return
 	var handle=DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
 	rx=core.receiver("scan","",handle)
 	if pilot.radio!="":rx=core.receiver("load",pilot.radio,0)

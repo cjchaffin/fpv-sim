@@ -225,7 +225,7 @@ func draw(d):
 	if mode==0:trail(d)
 	elif frame!=d.size:refresh()
 	var x=d.w-446
-	var title=sim.demo.NAMES[sim.demo.index] if sim.page=="demo" else "Free flight"
+	var title=sim.Delay.title(sim.demo,sim.demo.run) if sim.page=="demo" else "Free flight"
 	d.surface(Rect2(36,32,520,86),PANEL,16)
 	var tick=sim.state.tick-(age if mode==1 else 0)
 	var view="LATENCY LAB" if mode==0 else VIEWS[mode].to_upper()
