@@ -107,6 +107,57 @@ func sticks(sim):
 				if t==800:expect(not s.armed,"disarm bypass")
 	sim.rebuild()
 
+# The ordinary frame loop is disabled in this fixture. Drive exactly its
+# seek path, with a finite bound even on a machine that yields every chunk.
+func arrive(sim):
+	var goal=sim.demo.seek_goal
+	expect(sim.page=="demo" and not sim.inspection and sim.demo.paused and goal>0,"preview starts asynchronously")
+	var count=0
+	while sim.demo.seek_goal>=0 and count<700:
+		sim.demo.process(.016)
+		count+=1
+	expect(count>0 and count<700 and sim.demo.seek_goal<0 and sim.demo.lab_age<0,"bounded preview")
+	if goal>=150000:
+		expect(count>1,"long replay yields control")
+		print("DELAY_PREVIEW ",goal," ms across ",count," updates")
+
+func interrupt(sim):
+	var before=sim.pilot.duplicate(true)
+	var pad=sim.pad_index
+	var slot=sim.location
+	var path=sim.saves.directory().path_join("controller.eeprom")
+	var digest=FileAccess.get_sha256(path)
+	var id="delay/watch/cooling"
+	for key in [KEY_ESCAPE,KEY_M,KEY_R]:
+		sim.action(id)
+		for ignored in [KEY_L,KEY_SPACE,KEY_RIGHT,KEY_LEFT,KEY_TAB,KEY_ENTER,KEY_V]:
+			Driver.press(ignored)
+		expect(not sim.inspection and sim.demo.seek_goal==12240 and sim.demo.lab_age==35,"loading owns input")
+		Driver.press(key)
+		sim._process(.01)
+		expect(sim.page=="delay" and sim.demo.closed and sim.demo.lab_age<0 and sim.demo.seek_goal<0 and not sim.inspection,"preview cancelled")
+		expect(sim.pilot==before and sim.location==slot and sim.pad_index==pad and not sim.player.playing,"cancel restores pilot, pad and silence")
+	# One unexpected native tick invalidates the next stick batch. Exercise
+	# the production failure path both before and after the viewer opens.
+	sim.action(id)
+	expect(sim.demo.run.advance(sim.core,0,1),"inject stale preview cursor")
+	sim.demo.process(.01)
+	expect(sim.page=="delay" and sim.demo.closed and not sim.inspection and sim.note.contains("Flight interrupted"),"failed preview returns to lab with reason")
+	expect(sim.pilot==before and sim.location==slot and sim.pad_index==pad and not sim.player.playing,"interrupted preview restores launch")
+	sim.action(id)
+	arrive(sim)
+	if sim.inspection:
+		var tick=sim.demo.tick
+		expect(sim.demo.run.advance(sim.core,tick,tick+1),"inject stale viewer cursor")
+		Driver.press(KEY_SPACE)
+		expect(sim.demo.frozen and sim.state.tick==tick+1 and sim.demo.tick==tick+1 and sim.inspection.step_text()=="Flight interrupted","distinguish interrupted step from finish")
+		Driver.press(KEY_SPACE)
+		expect(sim.core.telemetry().tick==tick+1,"interrupted step remains stopped")
+		Driver.press(KEY_ESCAPE)
+	else:expect(false,"missing viewer for failed step")
+	expect(sim.page=="delay" and sim.pilot==before and sim.location==slot and sim.pad_index==pad,"closed interrupted step")
+	expect(not digest.is_empty() and FileAccess.get_sha256(path)==digest,"preview interruption preserves controller")
+
 func replay(sim):
 	sim.action("map")
 	sim.demo.begin(2)
@@ -133,7 +184,7 @@ func replay(sim):
 	Driver.press(KEY_SPACE)
 	expect(sim.demo.frozen and sim.state.tick==sim.demo.run.DURATION_MS,"step stops at last tick")
 	Driver.press(KEY_SPACE)
-	expect(sim.demo.frozen,"no restart while inspecting")
+	expect(sim.demo.frozen and sim.inspection.step_text()=="End of replay","no restart while inspecting")
 	Driver.press(KEY_L)
 	Driver.press(KEY_ESCAPE)
 
@@ -211,6 +262,15 @@ func other_locations(sim):
 			var id="delay/watch/"+route.PAD
 			expect(id in buttons,key+" button "+route.title)
 			hit(sim,id)
+			if route.PAD=="Estuary/gardens":
+				sim.demo.process(.016)
+				expect(sim.demo.seek_cursor>0 and sim.demo.seek_cursor<sim.demo.seek_goal,"partial southern turnaround")
+				await shot(sim,"loading-South")
+				Driver.press(KEY_ESCAPE)
+				expect(sim.page=="delay" and not sim.inspection and sim.demo.closed and sim.location==index and sim.pilot==before,"cancel a partial turnaround")
+				await frame(sim)
+				hit(sim,id)
+			arrive(sim)
 			if not sim.inspection:
 				expect(false,key+" preview "+route.title)
 				return
@@ -304,6 +364,7 @@ func run(sim):
 	expect(sim.page=="delay","open delay")
 	await shot(sim,"off")
 	hit(sim,"delay/watch/cooling")
+	arrive(sim)
 	expect(sim.inspection and sim.inspection.age==35,"example while off")
 	Driver.press(KEY_ESCAPE)
 	expect(sim.page=="delay" and not sim.pilot.latency and sim.spec.camera_lag==0,"preview leaves delay off")
@@ -368,6 +429,8 @@ func run(sim):
 	var loaded=Profiles.new()
 	expect(loaded.restore() and sim.Delay.values(loaded.global_settings,sim.spec)==Vector2i(35,4),"saved delays")
 	await shot(sim,"split")
+	interrupt(sim)
+	await frame(sim)
 	var before=sim.pilot.duplicate(true)
 	var path=sim.saves.directory().path_join("controller.eeprom")
 	var digest=FileAccess.get_sha256(path)
@@ -376,6 +439,7 @@ func run(sim):
 		if i>0:await frame(sim)
 		var cue=stock[i]
 		hit(sim,"delay/watch/"+cue[0])
+		arrive(sim)
 		if not sim.inspection:
 			expect(false,"stock preview opened")
 			await finish(sim)

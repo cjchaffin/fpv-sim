@@ -285,12 +285,12 @@ def inventory(project, requested):
             controller = POWER
         if "Estuary" in sites:
             sites["Estuary"] = estuary
-    # The 0.9.0 import reuses the entire 0.8.2 itinerary. Select its
+    # The 0.9.0 and 1.0.0 imports reuse the 0.8.2 itinerary. Select the
     # controller from the imported source, never the current checkout or a
     # benchmark version. Legacy fixtures may not include Main.gd.
     main = project/"Main.gd"
     source = main.read_text(encoding="utf-8-sig") if main.is_file() else ""
-    if re.search(r'^const\s+BUILD\s*:?=\s*"0\.9\.0"\s*$', source, re.M):
+    if re.search(r'^const\s+BUILD\s*:?=\s*"(?:0\.9\.0|1\.0\.0)"\s*$', source, re.M):
         check(estuary is SOUND, "Practice requires the Sound route set")
         controller = PRACTICE
     return sites, controller

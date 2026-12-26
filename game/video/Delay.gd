@@ -35,7 +35,7 @@ static func examples(sim):
 	return result
 
 static func inspect(sim,preview_ms=-1):
-	if sim.inspection:return
+	if sim.inspection or (sim.page=="demo" and sim.demo.seek_goal>=0):return
 	if sim.page=="flight":sim.pause_flight()
 	if sim.page not in ["pause","demo"]:return
 	if sim.page=="demo" and not sim.demo.paused and not sim.demo.frozen:sim.demo.play_pause()
@@ -86,15 +86,7 @@ static func press(sim,id):
 				break
 		if cue==null:return
 		var ms=values(g,sim.spec).x if g.latency else 35
-		sim.navigate("map")
-		sim.demo.begin(cue.index)
-		if sim.page!="demo":
-			sim.navigate("delay")
-			sim.notify("Could not start this stock replay.")
-			return
-		sim._stop_sound()
-		sim.demo.advance_to(cue.tick)
-		if sim.demo.problem=="":inspect(sim,ms)
+		sim.demo.preview(cue.index,cue.tick,ms)
 		return
 	match id:
 		"off":g.latency=false

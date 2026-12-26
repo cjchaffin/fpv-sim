@@ -203,4 +203,3 @@ func erase(slot, confirmed = false) -> bool:
 		error = "Could not remove the empty recording slot."
 		return false
 	return true
-

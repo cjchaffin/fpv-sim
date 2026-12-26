@@ -47,9 +47,7 @@ func close():
 	sim.glyphs.visible=sim.page=="demo" and sim.pilot.osd and sim.fc.active
 	Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if sim.page=="demo" else Input.MOUSE_MODE_VISIBLE
 	sim.last_us=Time.get_ticks_usec()
-	if from_lab:
-		sim.demo.leave()
-		sim.navigate("delay")
+	if from_lab:sim.demo.leave(false,true)
 	sim.deck.queue_redraw()
 	queue_free()
 
@@ -100,6 +98,11 @@ func press(id):
 		age=clampi(age,0,samples.size()-1)
 	else:return
 	refresh()
+
+func step_text():
+	if sim.demo.problem!="":return sim.demo.problem
+	if sim.demo.frozen:return "End of replay"
+	return "Step %d ms    /    Space"%maxi(age,1)
 
 func distance(ms):
 	return samples[0].origin.distance_to(samples[ms].origin)
@@ -285,7 +288,7 @@ func draw(d):
 		d.button(49+i*216,d.h-96,203,52,"view/"+str(i),VIEWS[i],mode==i)
 	if sim.page=="demo":
 		d.surface(Rect2(x,650,410,86),PANEL,16)
-		d.button(x+16,666,378,54,"step","Step %d ms    /    Space"%maxi(age,1) if not sim.demo.frozen else "End of replay",false,sim.demo.frozen)
+		d.button(x+16,666,378,54,"step",step_text(),false,sim.demo.frozen)
 	var back="Latency lab" if from_lab else ("Pause" if sim.page=="pause" else "Replay")
 	d.button(d.w-328,d.h-97,292,58,"close",back+"    /    Esc",true)
 	d.mouse_default_cursor_shape=Control.CURSOR_ARROW

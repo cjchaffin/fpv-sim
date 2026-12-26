@@ -1,8 +1,16 @@
 # FPV Sim
 
-**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
+**Kiln FPV · Windows · 1.0.0** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
+
+### First flight
+
+Press **G** in the hangar to follow the stock K5 under a crane and around the pipes at Northbank. **Space** pauses the flight. Use **←** and **→** to jump between cues. Hold **Shift** with an arrow to step through a turn in tenths of a second. Press **Enter** to try the launch with your own aircraft, disarmed. Release the flight keys, wait for the arm prompt, press **F** and tap **Space** to lift off. **R** returns you to the pad.
+
+On later visits the guide follows your selected launch point when it has a line. At other pads it plays the first line on that map. **Esc** opens the map without moving your selected start.
+
+Try the [first flight lesson](docs/First-Flight.md) to step through a catch below the spires of Violet City.
 
 ### Fly the waterfront
 

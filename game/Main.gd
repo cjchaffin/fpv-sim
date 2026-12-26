@@ -8,7 +8,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.9.0"
+const BUILD="1.0.0"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -269,6 +269,9 @@ func _ready():
 	rebuild()
 	studio.pose(preview_clock,false)
 	navigate("home")
+	# A root Window close must follow the same save checks as the Quit button.
+	# Keep Godot's default behaviour on startup and profile-blocked screens.
+	get_tree().auto_accept_quit=false
 	if site_notice!="":notify(site_notice)
 	if saves.warning!="":notify(saves.warning)
 	if not auto_mode and pilot.fullscreen:
@@ -811,6 +814,10 @@ func _process(delta):
 	last_us=now
 	preview_clock+=minf(delta,.05)
 	if Time.get_ticks_msec()>note_until:note=""
+	if deck.shutdown.closing:return
+	if deck.shutdown.opened:
+		deck.queue_redraw()
+		return
 	if practice.panel!="":
 		practice.process(dt)
 		deck.queue_redraw()
@@ -846,10 +853,8 @@ func _exit_tree():
 	if auto_mode:print("KILN_EXIT sync_us=",synced-before," queue_us=",Time.get_ticks_usec()-synced," result=",result)
 
 func _notification(what):
-	if what==NOTIFICATION_WM_CLOSE_REQUEST and page!="boot":
-		if page=="fc":tuning.leave()
-		saves.store()
-		core.controller("close","",0)
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and page!="boot" and deck:
+		deck.shutdown.request(self)
 	if what==NOTIFICATION_APPLICATION_FOCUS_IN:active_window=true
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		active_window=false
@@ -874,6 +879,10 @@ func _input(event):
 		if event is InputEventKey:
 			if event.pressed:scripted_keys[event.keycode]=true
 			else:scripted_keys.erase(event.keycode)
+	if deck.shutdown.closing:return
+	if deck.shutdown.opened:
+		deck.shutdown.input(self,event)
+		return
 	if tuning.dialog and tuning.dialog.visible:return
 	if practice.panel!="":
 		practice.input(event)
@@ -889,12 +898,16 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_L and page in ["flight","pause","demo","options"]:
 		if page=="options":action("delay/open")
-		else:Delay.inspect(self)
+		elif page!="demo" or demo.seek_goal<0:Delay.inspect(self)
 		return
 	if page=="demo":
 		demo.input(event)
 		return
 	if page=="rename" and event is InputEventKey:
+		# Holding Esc while dismissing the exit prompt must not discard the name.
+		if event.echo and event.keycode in [KEY_ESCAPE,KEY_TAB]:
+			get_viewport().set_input_as_handled()
+			return
 		if event.pressed and event.keycode==KEY_ESCAPE:action("back")
 		elif event.pressed and event.keycode==KEY_TAB:
 			workshop.name_box.grab_focus()
@@ -964,6 +977,9 @@ func _input(event):
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:
 				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					demo.begin(event.keycode-KEY_1)
+			KEY_G:
+				if page=="home" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+					action("watch")
 			KEY_J:
 				if page in ["home","pause","flight"]:action("practice")
 			KEY_I:
@@ -1039,6 +1055,10 @@ func apply_part(id,part_id,copy):
 	return false
 
 func action(id:String):
+	if deck and deck.shutdown.closing:return
+	if deck and deck.shutdown.opened:
+		deck.shutdown.press(self,id)
+		return
 	if practice.panel!="":
 		practice.press(id)
 		return
@@ -1086,15 +1106,15 @@ func action(id:String):
 		slot=id.substr(4).to_int()
 		return
 	match id:
-		"quit":
-			saves.store()
-			core.controller("close","",0)
-			get_tree().quit()
+		"watch":
+			if page=="home":demo.from_hangar()
+			return
+		"quit":deck.shutdown.request(self)
 		"home","back":
 			if page=="pause":reset_craft()
 			if id=="back" and page=="delay":navigate("options")
 			else:navigate("bench" if id=="back" and page in ["rename","compare"] else "home")
-			saves.store()
+			if not saves.store():notify(saves.warning)
 		"launch":launch()
 		"practice":
 			practice.attach(self)

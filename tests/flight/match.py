@@ -17,10 +17,12 @@ from compare_trace import CHANNELS
 from contacts import FIXTURE, STOCK
 
 ROOT = Path(__file__).resolve().parents[2]
-# Pin the two controller builds tested here independently of contact replay.
+# Pin the controller builds tested here independently of contact replay.
+RELEASE_SHA256 = "852049740fafd835b13843c73c119a1d51efedcb4f6fec20991b6573393199cf"
 FIRMWARE_SHA256 = (
     "20db87cb98a01b542a92a85f00adb362fd6c4d6d41898956addaadf33e283cb5",
     "6d6a2959312e55c36ee9ba12334acc606d3ca0b4002c55730e844772fcf6bda1",
+    RELEASE_SHA256,
 )
 # All-up g, starting %, whole pack mOhm, multiplier for body X drag area.
 SETUPS = {
@@ -100,10 +102,11 @@ def read_rows(path):
         return [{k: float(v) for k, v in row.items()} for row in csv.DictReader(f, strict=True)]
 
 
-def reset_differences(first, repeat, rows, firmware):
+def reset_differences(first, repeat, rows, firmware, exact=False):
     if first.read_bytes() == repeat.read_bytes():
         return 0
-    # Exact physical outputs, input and motor commands. Preserve and count
+    check(not exact, f"{first.name} release reset changed the raw trace")
+    # Legacy builds require exact physical outputs, input and motor commands. Count
     # subnormal float32 target telemetry separately from the actual gyro.
     count = 0
     for a, b in zip(rows, read_rows(repeat), strict=True):
@@ -117,14 +120,14 @@ def reset_differences(first, repeat, rows, firmware):
     return count
 
 
-def verify(path, label, mode, setup):
+def verify(path, label, mode, setup, exact=False):
     name = f"{label}-{mode}.csv"
     first, repeat = path/"first"/name, path/"repeat"/name
     rows = read_rows(first)
     action = mode.split("-")[-1]
     count = {"rig": 500, "punch": 500, "catch": 1550, "roll": 650, "torque": 1, "idle": 230}
     check(len(rows) == count[action], f"{name} duration")
-    subnormals = reset_differences(first, repeat, rows, mode.startswith("bf-"))
+    subnormals = reset_differences(first, repeat, rows, mode.startswith("bf-"), exact)
     used = 0.
     soc = setup[1]/100
     for t, row in enumerate(rows, 1):
@@ -181,6 +184,8 @@ def summarize(name, action, rows, setup, subnormals):
             check(math.isclose(force, step[0]["thrust_n"], rel_tol=1e-6), f"{name} mass")
         else:
             result["climb_mps"] = step[-1]["up_mps"]
+            # match.cpp checks zero vertical speed and clock immediately before release.
+            result["mean_net_up_mps2"] = result["climb_mps"] / (step[-1]["time_ms"] / 1000)
             check(result["climb_mps"] > 0 and step[-1]["height_m"] > 20, f"{name} punch")
     elif action == "catch":
         cut = rows[799]
@@ -249,9 +254,10 @@ def main():
     plan.extend((k, "idle", v) for k, v in EDGES.items())
     path = args.scratch.resolve()
     hashes = prepare(args, path, plan)
+    exact = hashes.get("bf_flight.dll") == RELEASE_SHA256
     results = {}
     for label, mode, setup in plan:
-        results.setdefault(label, {})[mode] = verify(path, label, mode, setup)
+        results.setdefault(label, {})[mode] = verify(path, label, mode, setup, exact=exact)
     compare(results, controllers)
     stats = [r for t in results.values() for r in t.values()]
     ticks = sum(r["ms"] for r in stats)

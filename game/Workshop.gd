@@ -103,7 +103,7 @@ func rename():
 	name_box.select_all()
 
 func submit(_value=""):
-	if sim.page!="rename":return
+	if sim.page!="rename" or not name_box.visible:return
 	var n=sim.saves.display_name(name_box.text)
 	if name_box.text.strip_edges().is_empty():
 		sim.notify("Enter a name for this aircraft.")

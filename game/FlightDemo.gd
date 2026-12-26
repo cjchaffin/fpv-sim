@@ -24,12 +24,42 @@ var pad_id=0
 var restore_radio=false
 var problem=""
 var demo_play_count=0
+var seek_goal=-1
+var seek_cursor=0
+var lab_age=-1
 
 func attach(host):
 	sim=host
 
+func from_hangar():
+	if not closed or sim.page!="home":return
+	# The saved pad can belong to a different map on each cold start.
+	# Build the list without opening either map viewport.
+	sim.map.refresh_routes()
+	var pad=sim.site.meta.pads[sim.pad_index][0]
+	var selected=0
+	for i in sim.map.routes.size():
+		if sim.map.routes[i].PAD==pad:
+			selected=i
+			break
+	_start(selected)
+
 func begin(i):
-	if not closed or sim.page!="map" or i<0 or i>=sim.map.routes.size():return
+	if sim.page=="map":_start(i)
+
+func preview(i,target,age):
+	# Keep the selected delay while the stock aircraft uses zero queues.
+	# Never open the chart or allocate its cameras just to compare a turn.
+	if sim.page!="delay" or not closed:return
+	_start(i)
+	if closed:return
+	sim._stop_sound()
+	lab_age=clampi(age,0,120)
+	seek_goal=clampi(target,0,run.DURATION_MS)
+	paused=true
+
+func _start(i):
+	if not closed or i<0 or i>=sim.map.routes.size():return
 	if not sim.fc.available:
 		sim.notify("This demonstration needs the virtual Betaflight controller.")
 		return
@@ -62,12 +92,17 @@ func begin(i):
 	sim.radio_active=false
 	sim.note=""
 	closed=false
+	slow=false
+	clean=false
 	demo_play_count+=1
 	restart()
 	sim.navigate("demo")
 	sim.last_us=Time.get_ticks_usec()
 
-func restart():
+func restart(audible=true):
+	lab_age=-1
+	seek_goal=-1
+	seek_cursor=0
 	sim._stop_sound()
 	var pad=sim.site.meta.pads[pad_id]
 	sim.core.reset(sim.site.point(pad,2)+Vector3.UP*maxf(0,sim.spec.cg.y),deg_to_rad(pad[5]))
@@ -86,13 +121,15 @@ func restart():
 	clamped_us=0
 	frozen=false
 	paused=false
-	if sim.page=="demo":
+	if sim.page=="demo" and audible:
 		sim._start_sound()
 		sim.pilot_view()
 	sim.last_us=Time.get_ticks_usec()
 
-func leave(fly=false):
+func leave(fly=false,to_lab=false):
 	if closed:return
+	lab_age=-1
+	seek_goal=-1
 	sim._stop_sound()
 	sim.core.controller("close","",0)
 	sim.pilot=sim.saves.global_settings
@@ -100,13 +137,65 @@ func leave(fly=false):
 	sim.radio_active=restore_radio and sim.rx.connected and sim.rx.calibrated
 	closed=true
 	sim.rebuild()
-	sim.navigate("map")
+	sim.navigate("delay" if to_lab else "map")
 	if restore_radio and not sim.radio_active:sim.notify("Radio disconnected. Reconnect and rescan.")
 	if fly:
 		sim.map.here(pad_id)
 		sim.launch()
 
+func jump(direction:int,fine=false):
+	if closed or problem!="" or lab_age>=0:return
+	var origin=seek_goal if seek_goal>=0 else tick
+	var target=clampi(origin+100*direction,0,run.DURATION_MS)
+	if not fine:
+		var cues=CALLOUTS[index] if sim.location==0 else run.cues
+		target=0 if direction<0 else run.DURATION_MS
+		for cue in cues:
+			if direction<0 and cue[0]<origin:target=cue[0]
+			if direction>0 and cue[0]>origin:
+				target=cue[0]
+				break
+	if target==origin:return
+	sim._stop_sound()
+	if seek_goal<0:seek_cursor=tick
+	if target<seek_cursor:
+		# Rewind from the launch with the actual stick tape. No pose or
+		# motor injection, and no change to the flying pilot's controller.
+		restart(false)
+		seek_cursor=0
+	seek_goal=target
+	paused=true
+	frozen=false
+	remainder=0.
+	sim.deck.queue_redraw()
+
+func _seek_frame():
+	# Long crossings can contain 170,000 steps. Keep the last rendered
+	# view until the destination and allow stop/restart between slices.
+	var started=Time.get_ticks_usec()
+	var ok=true
+	while seek_cursor<seek_goal:
+		var stop=mini(seek_goal,seek_cursor+250)
+		if not run.advance(sim.core,seek_cursor,stop):
+			ok=false
+			break
+		seek_cursor=stop
+		if seek_cursor<seek_goal and Time.get_ticks_usec()-started>=4500:return
+	seek_goal=-1
+	sim.osd_clock=1.
+	_present(seek_cursor,started,ok)
+	if lab_age>=0:
+		var age=lab_age
+		lab_age=-1
+		if ok:sim.Delay.inspect(sim,age)
+		else:
+			var reason=problem
+			leave(false,true)
+			sim.notify(reason+". Could not prepare the delay comparison.")
+	sim.last_us=Time.get_ticks_usec()
+
 func play_pause():
+	if seek_goal>=0:return
 	if frozen:
 		restart()
 		return
@@ -116,6 +205,9 @@ func play_pause():
 	else:sim._start_sound()
 
 func process(dt):
+	if seek_goal>=0:
+		_seek_frame()
+		return
 	if paused or frozen:return
 	# Input blocks are shorter than the native scheduler's backlog limit.
 	# Record any discarded wall time before the demo splits them.
@@ -140,9 +232,18 @@ func advance_to(target,offline_pcm=null):
 				ok=false
 				break
 			offline_pcm.append_array(sim.core.audio(48,48000,true))
-	var elapsed=(target-tick)*.001
+	_present(target,start,ok)
+
+func _present(target,start,ok):
 	sim.state=sim.core.telemetry()
-	sim.sampled.sticks=run.sticks(target-1)
+	# A failed batch may have completed only part of the requested interval.
+	# Freeze the clock and controls on the last state the solver produced.
+	if not ok:
+		target=sim.state.tick
+		sim.flight_clock=target*.001
+		sim.feed.reset(sim,true)
+	var elapsed=(target-tick)*.001 if ok else 0.
+	sim.sampled.sticks=run.sticks(target-1) if target>0 and target<=run.DURATION_MS else Vector4.ZERO
 	sim.sampled.armed=sim.state.armed
 	tick=target
 	sim.render_flight(elapsed,start,Time.get_ticks_usec())
@@ -158,6 +259,13 @@ func advance_to(target,offline_pcm=null):
 
 func input(e):
 	if not (e is InputEventKey and e.pressed and not e.echo):return
+	if lab_age>=0:
+		if e.keycode in [KEY_ESCAPE,KEY_M,KEY_R]:leave(false,true)
+		return
+	if e.keycode in [KEY_LEFT,KEY_RIGHT] and not (e.ctrl_pressed or e.alt_pressed or e.meta_pressed):
+		jump(-1 if e.keycode==KEY_LEFT else 1,e.shift_pressed)
+		return
+	if seek_goal>=0 and e.keycode not in [KEY_ESCAPE,KEY_M,KEY_R]:return
 	match e.keycode:
 		KEY_ESCAPE,KEY_M:leave()
 		KEY_R:restart()
@@ -179,24 +287,39 @@ func hud(d):
 	var width=minf(820,d.w-410)
 	var x=cx-width*.5
 	var y=d.h-126
+	if seek_goal>=0:
+		d.tile(x,y,width,101,Color("0c1314ea"))
+		d.marker(x+20,y+29,"LATENCY LAB    /    %d MS VIDEO"%lab_age if lab_age>=0 else "FINDING CUE    /    STOCK K5")
+		d.label("Replaying to %.1f s"%(seek_goal*.001),x+20,y+66,26,d.WHITE,d.BOLD)
+		d.label("Esc  Cancel" if lab_age>=0 else "R  Restart    Esc  Map",x+width-21,y+63,16,d.MUTED,d.MONO,2)
+		d.tile(x,y+78,width,3,Color("ffffff33"))
+		d.tile(x,y+78,width*float(seek_cursor)/maxi(1,seek_goal),3,d.LIME)
+		return
 	var hint=""
-	for cue in (CALLOUTS[index] if sim.location==0 else run.cues):
+	var cues=CALLOUTS[index] if sim.location==0 else run.cues
+	for cue in cues:
 		if cue[0]<=tick:hint=cue[1]
 	var status="½ SPEED" if slow else "1× REPLAY"
 	var link_key="B  Clear feed" if sim.pilot.video_fx else "B  Signal FX"
-	var keys="Space  Pause    Tab  Speed    R  Restart    V  Hide guide    "+link_key+"    Esc  Map"
+	var keys="Space  Pause   ← →  Cue   Tab  Speed   R  Restart   V  Hide   "+link_key+"   Esc  Map"
 	if paused:
 		status="PAUSED"
-		keys="Space  Resume    R  Restart    Enter  Fly from pad    "+link_key+"    Esc  Map"
+		keys="Space  Resume   ← →  Cue   Shift ← →  0.1 s   R  Restart   Enter  Fly   Esc  Map"
 	if frozen:
 		status="ENDED" if problem=="" else "STOPPED"
 		hint="Enter to start at pad %02d with your build"%(pad_id+1) if problem=="" else problem
-		keys="Space  Replay      R  Restart      Esc  Map"
+		keys="Space  Replay      ←  Last cue      R  Restart      Esc  Map" if problem=="" else "R  Restart      Esc  Map"
 	d.tile(x,y,width,101,Color("0c1314dc"))
 	d.marker(x+20,y+29,(NAMES[index] if sim.location==0 else run.title).to_upper()+"    /    STOCK K5")
 	d.label(hint,x+20,y+66,26,d.WHITE,d.BOLD,0,width-235)
 	d.label("%4.1f  /  %4.1f s"%[tick*.001,run.DURATION_MS*.001],x+width-21,y+31,17,d.LIME,d.MONO,2)
 	d.label(status+"   ·   %d km/h"%roundi(sim.state.v.length()*3.6),x+width-21,y+63,16,d.MUTED,d.MONO,2)
 	d.tile(x,y+78,width,3,Color("ffffff33"))
-	d.tile(x,y+78,width*float(tick)/run.DURATION_MS,3,d.LIME)
+	var cursor=width*float(tick)/run.DURATION_MS
+	d.tile(x,y+78,cursor,3,d.LIME)
+	for cue in cues:
+		var mark=width*float(cue[0])/run.DURATION_MS
+		if absf(cursor-mark)>5:
+			d.tile(x+mark,y+76,2,7,Color("fffaf691"))
+	d.tile(x+clampf(cursor,2.,width-2.)-2,y+74,4,11,d.LIME)
 	d.label(keys+"      L  Delay",cx,y+98,14,d.MUTED,d.MONO,1,width-24)

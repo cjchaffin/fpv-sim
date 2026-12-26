@@ -458,6 +458,3 @@ static func _read_stream(file: FileAccess, output = null) -> Dictionary:
 		output._cursor = meta.start_tick
 		output._clock_error = 0.
 	return meta
-
-
-
