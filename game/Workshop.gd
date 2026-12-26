@@ -58,6 +58,7 @@ func handle_key(event):
 		KEY_ENTER,KEY_KP_ENTER:
 			if sim.spec.compatible:sim.action("launch")
 		KEY_F2:sim.action("rename")
+		KEY_P:sim.action("browse")
 		KEY_C:sim.action("compare")
 		KEY_M:sim.action("match")
 		KEY_A:sim.action("accent")

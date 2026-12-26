@@ -127,6 +127,10 @@ Duplicate before trying a new pack or tune. The stock K5 is an estimated
 Workbench  Up/down slot, left/right part, PgUp/PgDn aircraft. Shift+arrows
            or drag on the model to orbit. A accent, Ctrl+D duplicate,
            F2 rename, C compare, M match, Enter fly, Esc home.
+Browse     P previews a part. Arrows choose one, PgUp/PgDn change slot.
+           Tab shows the fitted model. Review the linked parts and any
+           cleared Match inputs. Ctrl+D fits the preview to a new copy.
+           Enter fits it to this aircraft. Esc cancels.
 Rename     Enter saves. Esc cancels. Tab stays in the name field.
 Compare    Left/right reference, Tab estimates or parts, Esc back.
 
@@ -137,6 +141,13 @@ and App require Betaflight. Close the App link before switching.
 Match      Set all-up mass, whole-pack resistance or starting charge.
            Changing onboard parts clears entered mass. A new battery
            also clears the pack overrides. R restores the starting charge.
+
+Try this   On the factory Frame row, press P and pick Dash X 212. Check
+           the shorter props and mini stack, then press Ctrl+D. Try the
+           2550 KV motors on the copy. They select a 4S pack. A low motor
+           limit can prevent lift. Check Controller → Motors before flying.
+Video      Settings remembers a separate HD and analog kit per aircraft.
+           Each camera keeps its own tilt and field of view.
 
 VIRTUAL BETAFLIGHT
 

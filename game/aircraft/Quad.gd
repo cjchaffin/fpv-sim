@@ -64,6 +64,7 @@ func build(spec: Dictionary = {}) -> void:
 	var radius := clampf(float(spec.get("prop_inches", 5.1)), 3.5, 6.0) * 12.7
 	var pitch := clampf(float(spec.get("pitch_inches", 4.3)), 2.0, 6.0)
 	var blades := clampi(int(spec.get("blades", 3)), 2, 5)
+	var cells := clampi(int(spec.get("cells", 6)), 4, 6)
 	var mah := clampi(int(spec.get("capacity_mah", 1300)), 650, 2400)
 	var nominal_size := clampf(float(mah - 1300) / 250.0, -1.0, 2.0)
 	var dims := Vector3(38,40,76) + Vector3(1,6,4)*nominal_size
@@ -85,6 +86,16 @@ func build(spec: Dictionary = {}) -> void:
 		"fc": _size_mm(spec, "fc", Vector3(36,7,36)),
 		"esc": _size_mm(spec, "esc", Vector3(40,7,42)),
 	}
+	# The whole kit participates in the chassis cache key. Two video links
+	# may share a format yet use different shells and cooling hardware.
+	if selection.get("vtx") in ["hd_dash", "sd_pico"]:
+		kit.short_link = _size_mm(spec, "vtx", Vector3(26,11,28) if hd else Vector3(21,8,22))
+	if selection.get("antenna") == "rise":
+		kit.upright = true
+	if selection.get("frame") in ["dash212", "relay242"]:
+		kit.rail = selection.frame
+	if selection.get("fc") == "f7_mini":
+		kit.f7_mini = true
 	var prop := str(selection.get("prop", "tri43"))
 	_rotation_dir = -1.0 if bool(spec.get("props_out", false)) else 1.0
 	_accent = spec.get("accent", DEFAULT_ACCENT)
@@ -93,8 +104,8 @@ func build(spec: Dictionary = {}) -> void:
 	# Split the expensive frame from the adjustable optics, pack and rotating assemblies.
 	_frame.mesh = _cached("frame/%s/%.2f/%d/%s/%s/%s" % [color_id, diagonal, int(hd), guard, long_stem, kit],
 			_chassis.bind(diagonal, hd, guard, long_stem, kit))
-	_pack.mesh = _cached("pack/%s/%d/%d/%s/%s" % [color_id, mah, int(action), dims, kit.esc],
-			_battery.bind(mah, action, dims, kit.esc))
+	_pack.mesh = _cached("pack/%s/%d/%d/%d/%s/%s" % [color_id, cells, mah, int(action), dims, kit.esc],
+			_battery.bind(cells, mah, action, dims, kit.esc))
 	_camera.mesh = _cached("camera/%s/%d/%s" % [color_id, int(hd), camera], _optics.bind(hd, camera))
 	_camera.position = NOSE * MM
 	_camera.rotation.x = deg_to_rad(clampf(float(spec.get("tilt", 25.0)), -10.0, 60.0))
@@ -193,7 +204,7 @@ func _chassis(diagonal: float, hd: bool, guard: String, long_stem: bool, kit: Di
 	for i in 5:
 		g.box(Vector3(0,-25.65,-9.0+float(i)*4.5),Vector3(22,.56,2.1),GRAPHITE,F.RUBBER)
 	_stack_boards(g, hd, kit)
-	_tail(g, hd, long_stem, kit.receiver == "rx24")
+	_tail(g, hd, long_stem, kit.receiver == "rx24", kit.has("upright"))
 	return g.bake("K5 • airframe")
 
 func _brace(g: Forge, sx: float) -> void:
@@ -213,6 +224,8 @@ func _brace(g: Forge, sx: float) -> void:
 func _arm(g: Forge, span: float, guard: String, kit: Dictionary, quadrant: float) -> void:
 	# Splayed motor pad and replaceable 6 mm arm, pinched where it exits the main deck.
 	var half_width := clampf(6.5 + .16*(span-112.5), 5.7, 7.3)
+	if kit.get("rail") == "relay242":
+		half_width = 6.5
 	g.plate(PackedVector2Array([
 		Vector2(-6,11),Vector2(6,11),Vector2(9,19),Vector2(9,31),Vector2(6.8,41),
 		Vector2(half_width,span-22),Vector2(11.6,span-12),Vector2(13,span-5),Vector2(13,span+6),
@@ -236,6 +249,14 @@ func _arm(g: Forge, span: float, guard: String, kit: Dictionary, quadrant: float
 	# Fine orientation stripe on the arm edge. Its endpoints stop under the clips.
 	for s: float in SIDES:
 		g.box(Vector3(s*5.12,-15.95,span*.5+7.6),Vector3(.7,.13,span-77.0),SHELL)
+		if kit.has("rail"):
+			# Paired dashes on the short arms and three swept marks on Relay.
+			var short_arm: bool = kit.rail == "dash212"
+			for k in (2 if short_arm else 3):
+				var mark := Vector3(s*4.57,-15.83,span-40.0-float(k)*3.6)
+				g.push(mark, Basis(Y, s*(.38 if short_arm else -.38)))
+				g.box(Vector3.ZERO, Vector3(1.94,.15,1.42), _accent if k == 0 else SILVER)
+				g.pop()
 	g.push(Vector3(0,0,span))
 	if guard != "none":
 		g.box(Vector3(0,-23.1,1.5),Vector3(28.4,3.2,25),SOOT,F.RUBBER,1.25)
@@ -324,7 +345,7 @@ func _stack_boards(g: Forge, hd: bool, kit: Dictionary) -> void:
 			g.box(Vector3(x,1.36,9.15*side),Vector3(1.7,.93,3.53),SILVER,F.METAL)
 			g.box(Vector3(x,1.42,9.15*side),Vector3(1.8,.98,2.06),DARK)
 	g.box(Vector3(0,1.66,0),Vector3(11,1.6,11),DARK)
-	g.print_on("F4" if fc_pitch == 10. else "F7",Vector3(0,2.51,0),Y,Z,6.4,3.12,SILVER)
+	g.print_on("F4" if fc_pitch == 10. and not kit.has("f7_mini") else "F7",Vector3(0,2.51,0),Y,Z,6.4,3.12,SILVER)
 	g.box(Vector3(17.0,2.07,0),Vector3(6.4,3.26,9.4),SILVER,F.METAL,.4)
 	g.box(Vector3(20.23,2.07,0),Vector3(.12,2.5,8.1),DARK,F.RUBBER)
 	g.box(Vector3(20.34,2.07,0),Vector3(.14,.54,6.6),SHELL)
@@ -335,14 +356,18 @@ func _stack_boards(g: Forge, hd: bool, kit: Dictionary) -> void:
 	var nano: bool = kit.receiver == "rx24"
 	var rx_len := 15.0 if nano else 25.0
 	g.box(Vector3(0,-12.2,39),Vector3(12 if nano else 19,1.27,rx_len),Color("305549"),F.BRUSHED,.4)
+	var support_top: float = -4.5-kit.short_link.y*.5 if kit.has("short_link") else -10.52
 	for sx: float in SIDES:
-		g.tube(Vector3(6.8*sx,-13.94,35.6),Vector3(6.8*sx,-10.52,35.6),1.95,SOOT,F.RUBBER,8)
+		g.tube(Vector3(6.8*sx,-13.94,35.6),Vector3(6.8*sx,support_top,35.6),1.95,SOOT,F.RUBBER,8)
 	# Rear transmitter and heat spreader.
-	g.box(Vector3(0,-9.5,35.6),Vector3(23.9,2.45,29),GRAPHITE,F.SATIN,.64)
-	g.box(Vector3(0,-4.05,35.6),Vector3(22.6,8.4,26.7),SOOT,F.BRUSHED,.72)
-	for i in (11 if hd else 6):
-		var z := 24.7 + float(i) * (2.2 if hd else 4.35)
-		g.box(Vector3(0,1.5,z),Vector3(22.7,4.4 if hd else 3.25,1.12),SHELL,F.BRUSHED)
+	if kit.has("short_link"):
+		_short_link(g, hd, kit.short_link)
+	else:
+		g.box(Vector3(0,-9.5,35.6),Vector3(23.9,2.45,29),GRAPHITE,F.SATIN,.64)
+		g.box(Vector3(0,-4.05,35.6),Vector3(22.6,8.4,26.7),SOOT,F.BRUSHED,.72)
+		for i in (11 if hd else 6):
+			var z := 24.7 + float(i) * (2.2 if hd else 4.35)
+			g.box(Vector3(0,1.5,z),Vector3(22.7,4.4 if hd else 3.25,1.12),SHELL,F.BRUSHED)
 	# Power supply electrolytic and its gasket.
 	g.tube(Vector3(-9.3,-5.7,53.5),Vector3(9.3,-5.7,53.5),5.10,SOOT,F.RUBBER,16)
 	for sx: float in SIDES:
@@ -352,7 +377,26 @@ func _stack_boards(g: Forge, hd: bool, kit: Dictionary) -> void:
 		g.cable(Vector3(x,-1,-41),Vector3(x,-3,-27),Vector3(x,-4,-20),Vector3(x,-1,-14),
 				.73,[CABLE, RED, GOLD][i],F.RUBBER,7)
 
-func _tail(g: Forge, hd: bool, long_stem: bool, nano: bool) -> void:
+func _short_link(g: Forge, hd: bool, size: Vector3) -> void:
+	# The smaller analog board has four brass pads and an exposed shield.
+	# The digital link has a taller eight-fin heat sink on the same carrier.
+	g.push(Vector3(0,-4.5,35.6))
+	var top := size.y * .5
+	var fins := 8 if hd else 4
+	var fin_height := 3.0 if hd else 1.6
+	g.box(Vector3(0,-top+.65,0), Vector3(size.x,1.3,size.z), Color("295640"), F.BRUSHED, .32)
+	var shell := Vector3(size.x-3.8, size.y-1.3-fin_height, size.z-3.5)
+	g.box(Y*(.65-fin_height*.5), shell, GRAPHITE if hd else SILVER, F.BRUSHED, .51)
+	for i in fins:
+		var z := (float(i) / float(fins-1) - .5) * (size.z-6.2)
+		g.box(Vector3(0,top-fin_height*.5,z), Vector3(shell.x-.6,fin_height,1.2), SHELL, F.METAL, .22)
+	for sx: float in SIDES:
+		for sz: float in SIDES:
+			var p := Vector3((size.x*.5-1)*sx, -top+1.3, (size.z*.5-2)*sz)
+			g.tube(p,p+Y*.31,.79,GOLD,F.METAL,10)
+	g.pop()
+
+func _tail(g: Forge, hd: bool, long_stem: bool, nano: bool, upright: bool) -> void:
 	# Low T dipole and separate elevated polarized video antenna.
 	g.box(Vector3(0,-6.4,60.3),Vector3(23,13.5,6.4),GRAPHITE,F.RUBBER,1.4)
 	g.tube(Vector3(0,-9.6,62),Vector3(0,-9.6,76.4),2.2,SOOT,F.RUBBER,10)
@@ -365,6 +409,12 @@ func _tail(g: Forge, hd: bool, long_stem: bool, nano: bool) -> void:
 		var spread := (float(i)*2.0-1.0) if hd else 0.0
 		var p := Vector3(spread*5,-2.6,61.5)
 		var tip := Vector3(spread*16.5,43,115) if long_stem else Vector3(spread*14.5,21,91)
+		if upright:
+			# Run below the GPS tray before rising behind the rear edge.
+			var foot := Vector3(spread*6.5,-2.6,76)
+			g.tube(p, foot, 3.1, SOOT, F.RUBBER, 12)
+			p = foot
+			tip = Vector3(spread*13,42,86)
 		var axis := (tip-p).normalized()
 		g.tube(p, p+axis*11,3.5,SOOT,F.RUBBER,12,2.57)
 		g.tube(p+axis*9,tip,1.93,GRAPHITE,F.RUBBER,12)
@@ -405,7 +455,8 @@ func _optics(hd: bool, camera: Vector3) -> ArrayMesh:
 func _spinner(radius: float, pitch: float, blades: int, hand: float, motor: String, can: Vector3, prop: String) -> ArrayMesh:
 	var g := Forge.new()
 	# Open outrunner bell. The silver rim, copper shoulder and propeller nut rotate with it.
-	var trim: Color = {"m1750":SILVER, "m1950":_accent, "xing2":Color("dc8051")}.get(motor, ENAMEL)
+	var trim: Color = {"m1750":SILVER, "m1950":_accent, "xing2":Color("dc8051"),
+			"m1680":GOLD, "m2020":Color("58bfba"), "m2550":Color("ed6f32")}.get(motor, ENAMEL)
 	var radial := can.x/27.68
 	g.push(Vector3.ZERO, Basis.from_scale(Vector3(radial,1.,radial)))
 	g.tube(-Y*12.58,-Y*11.27,13.34,SOOT,F.BRUSHED,32,13.82,11.92)
@@ -413,7 +464,7 @@ func _spinner(radius: float, pitch: float, blades: int, hand: float, motor: Stri
 	g.tube(-Y*7.17,-Y*5.49,13.84,trim,F.METAL,32,13.22,11.92)
 	g.tube(-Y*5.49,-Y*4.78,13.21,GRAPHITE,F.BRUSHED,32,12.32,11.35)
 	g.tube(-Y*5.72,-Y*3.1,5.65,GRAPHITE,F.BRUSHED,20,5.1)
-	var spokes := 9 if motor == "m1750" else (12 if motor == "xing2" else 10)
+	var spokes: int = {"m1750":9, "xing2":12, "m1680":11, "m2020":8, "m2550":12}.get(motor, 10)
 	for i in spokes:
 		g.push(Vector3.ZERO, Basis(Y, TAU*float(i)/float(spokes)))
 		g.push(Vector3(12.80,-8.97,0), Basis(X, .30*hand))
@@ -438,7 +489,8 @@ func _spinner(radius: float, pitch: float, blades: int, hand: float, motor: Stri
 	g.tube(Y*7.15,Y*7.22,1.12,SOOT,F.BRUSHED,6,-1,0,true)
 	# The catalog defines diameter and pitch. Chord and swept tip variants
 	# are estimated visual profiles, independent of the performance model.
-	var chord_factor: float = {"tri35":.94, "bi40":1.085, "hqv2":.97, "bms":1.065}.get(prop,1.0)
+	var chord_factor: float = {"tri35":.94, "bi40":1.085, "hqv2":.97, "bms":1.065,
+			"tri5038":.96, "quad5038":.90, "bi5240":1.11}.get(prop,1.0)
 	for i in blades:
 		g.push(Vector3.ZERO, Basis(Y, TAU*float(i)/float(blades)))
 		_blade(g, radius, pitch, hand, chord_factor)
@@ -507,7 +559,7 @@ func _blade(g: Forge, radius: float, pitch: float, hand: float, chord_factor: fl
 	for i in SECTIONS:
 		g.tri(tip, rows[-1][i], rows[-1][(i+1)%SECTIONS], X, _accent, F.GLOSS)
 
-func _battery(mah: int, action: bool, dimensions: Vector3, esc: Vector3) -> ArrayMesh:
+func _battery(cells: int, mah: int, action: bool, dimensions: Vector3, esc: Vector3) -> ArrayMesh:
 	var g := Forge.new()
 	var w := dimensions.x * .5
 	var h := dimensions.y
@@ -524,13 +576,13 @@ func _battery(mah: int, action: bool, dimensions: Vector3, esc: Vector3) -> Arra
 	for side: float in SIDES:
 		g.box(Vector3(0,h*.5,(l-2.4)*side),Vector3(w*2,h,4.8),GRAPHITE,F.SATIN,1.28)
 		g.box(Vector3(0,h*.5,(l-4.62)*side),Vector3(w*2+.16,h+.14,1.02),SOOT,F.RUBBER,.18)
-		for i in 5:
-			var y := float(i + 1)*h/6
+		for i in cells-1:
+			var y := float(i + 1)*h/cells
 			g.box(Vector3(0,y,(l+.03)*side),Vector3(w*1.84,.21,.19),SOOT)
 	# Central graphics printed inside the two wrap straps.
 	g.box(Vector3(0,h+.06,0),Vector3(w*1.85,.19,30.1),SOOT,F.SATIN,.052)
 	g.print_on("KILN",Vector3(0,h+.25,2.32),Y,Z,26.6,11.8,WHITE,.15)
-	g.print_on("6S    /    %d mAh" % mah,Vector3(0,h+.26,-7.64),Y,Z,25,3.1,_accent)
+	g.print_on("%dS    /    %d mAh" % [cells, mah],Vector3(0,h+.26,-7.64),Y,Z,25,3.1,_accent)
 	for i in 3:
 		g.push(Vector3(-10.4+float(i)*3.03,h+.26,11.1),Basis(Y,-.39))
 		g.box(Vector3.ZERO,Vector3(1.8,.14,4.48),_accent)
@@ -543,13 +595,13 @@ func _battery(mah: int, action: bool, dimensions: Vector3, esc: Vector3) -> Arra
 		g.box(Vector3((w+.15)*sx,h*.78,0),Vector3(.14,3.04,26.6),_accent)
 		g.print_on("LITHIUM  POLYMER",Vector3((w+.29)*sx,h*.78,0),n,Y,22.3,2.07,DARK)
 		g.print_on(str(mah),Vector3((w+.21)*sx,h*.525,0),n,Y,26.4,11.95,WHITE,.13)
-		g.print_on("6S    22.2 V",Vector3((w+.20)*sx,h*.28,0),n,Y,24.3,3.72,_accent)
+		g.print_on("%dS    %.1f V" % [cells, cells*3.7],Vector3((w+.20)*sx,h*.28,0),n,Y,24.3,3.72,_accent)
 		for i in 7:
 			var tab := Vector3((w+.18)*sx,h*.178,-11.1 + float(i)*3.7)
 			g.box(tab,Vector3(.16,1.23,2.75),SHELL if i < 3 else COPPER)
 	# The nose-facing end stamp is visible over the pilot camera at a front-quarter angle.
 	g.box(Vector3(0,h*.5,-l-.18),Vector3(w*1.67,h*.81,.34),SOOT,F.SATIN)
-	g.print_on("6S", Vector3(1.65,h*.55,-l-.46),-Z,Y,16.4,12.1,WHITE,.13)
+	g.print_on("%dS" % cells, Vector3(1.65,h*.55,-l-.46),-Z,Y,16.4,12.1,WHITE,.13)
 	g.print_on("KILN    /    %d" % mah, Vector3(0,h*.246,-l-.46),-Z,Y,22.4,3.05,_accent)
 	for i in 2:
 		g.push(Vector3(-10.44+float(i)*2.88,h*.55,-l-.43),Basis(Z,.21))
@@ -558,7 +610,7 @@ func _battery(mah: int, action: bool, dimensions: Vector3, esc: Vector3) -> Arra
 	for side: float in SIDES:
 		_strap(g, side*(l*.63), w, h, side)
 	g.pop()
-	_pack_wires(g,z+l,upper,w,esc)
+	_pack_wires(g,z+l,upper,w,esc,cells)
 	return g.bake("K5 • %d mAh" % mah)
 
 func _strap(g: Forge, z: float, w: float, h: float, side: float) -> void:
@@ -590,7 +642,7 @@ func _strap(g: Forge, z: float, w: float, h: float, side: float) -> void:
 	g.print_on("KILN   /   K5",Vector3(0,h+2.36,0),Y,Z,21.4,4.34,DARK if side < 0 else WHITE,.13)
 	g.pop()
 
-func _pack_wires(g: Forge, back: float, top: float, half_width: float, esc: Vector3) -> void:
+func _pack_wires(g: Forge, back: float, top: float, half_width: float, esc: Vector3, cells: int) -> void:
 	# The two return leads follow the outside edge of the transmitter. They
 	# only descend through the rotor plane once they have cleared the discs.
 	const YELLOW := Color("e6a32f")
@@ -631,13 +683,14 @@ func _pack_wires(g: Forge, back: float, top: float, half_width: float, esc: Vect
 	g.box(Vector3(5.24,-3.83,-4.21),Vector3(.57,3.15,.25),SOOT)
 	g.box(Vector3(5.24,-3.83,4.21),Vector3(.57,3.15,.25),SOOT)
 	g.pop()
-	# Six series cells, seven thin balance taps and a tucked, keyed white connector.
-	for i in 7:
+	# One more balance tap than cells. Center the contacts in the keyed shell.
+	var trim := (6 - cells)*1.43
+	for i in cells+1:
 		var a := Vector3(-13.8+float(i)*1.15,top-8.4,back+.54)
-		var end := Vector3(-half_width-1.55,top-13.7+float(i)*1.43,back-4.1)
+		var end := Vector3(-half_width-1.55,top-13.7+trim*.5+float(i)*1.43,back-4.1)
 		g.cable(a,a+Vector3(-4.2,2.2,14.4),end+Vector3(-4.3,.1,12.8),end,
-			.52,RED if i == 6 else CABLE,F.RUBBER,10,5)
-	g.box(Vector3(-half_width-1.55,top-9.41,back-7.6),Vector3(4.1,12.6,7.23),WHITE,F.SATIN,.62)
+			.52,RED if i == cells else CABLE,F.RUBBER,10,5)
+	g.box(Vector3(-half_width-1.55,top-9.41,back-7.6),Vector3(4.1,12.6-trim,7.23),WHITE,F.SATIN,.62)
 	g.box(Vector3(-half_width-3.72,top-9.41,back-7.6),Vector3(1.03,6.65,4.5),SILVER)
 
 func _gps_tray(g: Forge) -> void:

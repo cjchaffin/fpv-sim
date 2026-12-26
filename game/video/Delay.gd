@@ -66,8 +66,10 @@ static func press(sim,id):
 		inspect(sim)
 		return
 	if id=="open" and sim.page=="options":
-		# A saved location can be active before the first visit to Maps.
-		if sim.map.get("routes")!=null:sim.map.open()
+		# A saved site can be active before the first visit to Maps. Only
+		# the route names and tapes are needed here. Leave its three
+		# off-screen cameras unallocated until the chart is actually shown.
+		if sim.map.has_method("refresh_routes"):sim.map.refresh_routes()
 		sim.navigate("delay")
 		return
 	if sim.page!="delay":return

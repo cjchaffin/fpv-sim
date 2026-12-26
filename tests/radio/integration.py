@@ -47,7 +47,7 @@ def prepare_game(work, scratch, game):
          ("if not scene_view:", "if false:", 1),
          ("\tapply_display()\n\trefresh_radio()",
           "\tsite.sun=DirectionalLight3D.new()\n\tadd_child(site.sun)\n"
-          "\tsite.env=Environment.new()\n\tapply_display()\n\trefresh_radio()", 1))
+          "\tsite.env=Environment.new()\n\tsite.env.sky=Sky.new()\n\tapply_display()\n\trefresh_radio()", 1))
     for name in ("APPDATA", "LOCALAPPDATA", "TEMP", "TMP"):
         path = scratch / name
         path.mkdir()

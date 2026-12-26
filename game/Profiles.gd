@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Parts=preload("res://catalog/Catalog.gd")
+const Kit=preload("res://catalog/Kit.gd")
 const Match=preload("res://aircraft/Match.gd")
 const Modes=preload("res://aircraft/ModesView.gd")
 const FILE="user://hangar-v1.json"
@@ -116,10 +117,9 @@ func _read(path:String):
 		a.fov=clampi(str(entry.get("fov",118)).to_int(),75,150)
 		if typeof(entry.get("optics"))==TYPE_DICTIONARY:
 			for item in Parts.options("camera"):
-				var saved=entry.optics.get(item.id)
-				if typeof(saved)==TYPE_ARRAY and saved.size()==2:
-					a.optics[item.id]=[clampi(str(saved[0]).to_int(),0,60),clampi(str(saved[1]).to_int(),75,150)]
-		if typeof(entry.get("last_hd"))==TYPE_STRING and entry.last_hd=="hd_mini":a.last_hd="hd_mini"
+				var saved=Kit.lens_pair(entry.optics.get(item.id))
+				if not saved.is_empty():a.optics[item.id]=saved
+		Kit.restore(a,entry)
 		a.accent=clampi(str(entry.get("accent",0)).to_int(),0,4)
 		a.controller="acro" if typeof(entry.get("controller"))==TYPE_STRING and entry.controller=="acro" else "firmware"
 		# A v1 manifest written before this flag existed could already have a

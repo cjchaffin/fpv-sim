@@ -17,8 +17,8 @@ func expect(value,name):
 		print("FAIL ",name)
 
 func end(sim):
-	print("KILN_SETUP ",checks," checks, ",("PASS" if failures.is_empty() else str(failures)))
 	sim.core.controller("close","",0)
+	print("KILN_SETUP ",checks," checks, ",("PASS" if failures.is_empty() else str(failures)))
 	sim.get_tree().quit(0 if failures.is_empty() else 7)
 
 func isolated(sim):
@@ -305,7 +305,14 @@ func video(sim):
 		end(sim)
 		return
 	sim.pilot.sticks=false
-	sim.pilot.latency=true
+	# Use the real setting. Selecting an already fitted camera leaves
+	# the active controller and delay queues alone.
+	sim.action("options")
+	sim.action("delay/open")
+	expect(sim.map.chart==null and sim.map.landscape==null and sim.map.view==null,"video settings allocate no map cameras")
+	expect(sim.map.routes[0].PAD==sim.site.meta.pads[0][0],"settings use this location's first route")
+	sim.action("delay/parts")
+	expect(sim.pilot.latency and not sim.pilot.custom_delay and sim.spec.camera_lag==28,"parts delay through Settings")
 	sim.pilot.lens=true
 	sim.pilot.video_fx=true
 	sim.pilot.osd=true
@@ -370,8 +377,18 @@ func video(sim):
 		sim.feed.forced_loss=-1.
 		sim.pilot.video_fx=true
 		sim.pilot.lens=true
-		sim.reset_craft()
-		sim.set_process(true)
+		# Back from pause already resets the aircraft. Avoid starting a
+		# second generator between the final readback and audio shutdown.
 		sim.pause_flight()
 		sim.action("back")
+		sim.set_process(true)
+	sim.set_process(false)
+	sim.set_process_input(false)
+	var stream_id=sim.player.stream.get_instance_id()
+	sim._stop_sound()
+	sim.player.stream=null
+	var deadline=Time.get_ticks_msec()+500
+	while is_instance_id_valid(stream_id) and Time.get_ticks_msec()<deadline:
+		await sim.get_tree().process_frame
+	expect(not is_instance_id_valid(stream_id),"released sensor mixer queue")
 	end(sim)

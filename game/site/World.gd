@@ -288,12 +288,15 @@ func _pad_clear(core,pad:Array) -> bool:
 	var lift=Vector3.UP*1.45
 	if core.probe_site(origin,origin+Vector3.DOWN*.12,0.)<0:return false
 	var body=origin+Vector3.UP*.008
-	if core.probe_site(body,body+lift,.073)>=0:return false
 	# Flight headings increase to the right. Positive Godot yaw turns left.
 	var yaw=Basis(Vector3.UP,-deg_to_rad(pad[5]))
 	const Parts=preload("res://catalog/Catalog.gd")
 	var radius=0.
 	for prop in Parts.options("prop"):radius=maxf(radius,prop.prop_inches*.0127)
+	# Large propellers add a lower body support. Sweep from the lowest
+	# start to the original upper limit, keeping ceiling checks intact.
+	var extra=maxf(0.,radius-5.1*.0127)
+	if core.probe_site(body-Vector3.UP*extra,body+lift,.073)>=0:return false
 	for frame in Parts.options("frame"):
 		var arm=frame.wheelbase_m/sqrt(8.)
 		for dx in [-arm,arm]:

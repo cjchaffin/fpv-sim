@@ -257,7 +257,7 @@ class ResumeCore extends RefCounted:
 	func interrupt():
 		request=false
 
-	func reset(point,_yaw):
+	func reset_pad(point,_yaw):
 		pose.p=point
 		pose.armed=false
 		pose.hover=.21

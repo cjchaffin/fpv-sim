@@ -46,12 +46,15 @@ func camera_for(size):
 	cam.current=true
 	return cam
 
-func open():
+func refresh_routes():
 	if sim.location==0:
 		routes=Flights.RUNS
 	else:
 		var key=sim.World.KEYS[sim.location]
 		routes=[Approach.new(key),SECOND_ROUTES[key].new()]
+
+func open():
+	refresh_routes()
 	if not chart:
 		var top=camera_for(Vector2i(1440,1440))
 		chart=top.get_parent()

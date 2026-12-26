@@ -6,6 +6,9 @@ var quad
 var cam
 var yaw=.0
 var pitch=.0
+const STOCK_REACH := .225 * .5 + 5.1 * .0127
+var _reach := STOCK_REACH
+var _wide := false
 
 func _ready():
 	size=Vector2i(1360,880)
@@ -53,13 +56,35 @@ func light(rot,en,hex,shadow=false):
 
 func refresh(spec,accent):
 	spec.accent=Color(COLORS[accent])
+	var span := clampf(float(spec.get("wheelbase_m", .225)), .190, .280)
+	var inches := clampf(float(spec.get("prop_inches", 5.1)), 3.5, 6.)
+	_reach = span * .5 + inches * .0127
+	_wide = span > .235 or inches > 5.1
 	quad.build(spec)
+
+# Bound all four prop discs by a cylinder and project it onto each side of
+# the camera frustum, leaving a 12 pixel inset. The bound is independent
+# of yaw and blade phase so the view stays steady while orbiting.
+func _framed_distance(target: Vector3, distance: float) -> float:
+	var axes: Basis = cam.basis
+	var scale := size.y / tan(deg_to_rad(cam.fov * .5))
+	var right := axes.x * (scale / (size.x - 24.0))
+	var up := axes.y * (scale / (size.y - 24.0))
+	for normal: Vector3 in [axes.z+right, axes.z-right, axes.z+up, axes.z-up]:
+		var rim := _reach * Vector2(normal.x, normal.z).length() + .004 * absf(normal.y)
+		distance = maxf(distance, rim - target.dot(normal))
+	return distance
 
 func pose(t,workshop):
 	var angle=(.348 if not workshop else yaw+.336)+.038*sin(t*.55)
 	var elevation=(.413 if not workshop else .48+pitch)+.023*sin(t*.68)
 	var eye=Vector3(sin(angle)*cos(elevation),sin(elevation),-cos(angle)*cos(elevation))
 	var target=Vector3(0,.012,0)
-	cam.position=target+eye*(.438 if not workshop else .483+.17*maxf(0,sin(elevation)-.45))
+	var distance := .438 if not workshop else .483+.17*maxf(0,sin(elevation)-.45)
+	if _wide and not workshop:
+		distance *= _reach / STOCK_REACH
+	cam.position=target+eye*distance
 	cam.look_at(target)
 	if not workshop:cam.rotate_object_local(Vector3.FORWARD,deg_to_rad(-7))
+	if workshop:
+		cam.position=target+eye*_framed_distance(target,distance)

@@ -98,9 +98,11 @@ func legacy() -> void:
 	row.erase("match_data")
 	row.erase("motor_limit")
 	row.erase("mode_ranges")
-	var body := JSON.stringify({"version": 1, "airframes": [row], "options": p.global_settings}, "\t")
+	var legacy := p.global_settings.duplicate()
+	legacy.erase("daylight")
+	var body := JSON.stringify({"version": 1, "airframes": [row], "options": legacy}, "\t")
 	row.name = "Earlier"
-	var previous := JSON.stringify({"version": 1, "airframes": [row], "options": p.global_settings}, "\t")
+	var previous := JSON.stringify({"version": 1, "airframes": [row], "options": legacy}, "\t")
 	write_file(p.file_path, body)
 	write_file(p.file_path + ".bak", previous)
 	expect(p.restore() and p.active().match_data == {}, "pre-match aircraft defaults")

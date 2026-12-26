@@ -8,7 +8,10 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.6.0"
+const BUILD="0.7.0"
+const BuildEdit=preload("res://aircraft/BuildEdit.gd")
+const Kit=preload("res://catalog/Kit.gd")
+var part_review=preload("res://PartReview.gd").new()
 const Day=preload("res://site/Day.gd")
 const Match=preload("res://aircraft/Match.gd")
 const Modes=preload("res://aircraft/ModesView.gd")
@@ -64,6 +67,7 @@ var last_msec=0
 var last_us=0
 var keys=Vector4.ZERO
 var osd_clock=0.
+var osd_first_tick=0
 var note=""
 var note_until=0
 var headless=false
@@ -83,6 +87,12 @@ var flight_clock=0.
 
 func _ready():
 	headless=DisplayServer.get_name()=="headless"
+	var parts_test=preload("res://PartsTest.gd").new() if "--test-parts" in args else null
+	if parts_test and not parts_test.approved(self):
+		set_process(false)
+		print("KILN_QA_PROFILE_REQUIRED Use a new isolated parts test directory.")
+		get_tree().quit(8)
+		return
 	var light_test=preload("res://LightTest.gd").new() if "--test-light" in args else null
 	if light_test and not light_test.approved(self):
 		set_process(false)
@@ -144,7 +154,7 @@ func _ready():
 	# An isolated map rehearsal can build the real scene graph with the
 	# headless display driver. Ordinary geometry checks never open a pilot.
 	var map_review="--test-maps" in args
-	var scene_view=not headless or map_review or delay_test!=null or controller_test!=null or light_test!=null
+	var scene_view=not headless or map_review or delay_test!=null or controller_test!=null or light_test!=null or parts_test!=null
 	if scene_view and "--shots" not in args and "--models" not in args:
 		saves.restore()
 		pilot=saves.global_settings
@@ -256,7 +266,9 @@ func _ready():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	set_process(true)
 	print("KILN_READY ",BUILD," | ",saves.active().name," | ",spec.grams," g | ",fc.version," | ",OS.get_user_data_dir())
-	if light_test:
+	if parts_test:
+		await parts_test.run(self)
+	elif light_test:
 		await light_test.run(self)
 	elif controller_test:
 		await controller_test.run(self)
@@ -385,7 +397,7 @@ func reset_craft():
 	var restart_audio=player!=null and player.playing
 	_stop_sound()
 	var pad=site.meta.pads[pad_index]
-	core.reset(site.point(pad,2)+Vector3.UP*maxf(0,spec.cg.y),deg_to_rad(pad[5]))
+	core.reset_pad(site.point(pad,2)+Vector3.UP*maxf(0,spec.cg.y),deg_to_rad(pad[5]))
 	if modes_enabled():core.select_mode(0)
 	state=core.telemetry()
 	feed.reset(self)
@@ -403,6 +415,9 @@ func reset_craft():
 	last_us=Time.get_ticks_usec()
 	glyphs.texture=null
 	osd_clock=1.
+	# The virtual controller calibrates with a full 6S supply. Allow a
+	# fresh voltage reading and canvas update before showing its glyphs.
+	osd_first_tick=125
 	sampled=core.sample(0.,radio_active,Vector4.ZERO,false)
 	if radio_active and not sampled.ok:radio_active=false
 	if page=="flight":pilot_view()
@@ -516,7 +531,8 @@ func navigate(next):
 	# Input can arrive twice between draws. Old hit regions must not
 	# activate options on another page, especially a virtual listener.
 	deck.targets.clear()
-	if was!=next and (was=="map" or (was in ["compare","match","rename","options","delay","bench","home","fc","pause","radio"] and next!="radio")):note=""
+	if was!=next and (was=="map" or (was in ["compare","match","parts","rename","options","delay","bench","home","fc","pause","radio"] and next!="radio")):note=""
+	if was=="parts" and next!="parts":part_review.leave()
 	if was=="fc":tuning.leave()
 	if was=="rename":workshop.exit_name()
 	if was=="radio" and next!="radio" and (rx.calibrating or rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!=""):update_radio("cancel")
@@ -530,7 +546,7 @@ func navigate(next):
 	shade.visible=not flying
 	shade.material.set_shader_parameter("mode",0 if next=="home" else (2 if next=="pause" else 1))
 	glyphs.visible=flying and fc.active and pilot.osd
-	studio.render_target_update_mode=SubViewport.UPDATE_ALWAYS if next in ["home","bench"] else SubViewport.UPDATE_DISABLED
+	studio.render_target_update_mode=SubViewport.UPDATE_ALWAYS if next in ["home","bench","parts"] else SubViewport.UPDATE_DISABLED
 	if not flying:
 		arm_edge=false
 		arm_repeated=false
@@ -696,6 +712,7 @@ func stick_input(dt,arm_requested,wants_radio):
 		var ok=result.ok and stick_menu.matches(result)
 		stick_menu.complete(ok,"" if ok else "Check Controller before flying.")
 		glyphs.texture=null
+		osd_first_tick=state.get("tick",0)+125
 	return true
 
 func flight(dt):
@@ -741,7 +758,7 @@ func render_flight(dt,bench,bench2):
 	pilot_view()
 	feed.update_link(self,dt)
 	osd_clock+=dt
-	if fc.active and pilot.osd and osd_clock>=.0333:
+	if fc.active and pilot.osd and osd_clock>=.0333 and (page=="demo" or state.get("tick",0)>=osd_first_tick):
 		osd_clock=fmod(osd_clock,.0333)
 		var w=1280 if spec.hd else 960
 		var pixels=core.osd_delta(w,720,glyphs.texture==null)
@@ -768,9 +785,9 @@ func _process(delta):
 		"flight":
 			if dt>.25 and not auto_mode:pause_flight("Frame interruption. Flight frozen.")
 			else:flight(dt)
-		"home","bench":
+		"home","bench","parts":
 			preview_view()
-			studio.pose(preview_clock,page=="bench")
+			studio.pose(preview_clock,page!="home")
 		"radio":
 			if active_window:
 				var committed=update_radio("hold" if rx.calibrating else ("center_tick" if rx.get("checking",false) else ""))
@@ -832,11 +849,11 @@ func _input(event):
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		workshop.orbiting=false
 		if page=="fc" and not event.pressed:tuning.layout.release()
-		if page=="bench" and event.pressed:workshop.begin_orbit(event.position)
+		if page in ["bench","parts"] and event.pressed:workshop.begin_orbit(event.position)
 	if event is InputEventMouseMotion:
 		deck.pointer=event.position
 		if page=="fc" and tuning.layout.dragging and event.button_mask & MOUSE_BUTTON_MASK_LEFT:tuning.move_voltage(deck.pointer)
-		if page=="bench" and workshop.orbiting and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		if page in ["bench","parts"] and workshop.orbiting and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			workshop.orbit(event.relative*Vector2(.009,.008))
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index==MOUSE_BUTTON_LEFT:
@@ -844,6 +861,8 @@ func _input(event):
 			deck.activate(event.position)
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and page=="bench":
 			slot=posmod(slot+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),Parts.slots().size())
+		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and page=="parts":
+			part_review.select(part_review.index+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1))
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and page=="fc" and tuning.tab=="import":
 			tuning.press("next" if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else "prev")
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -855,6 +874,9 @@ func _input(event):
 			if event.keycode==KEY_ESCAPE:edit_match("cancel")
 			elif event.keycode in [KEY_ENTER,KEY_KP_ENTER]:edit_match("save")
 			else:match_view.key(event)
+			return
+		if page=="parts":
+			part_review.key(event)
 			return
 		if page in ["bench","compare"] and workshop.handle_key(event):return
 		match event.keycode:
@@ -909,39 +931,69 @@ func cycle_part(dir):
 	for j in options.size():
 		if options[j].id==aircraft.parts[id]:i=j
 	var item=options[posmod(i+dir,options.size())]
+	var change=BuildEdit.preview(aircraft,id,item.id)
+	if not change.linked.is_empty() or not change.cleared.is_empty() or not saves.allow_write or not change.compatible:
+		part_review.open(self,id,item.id)
+		return
 	select_part(id,item.id)
 
 func select_part(id,part_id):
-	var prior=aircraft.parts.duplicate()
-	var old_camera=aircraft.parts.camera
-	aircraft.optics[old_camera]=[aircraft.tilt,aircraft.fov]
-	aircraft.parts=Parts.change(aircraft.parts,id,part_id)
-	if old_camera!=aircraft.parts.camera:
-		# A goggle or VTX change can replace the lens just like Settings.
-		# Remember the pilot's HD choice across both entry points.
-		if spec.hd:aircraft.last_hd=old_camera
-		elif id in ["vtx","goggles"] and Parts.part("camera",aircraft.parts.camera).hd:
-			aircraft.parts=Parts.change(aircraft.parts,"camera",aircraft.last_hd)
-		var optics=Parts.spec(aircraft.parts)
-		var previous=aircraft.optics.get(aircraft.parts.camera,[optics.tilt,optics.fov])
-		aircraft.tilt=int(previous[0])
-		aircraft.fov=int(previous[1])
-	var inputs=aircraft.get("match_data",{})
-	var cleared=false
-	if prior.battery!=aircraft.parts.battery:
-		cleared=inputs.erase("charge")
-		cleared=inputs.erase("milliohm") or cleared
-	for slot_id in prior:
-		if slot_id not in Parts.OFFBOARD and prior[slot_id]!=aircraft.parts[slot_id]:
-			cleared=inputs.erase("grams") or cleared
-			break
-	if cleared:notify("Parts changed. Check the updated flight inputs in Match.")
+	var prior=aircraft.get("match_data",{}).size()
+	if not apply_part(id,part_id,false):
+		notify(copy_error)
+		return false
+	if aircraft.get("match_data",{}).size()<prior:notify("Parts changed. Check the updated flight inputs in Match.")
+	return true
+
+# A part change and its linked edits share a single hangar write. If the
+# controller or storage refuses it, restore the original selected build.
+func apply_part(id,part_id,copy):
+	copy_error=""
+	if not saves.allow_write or saves.copying() or fc.port:
+		copy_error="The hangar is busy or read only."
+		return false
+	var edit=BuildEdit.preview(aircraft,id,part_id)
+	if not edit.valid:
+		copy_error="Part unavailable."
+		return false
+	if edit.changed.is_empty():return true
+	if not edit.compatible and spec.compatible:
+		copy_error=edit.warnings[0]
+		return false
+	var had_controller=fc.active
+	if copy:
+		if not begin_copy():return false
+		edit=BuildEdit.preview(aircraft,id,part_id)
+	var old=saves.active()
+	saves.airframes[saves.index]=edit.aircraft
 	rebuild()
-	saves.store()
+	if had_controller and not fc.active:
+		if copy:abort_copy()
+		else:
+			saves.airframes[saves.index]=old
+			rebuild()
+		copy_error="Could not reopen the tune. Original aircraft preserved."
+		return false
+	if copy:return commit_copy()
+	if saves.store():return true
+	var warning=saves.warning
+	saves.airframes[saves.index]=old
+	rebuild()
+	copy_error=warning if warning!="" else "Could not save this change."
+	return false
 
 func action(id:String):
 	if inspection:
 		inspection.press(id)
+		return
+	if page=="parts" and id not in ["home","bench","options","fc","radio","help","fullscreen"]:
+		part_review.press(id)
+		return
+	if id.begins_with("pr/"):return
+	if id=="browse":
+		if page=="bench":
+			var key=Parts.slots()[slot]
+			part_review.open(self,key,aircraft.parts[key])
 		return
 	if page=="match":
 		if id.begins_with("match/"):
@@ -999,7 +1051,9 @@ func action(id:String):
 			if page=="pause":navigate("flight")
 		"radio","bench","options","fc","help","map":open_menu(id)
 		"pad-","pad+":change_pad(dir)
-		"part-","part+":cycle_part(dir)
+		"part-","part+":
+			if page=="bench":cycle_part(dir)
+			return
 		"rename":workshop.rename()
 		"save-name":workshop.submit()
 		"match":
@@ -1040,8 +1094,12 @@ func action(id:String):
 			glyphs.visible=pilot.osd and page=="flight" and fc.active
 		"fps":pilot.fps=not pilot.fps
 		"format":
-			select_part("camera","sd_cam" if spec.hd else aircraft.last_hd)
-			notify("%s camera, VTX and goggles   /   %d° tilt   /   %d° FOV"%["HD" if spec.hd else "Analog",aircraft.tilt,aircraft.fov])
+			var camera_id=Kit.other_camera(aircraft)
+			if page=="options" and aircraft.get("match_data",{}).has("grams"):
+				part_review.open(self,"camera",camera_id,"options")
+			elif select_part("camera",camera_id):
+				notify("%s camera, VTX and goggles   /   %d° tilt   /   %d° FOV"%["HD" if spec.hd else "Analog",aircraft.tilt,aircraft.fov])
+			return
 		"lens":pilot.lens=not pilot.lens
 		"video_fx":pilot.video_fx=not pilot.video_fx
 		"latency":

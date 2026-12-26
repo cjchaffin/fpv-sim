@@ -16,6 +16,7 @@
 #include "world/Collision.hpp"
 #include "Sound.hpp"
 #include "FlightHistory.hpp"
+#include "flight/PadRest.hpp"
 #include "ProfileLock.hpp"
 #ifdef KILN_BF
 #include "bf_flight.h"
@@ -41,6 +42,7 @@ class KilnCore final : public RefCounted {
     kiln::World& build_target(){return pending_site ? *pending_site : site;}
     kiln::Rotors rotors;
     kiln::FlightHistory history;
+    kiln::PadRest rest;
     fpv::radio::Radio radio;
     fpv::radio::Interlock gate;
     flight::Environment air;
@@ -63,7 +65,7 @@ protected:
     static void _bind_methods() {
         KILN_BIND(surface); KILN_BIND(vertex_data); KILN_BIND(bake); KILN_BIND(clear_site); KILN_BIND(sweep);
         KILN_BIND(begin_site); KILN_BIND(probe_site); KILN_BIND(finish_site);
-        KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(tick); KILN_BIND(telemetry);
+        KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(reset_pad); KILN_BIND(tick); KILN_BIND(telemetry);
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
         KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
@@ -76,11 +78,11 @@ public:
         #endif
     }
     String lock_profile(String path){return text(profile_lock.acquire(raw_text(path)));}
-    void clear_site(){pending_site.reset();site.clear();}
+    void clear_site(){rest.reset(false);pending_site.reset();site.clear();}
     void begin_site(){pending_site.emplace();pending_count=0;}
     bool finish_site(bool valid){
         const bool install=valid && pending_site && pending_count>0;
-        if(install)site=std::move(*pending_site);
+        if(install){rest.reset(false);site=std::move(*pending_site);}
         pending_site.reset();
         pending_count=0;
         return install;
@@ -110,6 +112,7 @@ public:
         return true;
     }
     int bake(){
+        if(!pending_site)rest.reset(false);
         const int count=build_target().bake();
         if(pending_site)pending_count=count;
         return count;
@@ -122,6 +125,7 @@ public:
         auto h=site.cast(si(p),si(q),r);return h.valid()?h.t:-1.;
     }
     void configure(const Dictionary& d){
+        rest.reset(false);
         auto& c=craft.config;c=flight::Config{};
         auto num=[&](const char* key,double base,double lo,double hi){
             auto value=double(d.get(key,base));return std::isfinite(value)?std::clamp(value,lo,hi):base;
@@ -159,7 +163,12 @@ public:
         air.wind=v("wind",{},-18.,18.);air.turbulence=num("gust",0,0,4);
         history.configure(int(std::round(num("camera_lag",0,0,120))),int(std::round(num("control_lag",0,0,120))));
     }
+    void reset_pad(Vector3 p,double yaw){
+        reset(p,yaw);
+        rest.reset(true);
+    }
     void reset(Vector3 p,double yaw){
+        rest.reset(false);
         selected_mode=-1;
         gate.reset();craft.reset(si(p),yaw);
         history.reset(craft.state);
@@ -268,9 +277,11 @@ public:
             const auto start=s.position;
             const auto before=s.attitude;
             air.heightAboveSurface=site.height(s.position,.65);
+            rest.beforeStep(craft,air,arm || rc.armed);
             craft.step(rc,air,bf_active?&drives:nullptr);
-            if(!bf_active)requested=view(s.targetDps);
+            if(!bf_active){requested=view(s.targetDps);drives.fill(0);}
             const double contact=site.resolve(craft,start,before);
+            rest.afterStep(craft,site,contact);
             history.record(s);
             impact=std::max(impact*.988,contact);
             peak=std::max(peak,contact);

@@ -104,7 +104,7 @@ func logo(x,y):
 	label("Kiln FPV",x+49,y+27,33,WHITE,HEAD)
 
 func nav(id,text,x,wi):
-	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare","match"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
+	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare","match","parts"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
 	var hot=hit(x,23,wi,56,id)
 	if on:glass.select_tab(self,Rect2(x,27,wi,48))
 	elif hot:surface(Rect2(x,27,wi,48),Color("ffffff17"),24)
@@ -230,7 +230,8 @@ func bench():
 		label(part.label,260,yy+spacing*.5+6,19,INK if i==sim.slot else WHITE,BOLD,0,width-229)
 		chevron(65+width-15,yy+spacing*.5,1,INK if i==sim.slot else MUTED,5.)
 		if i==sim.slot:hit(65+width-43,yy,43,spacing,"part+")
-	stepper(65,h-66,width,"part",item.label)
+	stepper(65,h-66,width-155,"part",item.label)
+	button(65+width-145,h-87,145,42,"browse","Browse   /   P")
 	var x=width+132
 	var ww=w-x-65
 	marker(x,127,"FIVE-INCH FREESTYLE    /    "+("HD" if s.hd else "ANALOG"))
@@ -252,7 +253,10 @@ func bench():
 	var summary="Estimated build   /   %.0f mm   /   %d mAh"%[s.wheelbase_m*1000,s.capacity_mah]
 	if not a.get("match_data",{}).is_empty():
 		summary="Pilot inputs   /   %.1f mΩ   /   %d%% at reset"%[s.resistance_ohm*1000,roundi(s.get("soc",1.)*100.)]
-	label(summary if s.warnings.is_empty() else s.warnings[0],x,y+169,19,MUTED if s.warnings.is_empty() else AMBER,BODY,0,ww-230)
+	var low=s.cells==4 and a.get("motor_limit",100)<=60 and a.controller=="firmware"
+	if low:summary="Low motor limit may prevent 4S liftoff. Check Controller → Motors."
+	elif not s.warnings.is_empty():summary=s.warnings[0]
+	label(summary,x,y+169,19,AMBER if low or not s.warnings.is_empty() else MUTED,BODY,0,ww-230)
 	button(w-262,y+135,195,56,"launch","Fly build",true,not s.compatible)
 	label("↑ ↓  Slot    /    ← →  Part    /    PgUp PgDn  Build",65,h-15,15,MUTED,MONO)
 	label("F2 Rename    Ctrl+D Duplicate    M Match    C Compare    A Accent    Enter Fly",w-65,h-15,15,MUTED,MONO,2,ww)
@@ -513,6 +517,7 @@ func _draw():
 		"map":sim.map.draw(self)
 		"flight","demo":flight()
 		"bench":bench()
+		"parts":sim.part_review.draw(self)
 		"rename":sim.workshop.rename_view(self)
 		"compare":sim.workshop.comparison(self)
 		"match":sim.match_view.draw(self)

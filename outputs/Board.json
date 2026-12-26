@@ -1,6 +1,6 @@
 {
-  "checkpoint": "2026-12-26 08:35 UTC · Daylight package installed",
-  "as_of": "26 Dec 2026  •  08:35 UTC",
+  "checkpoint": "2026-12-26 09:28 UTC · Workbench package installed",
+  "as_of": "26 Dec 2026  •  09:28 UTC",
   "paths": {
     "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt","tools/bootstrap.py","docs/Building.md","tests/PackageAudit.py","docs/Provenance.md","CONTRIBUTING.md","docs/Getting-Started.md","tests/BootstrapTests.py","docs/RuntimeCheck.md","docs/Known-Issues.md","outputs/Dashboard.pyw","tests/test_dashboard_play.py","tests/test_dashboard_versions.py","docs/Roadmap.md"],
     "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd","game/FlightDemo.gd","src/Sound.hpp","tests/audio/","tests/AudioTests.cpp","docs/Trace-Comparison.md","docs/Route-Contacts.md","docs/Aircraft-Match.md","docs/Aircraft-Matching.md","docs/Flight-Modes.md","docs/Matched-Flights.md"],
@@ -9,7 +9,7 @@
     "Profiles": ["game/Profiles.gd","game/Tuning","game/SetupTest.gd","src/ProfileLock.hpp","tests/profiles/","game/HangarNotice.gd","tests/HangarProcesses.py"],
     "World": ["tools/site/","game/site/","src/world/","game/Inspection.gd","game/site/Boundary.gd","docs/Northbank.md","docs/Locations.md","game/LocationReview.gd","game/Map.gd","docs/CrownDive.md","docs/DockRun.md","docs/MesaRun.md","tools/site/violet.py","game/site/Night.gd","game/site/Dusk.gdshader","game/site/Neon.gdshader","docs/Violet.md","docs/Night-Flights.md","game/site/Day.gd","game/site/Cloud.gdshader","docs/Lighting.md","docs/Daylight.md"],
     "Video": ["game/video/","src/FlightHistory.hpp","tests/HistoryTests.cpp","game/Afterglow.gd","game/Interface.gdshader","game/Film.gd","docs/Latency.md","game/video/Contour.gdshader","docs/Delay-Review.md"],
-    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md","tests/profiles/notice.py","src/Kiln.cpp","docs/Nine-Flights.md","docs/PilotReview.md","tests/site/violet_check.py","tests/site/violet_dive.py","tests/flight/panels.py","tools/survey.py","tests/test_survey.py","docs/Controller-Release.md","docs/Controller-Flights.md","docs/Panel-Tests.md","docs/Survey.md","game/LightTest.gd","tests/site/daylight.py","docs/Sky-Review.md","docs/Environment-Release.md"]
+    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md","tests/profiles/notice.py","src/Kiln.cpp","docs/Nine-Flights.md","docs/PilotReview.md","tests/site/violet_check.py","tests/site/violet_dive.py","tests/flight/panels.py","tools/survey.py","tests/test_survey.py","docs/Controller-Release.md","docs/Controller-Flights.md","docs/Panel-Tests.md","docs/Survey.md","game/LightTest.gd","tests/site/daylight.py","docs/Sky-Review.md","docs/Environment-Release.md","docs/Workshop-Release.md"]
   },
   "stages": ["Baseline","Flight loop","First playable","Setup & video","Workshop","World & QA"],
   "delivered": 6,
@@ -105,12 +105,12 @@
     {
       "version": "0.7",
       "title": "Aircraft customization",
-      "state": "Active",
+      "state": "Delivered",
       "summary": "Expand the Workbench with documented parts and meaningful choices.",
       "checks": [
-        ["Tested","Extend component data with provenance and compatibility checks"],
-        ["Tested","Reflect changes in the model and handling"],
-        ["Active","Verify saved builds, tuning, upgrades and comparisons"]
+        ["Delivered","Extend component data with provenance and compatibility checks"],
+        ["Delivered","Reflect changes in the model and handling"],
+        ["Delivered","Verify saved builds, tuning, upgrades and comparisons"]
       ]
     },
     {
@@ -252,7 +252,7 @@
     ["Delivered", 5, 5, "Release", "Package 0.4.3", "Installed 32 files. Verified 203 packed entries and 25 notices, clean-path virtual controller, map recovery and 38.485 ms reset."],
     ["Delivered", 3, 5, "Video", "Latency lab review", "Four-map pilot retention and independent custom delay checks passed on the Windows build."],
     ["Delivered", 3, 5, "Video", "Clear replay picture", "Confirmed the Crown dive sightline at all three widths and verified the B toggle and free-flight preference in the scripted tests."],
-    ["Active", 5, 5, "Release", "Kiln integration and release", "Integrate the expanded catalogue and airframe supports. Check the new Workbench and upgrades on a disposable copy."],
+    ["Active", 5, 5, "Release", "Kiln integration and release", "Publish the reviewed Workbench source separately and integrate Estuary. Check seams, return, load times, memory and density before increasing the area."],
     ["Delivered", 3, 5, "Video", "PR 5 four-location checks", "Verified the merged PR and installed compatibility build. New night area tested separately."],
     ["Delivered", 5, 5, "World", "Violet city geometry", "Four launch pads, 37 probes, 428 independent sweeps and 55,048 solid triangles verified."],
     ["Delivered", 5, 5, "Flight", "Violet night dive", "22.2 s, two inversions, five crossings, 8,332 playback samples and final skybridge cue checked."],
@@ -288,29 +288,41 @@
     ["Delivered", 5, 5, "Flight", "Aircraft matching workbench", "Applied individual mass and pack changes in Workbench. A copied aircraft kept its own settings on restart."],
     ["Delivered", 5, 5, "World", "Daylight surface detail", "Changed factory glass and garage paint after fixed-pose checks. Replaced the patterned water normal and checked the three skies."],
     ["Delivered", 5, 5, "QA", "Route memory survey", "0.6 C on five locations. 32,557 intervals, p99 6.169 ms, max 7.483 ms. Peak private memory at the docks rose by 209.6 MiB."],
-    ["Tested", 5, 5, "Flight", "Expanded component catalog", "68 options and 18,630 compatible configurations in the draft. Matched 2,592 legacy setups. Integration and upgrade checks remain."],
+    ["Delivered", 5, 5, "Flight", "Expanded component catalog", "21 new modeled options. 68 choices, 16 slots and 2,137 paired edits in the installed Workbench."],
     ["Active", 5, 5, "World", "Connected kilometre", "38 distinct lines across a square kilometre. The isolated map passed 2,216 sweeps on each of nine seeds. Next verify in flight."],
     ["Tested", 5, 5, "Video", "Local flight recorder", "555 isolated checks passed for capture, seek, limits and recovery. Requires integration with the pilot controls."],
-    ["Tested", 5, 5, "Release", "Violet City PR 6", "The requested outline is included in 0.6. PR 6 remains open. Share the revised source separately so the contributor's tracer base is stable."],
+    ["Tested", 5, 5, "Release", "Violet City PR 6", "Shared the daylight topic and enhanced delay outline with the reviewer. The map PR remains open."],
     ["Delivered", 5, 5, "Release", "Package 0.5.0", "Controller build B installed alongside 0.4.4-night. All 31 checksums and the installed controller, delay and flight checks passed."],
-    ["Delivered", 5, 5, "QA", "Controller regression suite", "Twelve synthetic fixtures passed 362,428 assertions. The suite also rejected eleven broken fixtures."],
+    ["Delivered", 5, 5, "QA", "Controller regression suite", "All 15 synthetic fixtures passed 580,010 assertions, including three additional component suites."],
     ["Delivered", 5, 5, "QA", "Assisted controller route parity", "Matched all eleven guides. The package preserved profiles in 44 switches from custom aircraft to demos and back."],
     ["Tested", 5, 5, "Flight", "Estuary circuit", "Returned to the launch over 90 s and 20 crossings in the isolated area. 38,569 samples matched. Needs an integrated run."],
-    ["Tested", 5, 5, "QA", "Aircraft envelope expansion", "18,630 builds, 2,592 legacy gates and 502 collision checks in isolation. Add guidance for low 4S motor limits."],
+    ["Delivered", 5, 5, "QA", "Aircraft envelope expansion", "All 18,630 compatible configurations climbed. Flagged low 4S motor limits and added lower clearance checks for 5.2-inch props."],
     ["Tested", 5, 5, "Flight", "Estuary return sprint", "Ten crossings in both directions in 27.6 s on the isolated map, 16,280 matching frames and no post-launch hits."],
     ["Tested", 5, 5, "Flight", "Practice spots", "979 checks including recovery, 31 launch pads and exclusion of the Estuary water level. UI integration remains."],
     ["Delivered", 5, 5, "Release", "Package 0.6.0", "C passed all 31 checksums, the controller and delay suites, keyboard flight, lighting and restart in the installed folder."],
     ["Delivered", 5, 5, "Video", "Selected delay outline", "Amber silhouette at 15 ms with dark pin stems. Fixed-pose 15, 35 and 55 ms comparisons in both display shapes."],
     ["Active", 5, 5, "Video", "Live tracer collaboration", "Contributor confirmed work on the virtual controller branch. Reserve C and T for trails, P for review and L for inspection. Keep the DVR independent."],
     ["Delivered", 5, 5, "QA", "Matched daylight review", "119 pairs registered correctly. Under cloud, glass contrast recovered from 10 to 65. Evening garage strips increased from 31 to 66."],
-    ["Tested", 5, 5, "Flight", "Resting launch stability", "1,730,324 isolated checks. All 18,630 legal aircraft settled. Four one-minute waits held their rest position. Host integration remains."],
+    ["Delivered", 5, 5, "Flight", "Resting launch stability", "Still-air pad starts hold a settled pose with the battery live. Arm, gust and disturbance release it. Both controller types flew after 60 seconds."],
     ["Tested", 5, 5, "Flight", "Previous flight reference", "82 isolated checks cover timing, interruption and camera delay. Verify the rendered ghost in both sensor views."],
     ["Tested", 5, 5, "Flight", "Repeat a flight section", "266,515 isolated assertions on an experimental controller, including a 298,599 ms replay. Keep the mismatch guard. More switching tests are underway."],
-    ["Active", 5, 5, "Firmware", "Level mode warm reset", "Cold virtual images matched 179,790 frames exactly. Same-image restarts can diverge after assisted switches. Keep retries guarded until resolved."],
+    ["Tested", 5, 5, "Firmware", "Level mode warm reset", "An isolated reset fixed one transition but 17 of 78 mixed retries still differed. The existing controller remains in use."],
     ["Delivered", 5, 5, "QA", "Daylight flight comparison", "4,152 game captures. Same flight telemetry and motor audio, HD and analog mask checks under cloud and at Blue hour."],
-    ["Tested", 5, 5, "Profiles", "Video kit memory", "11,756 isolated checks, with 2,496 video changes. Verify per-aircraft kit and lens recovery after restart."],
+    ["Delivered", 5, 5, "Profiles", "Video kit memory", "Two cameras, links and goggles, separate tilt and field of view. The 16 ms HD and 11 ms analog kits survived process restart."],
     ["Delivered", 5, 5, "QA", "Daylight comparison audit", "Independent audit verified all stage files, route timings and printouts. Fixed missing sky and short sample validation."],
-    ["Active", 5, 5, "Profiles", "Workbench part preview", "Preview the model and related parts. Show changes to pilot measurements. Apply to the current build or a copy."],
-    ["Active", 5, 5, "Release", "Package 0.7.0", "Test all parts, flight effects, pilot compatibility and safe launches before export."]
+    ["Delivered", 5, 5, "Profiles", "Workbench part preview", "P browses all related changes. Tab compares, Ctrl+D fits to a copy. Verified the original controller and all Match inputs after restart."],
+    ["Delivered", 5, 5, "Release", "Package 0.7.0", "C passed all package hashes, controller, kit, power, flight and restart tests. Earlier versions retained."],
+    ["Delivered", 5, 5, "Profiles", "Saved build upgrade check", "Reopened 0.5 and 0.6 hangars with all 32 slots populated. Verified 96 synthetic controller markers and clean handling of failed writes."],
+    ["Delivered", 5, 5, "QA", "Pad integration review", "108 pad and aircraft pairs. Eight one-minute launches and eleven guide restarts passed. Production pose and control traces remained unchanged."],
+    ["Tested", 5, 5, "Firmware", "Same image replay", "Cold restart on the opt-in prototype matched 179,790 controller outputs and 78 displays on each thread model. Keep earlier images resident."],
+    ["Tested", 5, 5, "Firmware", "Controller lifetime review", "Require the same initial virtual image, launch order and profile lock. Reject failed, busy or divergent retries."],
+    ["Tested", 5, 5, "Firmware", "Controller shutdown", "256 prototype reloads, no new handles and 12 KiB additional private memory after warmup. Integrated shutdown and client checks remain."],
+    ["Tested", 5, 5, "QA", "Connected flight reports", "Reproduced 33 earlier route reports across 14,315 process samples. 45 synthetic and archive checks passed. A six-map survey is pending."],
+    ["Tested", 5, 5, "QA", "Estuary contact reference", "322,050 stock ticks with zero post-launch contacts on all 13 routes. Both new lines need final package measurements. 94 fault fixtures rejected."],
+    ["Active", 5, 5, "Firmware", "Virtual controller ownership", "Verify a single controller owner and the exact package it loads before transferring rewind to the game."],
+    ["Tested", 5, 5, "World", "Estuary light coverage", "Two identical light bakes. The four clipped grazing paths were corrected at the map corners. Five older fields stayed byte-identical."],
+    ["Active", 5, 5, "Flight", "Estuary outer crossing", "Test a stock return flight reaching both ends of the 860 m lighthouse corridor. Check speed and clearance beyond the original 255 m limit."],
+    ["Active", 5, 5, "QA", "Virtual runtime audit", "Check the approved controller digest, exact export names and one loader in the new prototype. Preserve audits of existing builds."],
+    ["Next", 5, 5, "Release", "Package 0.8.0", "Qualify the first square kilometre before committing to a larger map."]
   ]
 }

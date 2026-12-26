@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGINE = "Godot_v4.8-stable_win64"
 CATALOG = ("catalog/Catalog.gd", "catalog/PartsData.gd")
 MATCH = CATALOG + ("aircraft/Match.gd",)
-HANGAR = MATCH + ("Profiles.gd", "aircraft/ModesView.gd")
+HANGAR = MATCH + ("Profiles.gd", "aircraft/ModesView.gd", "catalog/Kit.gd")
 FONTS = ("fonts/Barlow-Medium.ttf", "fonts/Barlow-SemiBold.ttf", "fonts/IBMPlexMono-Medium.ttf")
 DLLS = ("kiln.dll", "bf_flight.dll")
 # Some successful summaries end in "0 failed". Godot can also exit zero
@@ -61,6 +61,14 @@ CASES = {
                      r"MATCH_VIEW PASS (\d+) checks, 0 failed"),
     "profiles": Fixture("profiles/Matching.gd", HANGAR,
                         r"MATCH {phase} PASS (\d+) checks, 0 failed", "MatchFixture", "KILN_MATCH_ROOT"),
+    "kits": Fixture("catalog/KitCheck.gd", CATALOG + ("catalog/Kit.gd", "aircraft/BuildEdit.gd"),
+                    r"KIT PASS (\d+) checks, 0 failures"),
+    "catalog": Fixture("catalog/catalog_checks.gd", CATALOG,
+                       r"CATALOG PASS checks=(\d+) failed=0", "CatalogFixture", native=True),
+    "expansion": Fixture("catalog/Expansion.gd", HANGAR + (
+                         "Studio.gd", "aircraft/Quad.gd", "aircraft/BenchGeometry.gd"),
+                         r"EXPANSION PASS checks=(\d+) failed=0 geometry=true studio=true host=true",
+                         "ComponentFixture", "KILN_COMPONENT_ROOT", True),
     "flight": Fixture("flight/FlightModesCheck.gd", HANGAR,
                       r"FLIGHT_MODES PASS checks=(\d+) failures=0 resets=[1-9]\d* ticks=[1-9]\d* max_switch_ms=\d+",
                       "KilnFlightModes", "KILN_MODES_ROOT", True),
@@ -116,7 +124,7 @@ def stage(run, name, fixture):
     copy(ROOT / "tests", fixture.script, project / Path(fixture.script).name)
     for file in fixture.files:
         copy(ROOT / "game", file, project / file)
-    if name == "setup":
+    if name in {"setup", "expansion"}:
         studio_font(project)
     if fixture.native:
         copy(ROOT / "game", "kiln.gdextension", project / "kiln.gdextension")
@@ -153,6 +161,8 @@ def exercise(engine, run, name):
                "--script", "res://" + Path(fixture.script).name]
         if name == "sticks":
             cmd.extend(["--", "--native"])
+        if name == "catalog":
+            cmd.extend(["--", "--integrated"])
         try:
             proc = subprocess.run(cmd, cwd=project, env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)

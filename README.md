@@ -4,6 +4,10 @@
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
 
+### Build a second quad
+
+Press **B** for Workbench. Select **Frame**, press **P**, then choose **Dash X 212**. Inspect the smaller props and electronics, tap **Tab** to compare with your current quad and press **Ctrl+D** to fit the new parts to a copy. **C** compares the two builds. See [Workbench](docs/Workbench.md) for the 68 choices, compatible combinations and saved camera kits.
+
 ### Try a second tune
 
 Open **Controller → Presets & CLI**, preview **Cinematic** and choose **Apply to copy**. Compare the copy with the stock quad on a familiar line. The [controller guide](docs/Controller.md) covers setup, rates, gains, receiver, modes, motor limits, OSD, battery and in-flight tuning. **B → M** from the hangar opens [aircraft matching](docs/Aircraft-Matching.md).

@@ -1,12 +1,40 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.6.0
+## Current playable · Kiln FPV 0.7.0
+
+Press **B** for Workbench and select **Frame**. Press **P**, choose **Dash X 212**, then **Tab** to compare. Press **Ctrl+D** to fit the parts to a copy. Press **C** in Workbench to compare the two aircraft.
+
+[Workbench guide](../docs/Workbench.md) · [Validation](../docs/Workshop-Release.md) · [Screenshots](Previews/0.7.0/) · [Previous daylight build](Play/0.6.0/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/0.7.0/Kiln.exe) · [Pilot card](Play/0.7.0/Flight%20card.txt) · [Checksums](Play/0.7.0/Checksums.sha256)
+
+### 2026-12-26 09:28 UTC · Workbench package installed
+
+**0.7.0 candidate C** is installed. See the [Workbench report](../docs/Workshop-Release.md) for the component tests, measured flights and known limits. Pack hash prefix `0315fbd3656f748a`. All earlier builds remain available locally.
+
+- The Workbench now has 68 options in 16 slots, including 21 new modeled components. Preview a complete compatible change, review weight and power consequences, and try it on a copy. The simulator remembers two video kits and each lens view. All 2,592 earlier build specifications matched. 18,630 compatible combinations climbed at full throttle. Some 4S combinations have insufficient margin at a 50% motor limit.
+- The 606.1 g 4S build held still from 2 to 60 seconds, then gained 1.607 m in 400 ms at 70% throttle. Its original controller file stayed unchanged. The installed game passed all 31 checksums. The installed copy passed the flight, controller, parts, restart and delay checks. Keyboard reset took 42.979 ms. The Windows audio test recorded no skips during steady flight or either paused readback.
+- Candidate A exposed an obsolete video test assumption. Candidate B sometimes stalled on test exit. C opens the latency lab without three hidden cameras and waits for the mixer queue to release. Six fresh alternating aspect-ratio runs passed and exited normally. The earlier stall's exact cause remains uncertain.
+- Five maps and 11 routes matched the 0.6 ticks and printed positions. All 32,558 warm intervals were at most 7.016 ms, with zero simulation drops, clamped time, impacts or sampled audio skips. At 1920 × 1080 High with the 165 fps cap, Tideway showed the largest increase in peak private memory at 42.5 MiB. Violet took 173 ms longer to load on this run.
+- The isolated Estuary map, two new flight tapes, extended benchmark parser and sky bake are ready for integration. No expansion decision before the return and fast crossing tests. A separate opt-in controller prototype repeated the same outputs and released its handles. Its game integration remains open. Nathan's tracer base is unchanged. Public reports still cover the two dashboard tests. The team is checking a full crossing beyond the old 255 m boundary and preparing the audit for the new controller interface.
+
+## Earlier playable · Kiln FPV 0.6.0
 
 Choose **Settings → Daylight → Blue hour**. Open the map with **M**, switch to **Red Mesa** with **Tab**, and press **1** for Double arch. For the night comparison choose **Violet City**, return to **Settings → Latency lab → Neon chute** and select **15 ms**.
 
 [Lighting](../docs/Lighting.md) · [Test report](../docs/Environment-Release.md) · [Screenshots](Previews/0.6.0/) · [Previous controller build](Play/0.5.0/Kiln.exe)
 
 **Local installation only** · [Run Win64](Play/0.6.0/Kiln.exe) · [Pilot card](Play/0.6.0/Flight%20card.txt) · [Checksums](Play/0.6.0/Checksums.sha256)
+
+### 2026-12-26 08:57 UTC · Workbench and launch integration
+
+**Candidate work for 0.7.0.** Reviewed all 68 options at four menu sizes. The Workbench now shows each modeled component, its source class, related changes and any Match values a change would clear. Tab compares both versions. Apply to copy keeps the original aircraft and tune. Each aircraft recalls its last HD and analog accessories and separate lens settings. The 0.6.0 folder remains the current playable while export checks run.
+
+**What ran.** Host 26898D97A942491A with virtual controller 6D6A2959312E55C3. The integrated 15-fixture panel runner passed 580,010 assertions, the menu regression passed 83,084 and radio integration passed 390. Save recovery passed 223 checks, including reopening the previous controller after blocking a layout write. Two historical writers produced full 32-aircraft test hangars. The 0.7 reader preserved untouched generations and all 96 source markers. A late failed replacement can leave a staging file. Reopening ignores it and a successful retry replaces it.
+
+**Flight.** Checked 18,630 compatible assemblies, 2,592 legacy fixtures and the 5.2-inch rotor support hull. Corrected the lower pad sweep and opted into a stationary hold for level, still-air pad launches. Excluded demos and arbitrary poses. An integrated 606.1 g 4S copy on the new hull held its settled position through one minute and climbed 1.607 m after arming and a 400 ms 70% pulse. The voltage display now waits for a fresh reading after controller calibration. Both the first run and restart showed 16.8 V before arming. This is synthetic evidence.
+
+**Parallel work.** The public daylight topic is available at f19514b5 and the contributor review has the follow-up on the selected delay outline. The two dashboard reports still cover reporting infrastructure. The next Estuary gate needs real flight and timing evidence. A separate rewind study found exact replay on fresh controller images, but repeatedly unloading the existing library leaks memory and handles. No experimental reload ships in this candidate. Check shutdown, ownership and divergence before enabling retries.
 
 ### 2026-12-26 08:35 UTC · Daylight package installed
 

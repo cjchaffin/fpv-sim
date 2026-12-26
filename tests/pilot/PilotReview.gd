@@ -8,7 +8,7 @@ class Host extends "res://Main.gd":
 		pass
 
 	func navigate(next):
-		if page=="map" or next=="map":
+		if page in ["map","parts"] or next in ["map","parts"]:
 			super.navigate(next)
 			return
 		if page=="rename":workshop.exit_name()

@@ -8,6 +8,8 @@ The [build ledger](../outputs/Build-Status.md) identifies the current Windows fo
 | --- | --- |
 | Nothing happens when I press F. | Release flight keys, including Space. Hold roll, pitch and yaw centred and throttle low. Wait for the arm prompt. With an arm switch bound, cycle it fully off, then on. F still disarms. |
 | The battery is empty. | Press **R** to restore the aircraft's saved starting charge. Lower throttle and center the sticks before rearming. Change the starting percentage under **Workbench → Match**. |
+| A 4S build spins up but stays on the pad. | Check **Controller → Motors**. A low motor limit can leave the build short of thrust. Compare a copy at 100% in the simulator and try a lighter build or the 2550 KV winding. See the [flight margins](Component-Envelope.md). |
+| The Workbench opened a preview while I was stepping through parts. | The change replaces other parts or clears a Match input. Review the list. Press **Ctrl+D** for a copy, **Enter** for the current aircraft or **Esc** to leave it unchanged. |
 | 8 or 9 has no effect. | Use virtual Betaflight and save an assignment under **Controller → Modes**. Both assisted modes start off. A reset selects Acro. |
 | My all-up weight reverted to an estimate. | Changing an onboard part clears the previous mass entry. Re-enter the weight for the new combination. Battery changes also clear resistance and starting charge. |
 | Throttle won't centre during setup. | Centre both sticks, including throttle, for the first calibration hold. Keep throttle low for arming. Confirm the correct device in the live bars. See [radio setup](Radio.md). |

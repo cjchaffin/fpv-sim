@@ -52,5 +52,8 @@ func osd_delta(_width,_height,_first):
 func configure(_spec):
 	pass
 
+func reset_pad(p,yaw):
+	reset(p,yaw)
+
 func reset(_p,_yaw):
 	pass

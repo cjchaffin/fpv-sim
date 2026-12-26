@@ -64,7 +64,7 @@ work.mkdir(parents=True)
 stage = work / "project"
 files = ["game/kiln.gdextension", "game/Profiles.gd", "game/aircraft/Match.gd",
          "game/aircraft/ModesView.gd", "game/catalog/Catalog.gd",
-         "game/catalog/PartsData.gd", "tests/flight/FlightModesCheck.gd"]
+         "game/catalog/PartsData.gd", "game/catalog/Kit.gd", "tests/flight/FlightModesCheck.gd"]
 for name in files:
     dst = stage / name.removeprefix("game/")
     dst.parent.mkdir(exist_ok=True, parents=True)
