@@ -4,6 +4,8 @@ The private repository is [cjchaffin/fpv-sim](https://github.com/cjchaffin/fpv-s
 
 ## Independent agents
 
+Follow [team reporting](docs/Team-Reporting.md) when accepting a task and throughout the assignment. Send project-only summaries from your own checkout to the private dashboard branch. Keep your code on your topic branch.
+
 1. Read [AGENTS.md](AGENTS.md), the latest ledger, then the design or test notes relevant to your change. On CJ’s PC follow the existing Obsidian continuity instructions first. Private local notes are optional outside that PC.
 2. Start from the current `origin/main` in your own checkout. Put a temporary checkout under the current thread’s local work directory. Keep each agent’s caches, builds, logs, test data and editor state there. Leave the lead’s open working tree and its branch alone.
 3. Tell the lead your proposed scope and files. Split ownership by directory or module. Branch names such as `agent/radio-switch` and `agent/east-roof` help everyone find related work.
