@@ -137,6 +137,11 @@ void sim_reset_takeoff_guard(void) { runawayTakeoffCheckDisabled = false; }]=] _
       message(FATAL_ERROR "Experimental cleanup requires the pinned Win64 MinGW toolchain")
     endif()
     target_compile_definitions(bf_flight PRIVATE KILN_EXPERIMENTAL_STATIC_CLEANUP=1)
+    # Fix the simulated firmware's build clock to the controller source revision
+    # b7a0935. The host still authenticates the full DLL produced by the build.
+    set_property(TARGET simitl_core PROPERTY C_COMPILER_LAUNCHER
+      "${CMAKE_COMMAND}" "-E" "env" "SOURCE_DATE_EPOCH=1798293171")
+    target_link_options(bf_flight PRIVATE -Wl,--no-insert-timestamp)
   endif()
   target_compile_options(bf_flight PRIVATE -mno-ms-bitfields -Wa,-mbig-obj)
   target_include_directories(bf_flight PRIVATE

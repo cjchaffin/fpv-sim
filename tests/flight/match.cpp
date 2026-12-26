@@ -117,6 +117,7 @@ void run(Model& m, const State& reference, const Trial& trial, const std::string
     const int duration = torque ? 1 : idle ? 230 : coast ? 1550 : roll ? 650 : 500;
     start(m,reference,trial);
     State& s = m.state;
+    check(s.tick == 0 && s.velocity.y == 0, "release clock or vertical velocity");
     const Config& c = m.config;
     std::ofstream out(dir + "/" + trial.label + "-" + mode + ".csv");
     out.exceptions(std::ios::badbit | std::ios::failbit);

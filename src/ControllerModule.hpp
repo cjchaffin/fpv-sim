@@ -249,4 +249,3 @@ public:
 #undef KILN_BF_STR
 #undef KILN_BF_STR_
 #undef KILN_BF_NAMES
-

@@ -8,10 +8,16 @@ onward block a second writer. Older versions cannot check for one.
 To back up your aircraft and tunes, close Kiln and copy the whole
 %APPDATA%\KilnFPV folder, including its backups.
 Older builds can discard newer fields. Keep that backup before trying one.
+If Quit warns you about a save, Esc keeps the session open. Close any
+other app holding the file, then retry with R if offered. Ctrl+Q confirms
+quitting without the unsaved changes. Save recordings separately with J.
 
 FLY NOW
 
 Free flight → Turbine apron → Enter.
+To watch first, press G in the hangar. The stock K5 flies a guide
+from your pad if one starts there, or the map's first line. Press Esc
+for the map or Enter for a fresh start with your own quad.
 Keyboard   Release flight keys. When prompted, press F to arm. Wait for
            “Tap Space to lift off”, then tap Space.
 Radio      Center roll, pitch and yaw with throttle low. When ready, use
@@ -26,7 +32,7 @@ Keyboard   W/S pitch, A/D roll, Q/E yaw. Shift reduces sensitivity.
            lifting, releasing the keys restores estimated hover power.
            F disarms.
 View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
-Hangar     Left/right changes pad. M maps, B Workbench, R Radio.
+Hangar     Left/right changes pad. M maps, G guide, B Workbench, R Radio.
 Limits     Turn back at an edge warning. Crossing resets you at your pad.
 
 PRACTICE
@@ -66,6 +72,9 @@ long shadows. High cloud gives softer light under the cranes. Blue hour
 puts the last light behind the ship at Tideway. Violet City stays at night.
 For a quick comparison, select Tideway and press 2. Watch the water as
 the quad rolls over the bow. Tab toggles half speed during a demo.
+Left or Right pauses at the previous or next guide cue. Hold Shift when
+you press an arrow to step 0.1 seconds. Rewinding replays the flight from
+launch. R or Esc works even when Kiln is still finding the cue.
 Low graphics turns off water reflections from nearby objects and ambient
 occlusion. It keeps the same flight and collision model.
 

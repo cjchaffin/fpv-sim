@@ -21,6 +21,7 @@ var targets=[]
 var w:float
 var h:float
 var studio_rect:Rect2
+var shutdown=preload("res://CloseGuard.gd").new()
 
 func label(value,x,y,px=21,color=WHITE,font=BODY,align=0,limit=0.):
 	var s=str(value)
@@ -184,7 +185,8 @@ func home():
 	line(374,row+131,374,row+141,INK,2.5)
 	line(374,row+141,353,row+141,INK,2.5)
 	chevron(357,row+141,-1,INK,6)
-	button(89,row+190,431,52,"practice","Practice   /   Flight library    ·    J")
+	button(89,row+190,210,52,"watch","Watch a line   ·   G",false,not sim.fc.available)
+	button(309,row+190,211,52,"practice","Practice DVR   ·   J")
 	var mx=68.
 	line(64,flybot,w-64,flybot)
 	for i in 4:
@@ -203,7 +205,7 @@ func home():
 				var title_text="Offline" if offline else ("Betaflight" if sim.fc.active else "Kiln Acro")
 				var info="Open Controller to recover" if offline else ("2025.12  /  SimITL" if sim.fc.active else "Actual Rates")
 				metric(xx,flybot+34,"FLIGHT CONTROLLER",title_text,info,width-14)
-	label("KILN   /   "+sim.BUILD+"     •     DEVELOPMENT BUILD",67,h-24,14,Color("d7c8bc"),MONO)
+	label("KILN   /   "+sim.BUILD+"     •     WINDOWS   /   x64",67,h-24,14,Color("d7c8bc"),MONO)
 	label("M    Choose map & launch point       /       ←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
 
 func bench():
@@ -385,6 +387,8 @@ func controller():
 func help():
 	var radio_selected=sim.pilot.input=="radio"
 	title(("VIRTUAL BETAFLIGHT" if sim.fc.active else "KILN ACRO")+"    /    "+("USB RADIO" if radio_selected else "KEYBOARD"),"FLIGHT CONTROLS")
+	label("G  Watch a line       M  Maps",w-66,181,18,LIME,MONO,2,w-708)
+	label("Hangar shortcuts",w-66,208,18,MUTED,BODY,2,w-708)
 	var start="Release the flight keys. Press F to arm, then tap Space to lift off. Throttle returns near hover."
 	if radio_selected:
 		if sim.radio_active:
@@ -518,6 +522,10 @@ func _draw():
 	w=size.x
 	h=size.y
 	targets.clear()
+	if shutdown.opened:
+		shutdown.draw(self)
+		_update_pointer()
+		return
 	if sim.inspection:
 		sim.inspection.draw(self)
 		return

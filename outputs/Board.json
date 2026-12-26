@@ -1,6 +1,6 @@
 {
-  "checkpoint": "2026-12-26 13:51 UTC · 0.9.0 · Practice installed and checked",
-  "as_of": "26 Dec 2026  •  13:51 UTC",
+  "checkpoint": "2026-12-26 17:10 UTC · 1.0.0 · Release installed and checked",
+  "as_of": "26 Dec 2026  •  17:10 UTC",
   "paths": {
     "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt","tools/bootstrap.py","docs/Building.md","tests/PackageAudit.py","docs/Provenance.md","CONTRIBUTING.md","docs/Getting-Started.md","tests/BootstrapTests.py","docs/RuntimeCheck.md","docs/Known-Issues.md","outputs/Dashboard.pyw","tests/test_dashboard_play.py","tests/test_dashboard_versions.py","docs/Roadmap.md"],
     "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd","game/FlightDemo.gd","src/Sound.hpp","tests/audio/","tests/AudioTests.cpp","docs/Trace-Comparison.md","docs/Route-Contacts.md","docs/Aircraft-Match.md","docs/Aircraft-Matching.md","docs/Flight-Modes.md","docs/Matched-Flights.md","docs/EstuaryCircuit.md","docs/EstuarySprint.md","docs/EstuaryReach.md","docs/HarbourRun.md","tests/site/harbour_run.py","tests/flight/endurance.py","tests/flight/Endurance.cpp","docs/Endurance.md","docs/SoundCrossing.md"],
@@ -140,12 +140,12 @@
     {
       "version": "1.0",
       "title": "Polish and validation",
-      "state": "Active",
+      "state": "Delivered",
       "summary": "Validate the complete simulator and deliver a stable Windows build.",
       "checks": [
-        ["Active","Repeat the pilot, handling and radio acceptance checks"],
-        ["Active","Audit performance, content, usability and save recovery"],
-        ["Next","Verify the final package and document remaining limits"]
+        ["Delivered","Repeat the pilot, handling and radio acceptance checks"],
+        ["Delivered","Audit performance, content, usability and save recovery"],
+        ["Delivered","Verify the final package and document remaining limits"]
       ]
     }
   ],
@@ -252,7 +252,7 @@
     ["Delivered", 5, 5, "Release", "Package 0.4.3", "Installed 32 files. Verified 203 packed entries and 25 notices, clean-path virtual controller, map recovery and 38.485 ms reset."],
     ["Delivered", 3, 5, "Video", "Latency lab review", "Four-map pilot retention and independent custom delay checks passed on the Windows build."],
     ["Delivered", 3, 5, "Video", "Clear replay picture", "Confirmed the Crown dive sightline at all three widths and verified the B toggle and free-flight preference in the scripted tests."],
-    ["Active", 5, 5, "Release", "Kiln integration and release", "Validate the Windows release from a clean source build, repeat handling and input checks, review visuals and verify save recovery."],
+    ["Delivered", 5, 5, "Release", "Kiln integration and release", "Clean 1.0.0 build installed at outputs/Play/1.0.0 and verified: 31 files, smoke, 1080p video/WASAPI, practice, controller and parts save/restart, maps 955, delay 69,244 and lighting 982 checks. The headless --test-lines run printed no completion and was not repeated rendered."],
     ["Delivered", 3, 5, "Video", "PR 5 four-location checks", "Verified the merged PR and installed compatibility build. New night area tested separately."],
     ["Delivered", 5, 5, "World", "Violet city geometry", "Four launch pads, 37 probes, 428 independent sweeps and 55,048 solid triangles verified."],
     ["Delivered", 5, 5, "Flight", "Violet night dive", "22.2 s, two inversions, five crossings, 8,332 playback samples and final skybridge cue checked."],
@@ -375,8 +375,8 @@
     ["Tested", 5, 5, "Flight", "Release handling matrix", "89 paired trials and 61,080 controller steps per order. Recheck with the release firmware."],
     ["Tested", 5, 5, "Radio", "Release input acceptance", "Five mock suites passed on 0.9, including 597 new rewind checks. Confirm with the release build."],
     ["Tested", 5, 5, "Profiles", "Release save recovery", "17 isolated starts across the last two builds preserved six controller images. Repeat through the final release."],
-    ["Active", 5, 5, "QA", "Guide cue navigation", "Watch a stock line directly from the hangar and step to an earlier cue or the next tenth of a second."],
-    ["Active", 5, 5, "QA", "Live recording endurance", "Measure rolling DVR capture beyond two minutes on the long harbour run, using the real physics and recorder."],
-    ["Active", 5, 5, "Profiles", "Exit with unsaved changes", "Offer to keep editing, retry a failed write or explicitly quit with uncommitted changes."]
+    ["Delivered", 5, 5, "QA", "Guide cue navigation", "Hangar G and Watch a line start a stock guide, with cue jumps and Shift tenth-second steps, in 1.0.0. See the first flight lesson."],
+    ["Delivered", 5, 5, "QA", "Live recording endurance", "Rendered 1080p High WASAPI Harbour run passed: 171,500 ms, 3,833.108 m, p99 7.337 ms, maximum 9.940 ms, 0 drops and 0 skips. Quay ghost chase p99 7.137 ms, ghost in frustum 2,101 of 2,476 frames."],
+    ["Delivered", 5, 5, "Profiles", "Exit with unsaved changes", "Window close and Quit share one save check. ExitReview passed 11 exits and 11 restarts at 1080p."]
   ]
 }

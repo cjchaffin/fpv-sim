@@ -1,6 +1,35 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.9.0
+## Current playable · Kiln FPV 1.0.0
+
+Press **G** in the hangar to watch a stock line, then use **←** and **→** to jump between cues or hold **Shift** with an arrow to step a tenth of a second. Press **J** during a flight to review, retry or follow your own ghost. If Kiln asks about unsaved changes when you quit, **Esc** keeps the session open.
+
+[First flight lesson](../docs/First-Flight.md) · [Handling checks](../docs/Handling-Release.md) · [Live recording](../docs/Live-Recording.md) · [Practice guide](../docs/Practice.md) · [Earlier 0.9.0 game](Play/0.9.0/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/1.0.0/Kiln.exe) · [Pilot card](Play/1.0.0/Flight%20card.txt) · [Checksums](Play/1.0.0/Checksums.sha256)
+
+### 2026-12-26 17:10 UTC · 1.0.0 · Release installed and checked
+
+**Play** · Start [Kiln 1.0.0](Play/1.0.0/Kiln.exe). This release adds the hangar **Watch a line** guide with cue stepping, a quit prompt that protects unsaved changes, and the first-flight lesson. Earlier packages remain in place.
+
+**Package** · The clean `release100` build was promoted to `outputs/Play/1.0.0` and 31 files were verified. `Kiln.exe` is 104,544,768 bytes, built 26 December 2026 at 10:44 CT, SHA-256 `582330ed96d4981bc408e6db5cf2c46033c5e46c43254f229a6ab1ee1711f9eb`. `Kiln.pck` is `56a5b88fd8dcb858`, host `b657b582503616af` and virtual firmware `9d0dfd22ec2c9821`.
+
+**Verified** · Rendered Harbour endurance passed: 171,500 ms, 3,833.108 m, 28,298 frames, 164.997 fps, p99 7.337 ms, maximum 9.940 ms, 7 intervals over 8.33 ms, 0 drops and 0 audio skips. Rendered Quay ghost passed: reference p99 6.916 ms and maximum 7.431 ms; chase p99 7.137 ms and maximum 9.599 ms; ghost in frustum for 2,101 of 2,476 frames; 0 drops and 0 skips. ExitReview passed 11 exits and 11 restarts. The staged executable passed video/sensor (26 checks), practice save 77 and restart 18, controller save 91 and restart 7, parts save 79 and restart 24, maps 955, delay 69,244 and lighting 982. The installed copy passed the headless smoke check (`KILN_CHECK PASS`, perimeter 45 checks, 0 failures), the rendered 1080p video/WASAPI check (26 checks) and practice save 77 and restart 18.
+
+**Survey** · At 1920 × 1080 High with WASAPI and a 165 fps cap, 150,508 warm intervals across the six areas had a median of 6.063 ms, p95 7.369 ms, p99 8.592 ms and a peak of 18.385 ms. 2,176 intervals were over 8.33 ms and 1 over 16.67 ms, almost all on the long Estuary routes. No dropped simulation ticks, clamped time, contacts or sampled audio skips.
+
+| Area | Load, ms | Frames | P99, ms | Maximum, ms | Over 8.33 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Northbank | 5,624.7 | 8,449 | 6.161 | 7.402 | 0 |
+| Tideway | 4,989.2 | 6,766 | 6.306 | 11.392 | 2 |
+| Mesa | 5,010.7 | 6,123 | 6.253 | 7.721 | 0 |
+| Meridian | 5,389.3 | 5,248 | 6.349 | 7.735 | 0 |
+| Violet | 5,058.0 | 5,974 | 6.513 | 7.878 | 0 |
+| Estuary | 6,719.7 | 117,948 | 8.822 | 18.385 | 2,174 |
+
+**Open** · The staged `--test-lines` run was started headless and printed no `KILN_LINES` completion, so the runner failed it. It was not repeated at 1920 × 1080, which is how [the release checks](../docs/Release.md) run it. Controller and keyboard tests use synthetic input. Physical Tango 2 USB input and real five-inch flight feel remain unverified.
+
+## Earlier playable · Kiln FPV 0.9.0
 
 Press **J** during a flight, drag back along the throttle trace and choose **Retry here**. Press **Esc** when it pauses, center the controls and wait for the arm prompt to take over. **Mark spot** creates a new ground start below the selected moment. Save a flight from a named pad and choose **Use ghost**, then reset to chase it. Recordings stay on this PC.
 

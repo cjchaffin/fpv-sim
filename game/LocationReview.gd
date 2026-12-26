@@ -112,11 +112,30 @@ func watch(sim,key,mode,saved):
 		if not sim.headless and "--compare-sensors" in sim.args and pair:
 			await compare_sensors(sim,label+str(mark))
 	check(demo.frozen and demo.tick==demo.run.DURATION_MS,label+"finished")
+	if key=="Estuary" and mode==3:
+		var last=sim.state.duplicate(true)
+		Driver.press(KEY_LEFT)
+		var before=demo.seek_goal
+		check(before>150000 and before<demo.run.DURATION_MS,label+"late cue from end")
+		demo.process(.01)
+		if demo.seek_goal>=0:await Inspect.grab(sim,sim.out_dir,"harbour-rewind")
+		for frame_index in 2000:
+			if demo.seek_goal<0:break
+			demo.process(.01)
+		check(demo.paused and not demo.frozen and demo.seek_goal<0 and demo.tick==before and sim.state.tick==before,label+"late cue")
+		await Inspect.grab(sim,sim.out_dir,"harbour-pause")
+		Driver.press(KEY_RIGHT)
+		for frame_index in 2000:
+			if demo.seek_goal<0:break
+			demo.process(.01)
+		check(demo.frozen and demo.seek_goal<0 and demo.tick==demo.run.DURATION_MS,label+"back to finish")
+		check(sim.state.p==last.p and sim.state.camera_q==last.camera_q and sim.state.volts==last.volts and sim.state.motor==last.motor and not sim.playback,label+"finish matches")
 	if mode:
 		# Restart the stock line, then take a fresh personal launch from
 		# that line's start even if another pad was selected originally.
 		Driver.press(KEY_SPACE)
 		check(not demo.frozen and demo.tick==0,label+"restart")
+		if key=="Violet" and mode==1:await _catch(sim,demo)
 		demo.advance_to(47)
 		Driver.press(KEY_ENTER)
 		check(sim.page=="flight" and sim.pilot.pad==start_pad and not sim.state.armed and sim.state.tick==0,label+"personal launch")
@@ -131,6 +150,77 @@ func watch(sim,key,mode,saved):
 	check(sim.pilot.video_fx==pilot_link,label+"restored pilot signal")
 	return check(sim.page=="map" and demo.closed and sim.fc.active and sim.saves.active()==saved,label+"pilot restored")
 
+func _advance_cues(sim,demo,count,fine,expected):
+	for i in count:
+		for down in [true,false]:
+			var event=InputEventKey.new()
+			event.set_meta("kiln_fixture",true)
+			event.keycode=KEY_RIGHT
+			event.shift_pressed=fine
+			event.pressed=down
+			sim._input(event)
+	for frame_index in 200:
+		if demo.seek_goal<0:break
+		demo.process(.01)
+	return check(demo.paused and demo.seek_goal<0 and demo.tick==expected and sim.state.tick==expected and not sim.playback and demo.problem=="","step to "+str(expected))
+
+func _catch(sim,demo):
+	# Rehearse the same short lesson as the pilot guide.
+	if not _advance_cues(sim,demo,7,false,9490):return
+	await Inspect.grab(sim,sim.out_dir,"catch-0")
+	for row in [[6,10090,-.7,.221],[2,10290,-.7,.94],[1,10390,0.,.94]]:
+		if not _advance_cues(sim,demo,row[0],true,row[1]):return
+		var v=sim.sampled.sticks
+		check(is_equal_approx(v.y,row[2]) and is_equal_approx(v.w,row[3]),"catch input "+str(row[1]))
+		await Inspect.grab(sim,sim.out_dir,"catch-"+str(row[1]))
+	Driver.press(KEY_LEFT)
+	Driver.press(KEY_R)
+	check(not demo.paused and demo.seek_goal<0 and demo.tick==0 and sim.state.tick==0 and sim.state.contacts==0,"restart while rewinding")
+
+func guided_start(sim,click=false):
+	var selection=sim.pilot.pad
+	var prior=sim.saves.active().duplicate(true)
+	var demo=sim.demo
+	sim.set_process(false)
+	await frame(sim)
+	var direct=target(sim,"watch")
+	check(direct.has_area() and not direct.intersects(target(sim,"practice")),selection+" separate guide and DVR")
+	if click:Setup.new().click(sim,direct.get_center())
+	else:Driver.press(KEY_G)
+	if not check(sim.page=="demo" and not demo.closed,selection+" direct guide"):
+		sim.set_process(true)
+		return false
+	var expected=sim.map.routes[0].PAD
+	for guide in sim.map.routes:
+		if guide.PAD==selection:expected=selection
+	check(demo.run.PAD==expected and demo.tick==0,selection+" guide pad")
+	var cues=demo.CALLOUTS[demo.index] if sim.location==0 else demo.run.cues
+	Driver.press(KEY_RIGHT)
+	check(demo.seek_goal==cues[1][0] and demo.paused and not sim.playback,selection+" next cue")
+	Driver.press(KEY_L)
+	Driver.press(KEY_ENTER)
+	check(sim.page=="demo" and not sim.inspection,selection+" seek isolated")
+	for frame_index in 200:
+		if demo.seek_goal<0:break
+		demo.process(.01)
+	check(demo.seek_goal<0 and demo.tick==cues[1][0] and demo.tick==sim.state.tick and demo.paused and demo.problem=="",selection+" cue arrival")
+	if selection in ["apron","Violet/spire","Estuary/gardens"]:
+		await Inspect.grab(sim,sim.out_dir,"guide-"+selection.get_file())
+	var arrival=sim.state.duplicate(true)
+	Driver.press(KEY_LEFT)
+	demo.process(.01)
+	check(demo.paused and demo.tick==0 and sim.state.tick==0 and not sim.state.armed,selection+" rewind")
+	Driver.press(KEY_SPACE)
+	demo.advance_to(cues[1][0])
+	check(sim.state.p==arrival.p and sim.state.rpm==arrival.rpm and sim.state.motor==arrival.motor and sim.state.volts==arrival.volts,selection+" seek matches replay")
+	Driver.press(KEY_RIGHT)
+	Driver.press(KEY_ESCAPE)
+	check(sim.page=="map" and demo.closed and demo.seek_goal<0 and not sim.playback,selection+" cancel seek")
+	check(sim.pilot.pad==selection and sim.saves.active()==prior and sim.fc.active,selection+" preserved launch and tune")
+	sim.set_process(true)
+	await frame(sim)
+	return sim.page=="map"
+
 func test(sim):
 	print("KILN_MAP_REVIEW ",("headless" if sim.headless else "rendered"))
 	var setup=Setup.new()
@@ -143,9 +233,15 @@ func test(sim):
 	else:
 		check(sim.location==0 and sim.pad_index==0,"fresh hangar")
 		check(sim.fc.active and sim.pilot.input=="keys","virtual controller")
-		Driver.press(KEY_M)
-		await frame(sim)
+		if not await guided_start(sim,true):
+			sim.get_tree().quit(5)
+			return
 		await Inspect.grab(sim,sim.out_dir,"northbank")
+		for i in range(1,sim.site.meta.pads.size()):
+			sim.map.here(i)
+			Driver.press(KEY_M)
+			if not await guided_start(sim):break
+		sim.map.here(0)
 		for index in range(1,sim.World.KEYS.size()):
 			var key=sim.World.KEYS[index]
 			var tab=target(sim,"location/"+str(index))
@@ -206,8 +302,7 @@ func test(sim):
 				if i==0:
 					await Inspect.grab(sim,sim.out_dir,key+"-home")
 					check(sim.studio.cam.position.length()>.4,key+" hangar camera")
-				Driver.press(KEY_M)
-				await frame(sim)
+				if not await guided_start(sim,i==1):break
 			check(sim.saves.active()==saved,key+" aircraft intact")
 		Driver.press(KEY_TAB)
 		await frame(sim)

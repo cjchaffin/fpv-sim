@@ -84,7 +84,7 @@ python -B "%FPV%\tests\flight\match.py" --scratch "%WORK%\match-02" --firmware "
 python -B "%FPV%\tests\flight\match.py" --scratch "%WORK%\match-03" --firmware "%BF_05_DLL%"
 ```
 
-The runner accepts only the two exact DLL hashes above. It checks the selected file before copying, checks the copy against that selection, and verifies the digest again just before launching the test. Swapping in the other approved DLL also fails. A local rebuild can produce a different digest. The firmware-free command remains available in that case.
+The 0.5 runner accepted the two DLLs above. [Release handling](Handling-Release.md) adds the current approved controller. It checks the selected file before copying, checks the copy against that selection, and verifies the digest again just before launching the test. Swapping in the other approved DLL also fails. A local rebuild can produce a different digest. The firmware-free command remains available in that case.
 
 The run stores source and input hashes and metrics in `results.json`, raw traces under `first` and `repeat`, and 14-channel CSVs under `normalized`. The `sha256` entry for `bf_flight.dll` identifies the selected build. SHA-256 prefixes on these runs were `5bbc1c7ba7984996` for [Flight.hpp](../src/flight/Flight.hpp) and `e50075127f97193c` for the K5 fixture. The older header used for the voltage comparison began `c8f170310746b629`.
 

@@ -203,7 +203,8 @@ func choose():
 	dialog.popup_centered_ratio(.68)
 
 func drop(files):
-	if sim.page!="fc" or not sim.fc.active:return
+	# File callbacks bypass Main._input and can arrive over a modal prompt.
+	if sim.page!="fc" or not sim.fc.active or sim.deck.shutdown.opened or sim.deck.shutdown.closing:return
 	if sim.fc.port:
 		sim.notify("Close the App link before importing.")
 		return
@@ -215,6 +216,7 @@ func drop(files):
 
 func file_copy(path):
 	if sim.page!="fc" or tab!="import" or sim.fc.port or not sim.fc.active:return
+	if sim.deck.shutdown.opened or sim.deck.shutdown.closing:return
 	if not can_leave():return
 	discard()
 	var f=FileAccess.open(path,FileAccess.READ)

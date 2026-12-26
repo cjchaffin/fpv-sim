@@ -601,6 +601,7 @@ func input(event):
 func focus_lost():
 	dragging = false
 	playing = false
+	if switch_slot:message = ""
 	confirm = 0
 	switch_slot = 0
 	if panel=="retry":_abort()

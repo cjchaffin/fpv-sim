@@ -54,7 +54,7 @@ def exercise(engine, project, folder, mode, reopen=False):
             raise RuntimeError(f'Recovery was not verified in {log}')
         return
     mark=re.search(r'^KILN_EXIT sync_us=(\d+) queue_us=(\d+) result=0$',body,re.M)
-    if not mark or f'KILN_CLOSE {mode}' not in body.splitlines():
+    if not mark or f'KILN_CLOSE {mode} confirmed' not in body.splitlines():
         raise RuntimeError(f'Close path incomplete in {log}')
     print(mode,'exit OK, sync and queue times in us',*mark.groups(),flush=True)
 
@@ -73,7 +73,9 @@ def main():
     print('Exit checks in',folder,flush=True)
     trial=folder/'s'
     shutil.copytree(project,trial,ignore=shutil.ignore_patterns('editor','shader_cache'))
-    for mode in ('button-hd','window-analog','button-analog','window-hd'):
+    modes=('button-hd','window-analog','button-analog','window-hd','retry-hd','discard-analog',
+           'pause-hd','protected-hd','drafts-hd','conflict-analog','drop-hd')
+    for mode in modes:
         # Keep the roaming path short enough for Windows' nested shader cache.
         user=Path(tempfile.mkdtemp(dir=base,prefix='u'))
         print(mode,'profile',user.name,flush=True)
@@ -83,7 +85,7 @@ def main():
         exercise(engine,trial,user,mode,True)
         if before!=digest(save):
             raise RuntimeError('Reading the saved hangar changed it')
-    print('KILN_CLOSE 4 exits and 4 restarts PASS')
+    print(f'KILN_CLOSE {len(modes)} exits and {len(modes)} restarts PASS')
 
 
 if __name__=='__main__':
