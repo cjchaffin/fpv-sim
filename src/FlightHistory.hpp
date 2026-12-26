@@ -50,7 +50,10 @@ public:
     void record(const flight::State& state) {
         views[cursor]={state.position,state.attitude};
     }
-    const Pose& camera() const {return views[previous(video)];}
+    // Read the same post-contact samples as the camera, without advancing
+    // either queue. reset() fills any pre-launch portion with the pad pose.
+    const Pose& pose(int ms) const {return views[previous(std::clamp(ms,0,size-1))];}
+    const Pose& camera() const {return pose(video);}
     int videoMs() const {return video;}
     int radioMs() const {return radio;}
 };

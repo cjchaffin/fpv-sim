@@ -7,6 +7,7 @@ const MAX_RADIO_BYTES=1024 # Same limit as the native calibration reader.
 const DEFAULT_OPTIONS={
 	"input":"keys","radio":"","pad":"apron","volume":55,"sticks":true,"osd":true,
 	"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
+	"custom_delay":false,"video_ms":0,"input_ms":0,
 	"fps":false,"active":"k5","launches":0
 }
 var global_settings=DEFAULT_OPTIONS.duplicate()
@@ -136,6 +137,8 @@ func _load(data):
 		g.input="keys"
 		warning="Radio calibration too large. Using keyboard."
 	g.wind=clampi(g.wind,0,3)
+	g.video_ms=clampi(g.video_ms,0,120)
+	g.input_ms=clampi(g.input_ms,0,120)
 	g.volume=clampi(g.volume,0,100)
 	g.quality=clampi(g.quality,0,2)
 	if not g.limit in [0,60,90,120,144,165,240]:g.limit=165

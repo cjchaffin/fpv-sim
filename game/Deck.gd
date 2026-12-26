@@ -104,7 +104,7 @@ func logo(x,y):
 	label("Kiln FPV",x+49,y+27,33,WHITE,HEAD)
 
 func nav(id,text,x,wi):
-	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare"]) or (id=="home" and sim.page=="map")
+	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
 	var hot=hit(x,23,wi,56,id)
 	if on:glass.select_tab(self,Rect2(x,27,wi,48))
 	elif hot:surface(Rect2(x,27,wi,48),Color("ffffff17"),24)
@@ -332,6 +332,7 @@ func options():
 		var key=["format","lens","video_fx","latency","osd","sticks","fps","fullscreen"][i]
 		var y=278+59*i
 		label(["Video system","Lens distortion","Signal effects","Simulated delay","On-screen display","Live sticks","Frame counter","Fullscreen"][i],right,y+8,22)
+		if key=="latency":button(w-432,y-22,190,44,"delay/open","Latency lab   /   L")
 		if i==0:
 			button(w-294,y-22,229,44,key,"HD   /   16∶9" if sim.spec.hd else "Analog   /   4∶3")
 		else:
@@ -343,8 +344,7 @@ func options():
 		line(right,y+30,w-65,y+30)
 	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,758,15,LIME,MONO)
 	label("Changing video system matches the camera, VTX and goggles.",left,793,20,MUTED,BODY,0,wide)
-	var delay="Delay on   /   Estimated" if g.latency else "Delay off   /   Enabling adds an estimated"
-	label("%s %d ms video + %d ms input"%[delay,sim.spec.video_latency_ms,sim.spec.radio_latency_ms],left,829,19,MUTED,BODY,0,wide)
+	label(sim.Delay.summary(sim),left,829,19,MUTED,BODY,0,wide)
 	label("SIGNAL EFFECTS",right,758,15,LIME,MONO)
 	label("Simulate breakup from distance and obstacles.",right,793,19,MUTED,BODY,0,w-right-324)
 	label("This affects video only.",right,829,19,MUTED,BODY,0,w-right-324)
@@ -389,8 +389,8 @@ func pause():
 	var x=w*.5-214
 	marker(x,h*.5-186,"FREE FLIGHT     /     "+sim.site.meta.pads[sim.pad_index][1].to_upper())
 	label("Paused",x-4,h*.5-101,76,WHITE,HEAD)
-	for i in 4:button(x,h*.5-48+69*i,428,56,["resume","reset","radio","home"][i],["Resume    /    Esc","Reset    /    R","Radio setup","Return to hangar"][i],i==0)
-	label("Opening setup resets the flight.",w*.5,h*.5+257,18,MUTED,BODY,1)
+	for i in 5:button(x,h*.5-63+58*i,428,49,["resume","reset","delay/inspect","radio","home"][i],["Resume    /    Esc","Reset    /    R","Inspect delay    /    L","Radio setup","Return to hangar"][i],i==0)
+	label("Opening radio setup resets the flight.",w*.5,h*.5+257,18,MUTED,BODY,1)
 
 func flight():
 	var s=sim.state
@@ -457,6 +457,9 @@ func _draw():
 	w=size.x
 	h=size.y
 	targets.clear()
+	if sim.inspection:
+		sim.inspection.draw(self)
+		return
 	spring=glass.update(self)
 	if sim.page not in ["flight","demo","pause","rename"]:header()
 	match sim.page:
@@ -469,6 +472,7 @@ func _draw():
 		"radio":radio()
 		"pause":pause()
 		"options":options()
+		"delay":sim.Delay.draw(self)
 		"help":help()
 		"fc":controller()
 	if sim.note!="":
@@ -480,7 +484,7 @@ func _draw():
 		elif sim.page=="map":
 			center=sim.map.chart_rect.get_center().x
 			width=minf(560.,sim.map.chart_rect.size.x-20.)
-		elif sim.page in ["options","help"]:
+		elif sim.page in ["options","delay","help"]:
 			y=116
 			center=w-410
 		elif sim.page=="bench":
