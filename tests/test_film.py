@@ -17,6 +17,16 @@ class CaptureLog(unittest.TestCase):
     def test_complete(self):
         self.assertEqual(film.completion(FULL), ("Double arch", 1038, 1))
 
+    def test_longshore_guides(self):
+        for line, title, ticks, frames in [(4, "North passage", 169800, 10188),
+                                           (5, "South passage", 169400, 10164)]:
+            log = (f"FILM_START {title} frames {frames} fps 60 mix 48000 quality 1\n"
+                   f"DEMO_END {line} {ticks} (200, 6.5, 1900) 0 drops\n"
+                   f"KILN_FILM {frames} frames, {frames*800} stereo samples, peak 0.6 PASS\n")
+            self.assertEqual(film.completion(log), (title, frames, 1))
+            with self.assertRaises(ValueError):
+                film.completion(log.replace(str(ticks), str(ticks-20)))
+
     def test_harbour_duration(self):
         capture = ("FILM_START Harbour run frames 10290 fps 60 mix 48000 quality 1\n"
                    "DEMO_END 3 171500 (200.0, 6.500175, 900.0002) 0 drops\n"

@@ -21,8 +21,9 @@ The default runs every [audited location](../tests/flight/bench_report.py) seque
 | --- | ---: | ---: | ---: | ---: |
 | 0.8.0 | 1 km | 6 | 3 | 14 |
 | 0.8.1 | 2 km | 6 | 4 | 15 |
+| 0.8.2 | 4 km | 6 | 6 | 17 |
 
-The four Estuary flights run for 398.3 simulated seconds before accounting for setup, warmup and transitions. The default timeout is 540 seconds per location. For a shorter investigation, add `--location Mesa` to both runs. Other options include `--size 1440x1080`, `--quality low`, `--quality ultra`, `--uncapped` and `--seconds 600`. Keep other graphics workloads idle. The runner requests a hidden window and uses the same off-screen placement as the standard benchmark. Rendering and audio work still run.
+The six Estuary flights run for 737.5 simulated seconds before setup, warmup and transitions. The default timeout is 1,020 seconds per location. Use `--seconds` to set a limit from 1 to 3,600 seconds. For a shorter investigation, add `--location Mesa` to both runs. Other options include `--size 1440x1080`, `--quality low`, `--quality ultra` and `--uncapped`. Keep other graphics workloads idle. The runner requests a hidden window and uses the same off-screen placement as the standard benchmark. Rendering and audio work still run.
 
 Starting in 0.6, `--sky sun`, `--sky cloud` and `--sky blue` select Late sun, High cloud and Blue hour. Estuary supports all three presets. Violet stays at night. A preset mismatch on a daylight map stops a matched comparison. The default `sun` includes the original daylight in earlier builds, so a comparison with 0.5 measures the full change to the default lighting. The setting is local to the benchmark.
 
@@ -51,7 +52,11 @@ The Windows sampler attaches an anonymous Job Object to its own gated runner and
 
 ## Find a spike on a connected route
 
-From 0.8 onward each route supplies one integer `frame_end_ticks` entry per measured `frame_us` interval. These are 1 kHz simulation ticks. They may repeat within a millisecond. They cannot move backward or advance by more than 100 ticks in one update, and the last must equal `ticks`. The survey requires the load and route timestamps. The raw audit also checks Estuary's `final_m` position within one millimetre to allow for vector formatting.
+From 0.8 onward each route supplies one integer `frame_end_ticks` entry per measured `frame_us` interval. These are 1 kHz simulation ticks. They may repeat within a millisecond. They cannot move backward or advance by more than 100 ticks in one update, and the last must equal `ticks`. The survey requires the load and route timestamps.
+
+Both the raw audit and saved survey comparison check the three-dimensional distance from the recorded `final_m` position to the expected endpoint. The four earlier Estuary flights keep their original vector format and 1 mm tolerance. North and South passage require exactly seven digits after each decimal point and a distance of at most 0.1 mm. Near 1,900 m the default vector string can round away more than that tolerance.
+
+From 0.8.2 the strict audit requires a 165 fps cap or uncapped rendering, a positive integer `bench_us`, and positive integer `sample_begin_us` readings. Each measured window must follow setup and the preceding measured window. When comparing saved surveys, the checker also verifies the timing of memory peaks against their assigned route and segment windows.
 
 | Estuary flight | Route ID | End tick | Position in metres (x, y, z) |
 | --- | --- | ---: | --- |
@@ -59,10 +64,21 @@ From 0.8 onward each route supplies one integer `frame_end_ticks` entry per meas
 | Fan sprint | `Estuary/loft` | 27,600 | (-159.971548, 6.537909, -199.978436) |
 | Beacon reach | `Estuary/beacon` | 109,200 | (200.0002, 6.499593, -159.9998) |
 | Harbour run (from 0.8.1) | `Estuary/drydock` | 171,500 | (200, 6.500175, 900.0002) |
+| North passage (from 0.8.2) | `Estuary/airfield` | 169,800 | (200.0001526, 6.4993014, -1900.0001221) |
+| South passage (from 0.8.2) | `Estuary/gardens` | 169,400 | (-200.0004578, 6.5002089, 1899.9997559) |
 
 Use `--location Estuary` to inspect the four turns, the return and rapid crossings. Look for the first longest interval's `max_tick` and its `max_at_ms` relative to the route sample start. A spike can be visible in the maximum even if it has little effect on p99. Compare each pass separately, paying attention to the number of intervals over 8.33 ms and the sampled memory peaks. Counts depend on how many frames were rendered.
 
-The `segments` array supplies ordered boundaries, each with a unique short ID and an inclusive integer `end_tick`. From 0.8.1 all four Estuary guides require the published order and exact boundaries. The three existing guides retain their 0.8.0 layouts. Harbour run adds `northbound` through tick 74,543, `pier_turn` through 83,218, `southbound` through 155,046 and `return` through 171,500.
+The `segments` array supplies ordered boundaries, each with a unique short ID and an inclusive integer `end_tick`. From 0.8.1 all Estuary guides require the published order and exact boundaries. The three original guides retain their 0.8.0 layouts. Harbour run adds `northbound` through tick 74,543, `pier_turn` through 83,218, `southbound` through 155,046 and `return` through 171,500.
+
+The two passages each cover 3.8 km in one direction with a fresh virtual pack. Measure each as a separate flight. The end ticks come from the recorded crossings at the first landmark, the center plane and the last landmark, followed by completion.
+
+| Segment | North passage | South passage |
+| --- | --- | --- |
+| `departure` | 18,406 at Gull terminal | 21,013 at Orchid gate |
+| `first_half` | 79,639 at z = 0 | 80,296 at z = 0 |
+| `second_half` | 133,572 at Sunwheel | 134,721 at Sky cradle |
+| `arrival` | 169,800 at finish | 169,400 at finish |
 
 For other routes and historical recordings, segments are optional. Use up to 48 ASCII letters, digits, underscores or hyphens, beginning with a letter or digit. Boundaries must increase from the warmup tick through the route's final tick. Each segment must include measured frames. A frame spanning a turn belongs to the segment in which it ends. The first group includes any frames ending at the warmup tick.
 
@@ -95,9 +111,9 @@ python -B tools/survey.py compare (Join-Path $work baseline01) (Join-Path $work 
 if ($LASTEXITCODE) { throw 'No valid comparison of complete sweeps' }
 ```
 
-`--common` verifies every route on each side against the ordered itinerary for its release, including routes excluded from deltas. It prints the names of routes present on just one side. Comparing 0.8.0 to 0.8.1 yields 14 paired flights and lists `Estuary/drydock` as candidate only. The shared routes must still match in duration, segment IDs, boundaries and settings.
+`--common` verifies every route on each side against the ordered itinerary for its release, including routes excluded from deltas. It prints the names of routes present on just one side. Comparing 0.8.1 to 0.8.2 yields 15 paired flights and lists `Estuary/airfield` and `Estuary/gardens` as candidate only. Comparing 0.8.0 to 0.8.2 pairs 14 flights and also excludes `Estuary/drydock`. Shared routes must still match in duration, segment IDs, boundaries and settings.
 
-Estuary's load and startup measurements remain comparable. With different route counts, the command omits the whole-process memory delta for that map and recalculates the steady working-set and private-byte peaks independently from the shared route windows. The full observed peaks and Harbour run measurements remain in the original survey. The extra flight contributes no samples to the paired figures.
+Estuary's load and startup measurements remain comparable. With different route counts, the command omits the whole-process memory delta for that map and recalculates the steady working-set and private-byte peaks independently from the shared route windows. Full observed peaks and all individual flight measurements remain in the original survey. Extra flights contribute no samples to the paired figures.
 
 Use the default comparison for two single-location runs with identical coverage. When adding a map or guide, record its first release in the benchmark auditor's `INTRODUCED` or `ROUTE_INTRODUCED` table so historical sweeps stay reproducible.
 

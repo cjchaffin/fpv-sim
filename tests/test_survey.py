@@ -23,15 +23,18 @@ def fixture(site="Mesa", version="0.5.0"):
     if survey.bench.release(version) >= (0, 6):
         data["sky"] = survey.sky_for(site)
     for route, ticks in survey.bench.routes_for(site, version).items():
-        intervals = [10000] * ((ticks-650)//10)
+        ends = [*range(660, ticks, 10), ticks]
+        intervals = [10000] * len(ends)
         intervals[8] = 23000
         summary = survey.bench.summarize(intervals)
         fields = {k: summary[k] for k in ("frames", "fps", "p50_ms", "p95_ms", "p99_ms",
                                           "max_ms", *survey.bench.SAVED)}
         if survey.bench.release(version) >= (0, 8):
-            fields["frame_end_ticks"] = list(range(660, ticks+1, 10))
+            fields["frame_end_ticks"] = ends
         if site == "Estuary":
-            fields["final_m"] = str(survey.bench.ENDPOINTS[route])
+            point = survey.bench.ENDPOINTS[route]
+            fields["final_m"] = ("(%.7f, %.7f, %.7f)" % point
+                                 if route in survey.bench.PASSAGES else str(point))
             fields["segments"] = [dict(id=name, end_tick=end) for name, end in survey.bench.SEGMENTS[route]]
         data["runs"].append(dict(route=route, frame_us=intervals, sample_begin_us=begin,
                                  ticks=ticks, start_tick=650, skips=0, sim_drops=0,
@@ -40,11 +43,14 @@ def fixture(site="Mesa", version="0.5.0"):
     spikes = {500000: 350, 1500000: 500, 2000000: 260}
     memory = [(t, spikes.get(t, 180), 140 if t > 2000000 else 90, 600)
               for t in range(0, begin, 50000)]
-    if data["runs"][-1]["route"] == "Estuary/drydock":
-        # A private-memory spike near the end of Harbour run must stay out
-        # of the comparison with the three shorter historical flights.
-        t, working, _, peak = memory[-40]
-        memory[-40] = (t, working, 32 << 20, peak)
+    # Each added flight has a distinct private peak. Comparing to a smaller
+    # itinerary must exclude those peaks along with the unpaired routes.
+    extra = {"Estuary/drydock": 32, "Estuary/airfield": 64, "Estuary/gardens": 96}
+    for row in data["runs"]:
+        if row["route"] in extra:
+            index = row["sample_begin_us"] // 50000 + 20
+            t, working, _, peak = memory[index]
+            memory[index] = (t, working, extra[row["route"]] << 20, peak)
     return data, memory
 
 
@@ -167,6 +173,7 @@ class SurveyFiles(unittest.TestCase):
         self.status = 0
         self.profiles = []
         self.version = "0.8.0"
+        self.timeout = 1020
 
     def fake(self, command, exe, work, log, env, seconds):
         self.assertEqual(command[0], survey.ROOT / "tools/run.py")
@@ -184,7 +191,7 @@ class SurveyFiles(unittest.TestCase):
         self.assertNotIn(home, self.profiles)
         self.profiles.append(home)
         self.assertEqual(command[command.index("--seconds") + 1], str(seconds))
-        self.assertEqual(seconds, 540)
+        self.assertEqual(seconds, self.timeout)
         data, samples = fixture(site, self.version)
         for token in command:
             if str(token).startswith("--sky="):
@@ -221,6 +228,21 @@ class SurveyFiles(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn("external local work", text)
             monitor.assert_not_called()
+
+    def test_passage_timeout_and_tag_guards(self):
+        self.version = "0.8.2"
+        duration = sum(survey.bench.routes_for("Estuary", self.version).values())
+        self.assertEqual(duration, 737500)
+        self.assertGreater(self.timeout*1000, duration + 6*30000)
+        for tag, seconds in (("over", 3601), ("zero", 0), ("negative", -1),
+                             ("../escape", 1020), ("a/b", 1020), ("name.log", 1020)):
+            with self.subTest(tag=tag), patch.object(survey, "monitor") as monitor:
+                status, _ = cli("run", self.work, tag, "--exe", self.exe, "--seconds", seconds)
+                self.assertEqual(status, 1)
+                monitor.assert_not_called()
+        self.timeout = 3600
+        status, text = self.run_fake("ceiling", "--location", "Mesa", "--seconds", 3600)
+        self.assertEqual(status, 0, text)
 
     def test_named_sky_and_fixed_night(self):
         for setting in ("sun", "cloud", "blue"):
@@ -398,6 +420,66 @@ class SurveyFiles(unittest.TestCase):
             for info in raw["locations"].values():
                 info["version"] = version
             rejected()
+
+    def test_longshore_comparisons_keep_prior_passes_and_exclude_new_peaks(self):
+        for version, count in (("0.8.0", 14), ("0.8.1", 15), ("0.8.2", 17)):
+            self.version = version
+            tag = version.replace(".", "")
+            status, text = self.run_fake(tag)
+            self.assertEqual(status, 0, text)
+            report = survey.load_report(self.work/tag)
+            self.assertEqual(sum(len(site["routes"]) for site in report.values()), count)
+        large = self.work/"082"
+        estuary = report["Estuary"]
+        self.assertEqual(estuary["steady"]["private_bytes"], 96 << 20)
+        self.assertEqual(estuary["routes"]["Estuary/airfield"]["memory"]["private_bytes"], 64 << 20)
+        status, text = cli("compare", large, large)
+        self.assertEqual(status, 0, text)
+        self.assertIn("Estuary/gardens   p99", text)
+        self.assertIn("arrival through 169800", text)
+        self.assertNotIn("excluded", text)
+        for tag, n in (("080", 3), ("081", 4)):
+            older = self.work/tag
+            for a, b, side in ((older, large, "Candidate"), (large, older, "Baseline")):
+                self.assertEqual(cli("compare", a, b)[0], 1)
+                status, text = cli("compare", a, b, "--common")
+                self.assertEqual(status, 0, text)
+                self.assertIn(side+" only (excluded from deltas)", text)
+                self.assertIn("Estuary/airfield, Estuary/gardens", text)
+                final = text.split("Estuary delta")[1]
+                self.assertIn(f"steady ({n} shared routes) +0.000/+0.000", final)
+                self.assertEqual(final.count("  Estuary/"), n)
+                self.assertNotIn("passage", final)
+                self.assertNotIn("arrival through", final)
+
+    def test_saved_passage_metadata_and_clock_are_rechecked(self):
+        self.version = "0.8.2"
+        status, text = self.run_fake("route", "--location", "Estuary")
+        self.assertEqual(status, 0, text)
+        data = survey.read_json(self.work/"route"/"survey.json")
+        site = data["locations"]["Estuary"]
+        routes = site["routes"]
+        north, south = routes["Estuary/airfield"], routes["Estuary/gardens"]
+        path = self.root/"edited.json"
+        for target, key, value in (
+                (site, "cap", 144), (site, "version", "0.8.1"), (site, "version", "0.8.02"),
+                (site, "load_ms", 0), (site["process"], "last_ms", north["sample_begin_ms"]),
+                (north, "sample_begin_ms", south["sample_begin_ms"]),
+                (south, "sample_begin_ms", north["sample_begin_ms"] + north["sample_ms"] - .001),
+                (north, "sample_begin_ms", north["sample_begin_ms"] + .0002),
+                (north, "ticks", 169801), (south, "final_m", north["final_m"]),
+                (north, "final_m", "(200.0001526, 6.4993014, -1900.000122)"),
+                (south, "final_m", "(-200.0004578, 6.5002089, 1900.0000000)"),
+                (south["memory"], "private_at_ms", north["sample_begin_ms"]),
+                (north["segments"][1]["memory"], "working_set_at_ms", north["sample_begin_ms"]),
+                (north["segments"][0], "end_tick", 18407), (south["segments"][1], "id", "private_label"),
+                (site, "routes", dict(list(routes.items())[:-1]))):
+            with self.subTest(key=key), patch.dict(target, {key: value}):
+                path.write_text(json.dumps(data), encoding="ascii")
+                # Comparing an altered report to itself cannot establish validity.
+                status, text = cli("compare", path, path)
+                self.assertEqual(status, 1, text)
+                self.assertNotIn("private_label", text)
 
     def test_require_comparable_segments_and_validate_summaries(self):
         status, output = self.run_fake("a", "--location", "Estuary")

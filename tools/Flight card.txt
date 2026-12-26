@@ -72,13 +72,13 @@ Tideway Docks      4 pads. Fly Crane rail through three orange arches.
 Red Mesa           4 pads. Thread both arches via the railway underpass.
 Meridian Plaza     4 pads. Fly the rings or dive from West crown at 112 m.
 Violet City        4 pads. Follow the lights through the night market.
-Estuary Quays      8 pads. Follow the stripes across a 2 km harbour.
+Estuary Quays     12 pads. Fly four kilometres from the airfield to the gardens.
 
 Water is solid. R returns to your launch pad after a missed line.
 
 Watch a line plays a stock K5 through the flight controller and physics.
 Press 1 or 2 on any map to follow a guide. Northbank and Estuary also
-have a third guide on 3. At Estuary, press 4 for Harbour run.
+have a third guide on 3. Estuary has three longer flights on 4, 5 and 6.
 Space pauses, resumes or replays a finished line. Tab toggles half speed.
 Guided lines start with a clear feed. B toggles simulated signal breakup
 for this replay. Your signal setting returns when you leave the guide.
@@ -107,6 +107,12 @@ ESTUARY QUAYS
                   and come home. The round trip takes 171.5 seconds.
                   For a short practice run, press Enter during the guide.
                   Your aircraft will start disarmed at Drydock.
+5  North passage  Start at Airfield and pass under LONGSHORE. Follow the
+                  line under Beacon lock to Sunwheel. Turn past Gardens.
+6  South passage  Launch at Gardens. Fly low under Orchid Gate, then
+                  through Copper span to LIFT 09 at the airfield.
+                  Each passage starts with a fresh pack. In Latency lab,
+                  compare the turns near the far end of each flight.
 
 For a cave run, start at Headland and fly under the red arch. Turn
 left over the water and follow the lights at the base of the cliffs.

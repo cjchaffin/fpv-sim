@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -228,7 +229,9 @@ static void replay(std::istream& in, const kiln::World& world, const flight::Con
     }
     const double error=(s.position-expected).length();
     std::cout << name << " ticks=" << s.tick << " events=" << count << " start=(" << launch.x << ',' << launch.y << ',' << launch.z
-              << ") end=(" << s.position.x << ',' << s.position.y << ',' << s.position.z << ") error_mm=" << error*1000
+              << ") end=(" << std::setprecision(std::numeric_limits<double>::max_digits10)
+              << s.position.x << ',' << s.position.y << ',' << s.position.z
+              << ") error_mm=" << std::setprecision(10) << error*1000
               << "\n  raw=" << observer.raw << " floor=" << observer.supports << " impulse=" << observer.impulses
               << " contact_ticks=" << contactTicks << " first=" << first << " last=" << last << " clear=" << clear
               << " after_clear=" << afterClear << " rim_passes=" << observer.rims

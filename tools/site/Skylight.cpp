@@ -16,9 +16,9 @@
 
 namespace sky {
 // KL02 stores texture sizes. The map and shader supply the horizontal span.
-// The outer harbour doubles the grid width to retain Estuary's texel sizes.
+// Double the grid width at each harbour expansion to retain 2 m sky texels.
 constexpr int baseSide=512, levels=40, subdivisions=4, pad=64*subdivisions;
-constexpr int defaultSpan=512, outerSpan=2048, rays=64;
+constexpr int defaultSpan=512, outerSpan=2048, longSpan=4096, rays=64;
 int horizontalSpan(int argc,char** argv){
     if(argc==3)return defaultSpan;
     if(argc==4){
@@ -26,8 +26,9 @@ int horizontalSpan(int argc,char** argv){
         if(span=="512")return defaultSpan;
         if(span=="1024")return 1024;
         if(span=="2048")return outerSpan;
+        if(span=="4096")return longSpan;
     }
-    throw std::runtime_error("Expected input.site output-light.site [512|1024|2048]");
+    throw std::runtime_error("Expected input.site output-light.site [512|1024|2048|4096]");
 }
 using Bytes=std::vector<uint8_t>;
 struct V {float x,y,z;};
@@ -82,7 +83,8 @@ template<int side> struct View {
     static constexpr int apron=side*subdivisions, stride=apron+2*pad;
     static constexpr int origin=(side-baseSide)*subdivisions/2;
     static constexpr size_t coarse=side*side*levels, total=coarse+2*apron*apron;
-    // A 2048 m view needs 101.25 MiB of raster and 72 MiB of counts per worker.
+    // Limit wider grids to four workers. Each 4096 m worker uses
+    // 361.25 MiB of raster and 288 MiB of counts.
     static constexpr int jobs=side==baseSide?8:4;
     static Bytes bake(const Scene& scene,int span);
     const float texelsPerMetre;
@@ -213,9 +215,10 @@ int main(int argc,char** argv){
         const int span=horizontalSpan(argc,argv);
         std::ifstream f(argv[1],std::ios::binary);
         const auto scene=read(f);
-        const bool outer=span==outerSpan;
-        const uint32_t side=outer?2*baseSide:baseSide, apron=side*subdivisions;
-        auto sky=outer?View<2*baseSide>::bake(scene,span):View<baseSide>::bake(scene,span);
+        const uint32_t side=span==longSpan?4*baseSide:span==outerSpan?2*baseSide:baseSide;
+        const uint32_t apron=side*subdivisions;
+        auto sky=side==4*baseSide?View<4*baseSide>::bake(scene,span):
+                 side==2*baseSide?View<2*baseSide>::bake(scene,span):View<baseSide>::bake(scene,span);
         std::ofstream out(argv[2],std::ios::binary);
         out.exceptions(std::ios::failbit|std::ios::badbit);
         const uint32_t header[]={0x32304c4b,side,levels,apron};

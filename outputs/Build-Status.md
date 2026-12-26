@@ -1,12 +1,50 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.8.1
+## Current playable · Kiln FPV 0.8.2
+
+Press **M → Estuary Quays → 5** to fly North passage from Airfield, or **6** for South passage from Gardens. **Tab** changes playback speed and **Enter** hands you a fresh aircraft at the start, disarmed. **1–4** revisit the earlier flights. Choose Terminus for the station or Highland for cliffside flying.
+
+[Longshore map and timings](../docs/Sound.md) · [Both crossings](../docs/SoundCrossing.md) · [15 previews](Previews/0.8.2/) · [Harbour film](Footage/Harbour-Run-0.8.1.mp4) · [Earlier 2 km game](Play/0.8.1/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/0.8.2/Kiln.exe) · [Pilot card](Play/0.8.2/Flight%20card.txt) · [Checksums](Play/0.8.2/Checksums.sha256)
+
+### 2026-12-26 12:02 UTC · 0.8.2 · Longshore delivered, 4 km selected for 1.0
+
+**Kiln 0.8.2 B** adds four districts to Estuary Quays. Across the simulator, the flight chooser offers 39 starts and 17 guided flights in six locations. The 4 km square holds 682 tested lines, or 42.625 per square kilometre. The northern and southern passages cross 3.8 km in opposite directions on fresh stock packs. They finished with 24.10% and 24.98% remaining. All 200,058 frame comparisons across seven clocks matched. The [crossing guide](../docs/SoundCrossing.md) includes the signs, timed splits and approach views.
+
+**Verification** · Repeated checks of the export and the installation matched all 150 inputs, 30 output files, 269 pack entries, 25 notices and 31 installed checksums. The package uses pack `89e5f91e066012ab`, host `c1cddc08cd308799` and virtual controller `513e0892743b55c7`. All 17 native replays reached their reported finish within 0.063 mm over 941,950 simulation steps. No contact occurred after lifting away from the pad. The installed copy passed the 91 setup and seven reopen checks, 79 parts checks and 24 on restart, 69,185 delay checks, a flight and reset with zero WASAPI skips at 48 kHz, all 1,461 Estuary probes and 12 starts. Tests used synthetic inputs and disposable profiles.
+
+**[Performance](../docs/Sound.md)** · All 17 guides measured 165.0 fps at 1920 × 1080 High on this PC. The 153,616 warm process intervals measured 6.060 ms median, 6.082 ms p95, 6.184 ms p99 and 10.639 ms maximum. Five exceeded 8.33 ms. The longest came at 34.569 s on Harbour run. None exceeded 16.67 ms. No simulation drops, clamped time, impacts or sampled skips. The 4 km map took 6.493 s to load. Peak working set was 1,957.0 MiB and private memory 3,458.6 MiB.
+
+**Size decision** · Keep this 4 km square for 1.0. The four flights shared with 0.8.1 used an additional 355.8 MiB working and 691.3 MiB private memory at their observed peaks. On this hardware their p99 frame intervals grew by at most 0.040 ms. The [8 km assessment](../docs/Endurance.md) found too little margin on the stock pack and the wider map would need streamed content. No 8 km map was built. Earlier games are retained.
+
+**Next** · Record both passages from the installation, integrate the local practice tools and test recovery on synthetic profiles. The current public tracer discussion is with Nathan on [issue 4](https://github.com/cjchaffin/fpv-sim/issues/4). PRs 3 and 6 remain open. The original shared contributor base is still available. The two public dashboard checks remain visible. No outstanding idea was waiting. Physical pilot comparison is still open.
+
+## Earlier playable · Kiln FPV 0.8.1
 
 Press **M → Estuary Quays → 4** for the entire harbour in 171.5 seconds. **Tab** changes speed and **Enter** lets you try the same launch, disarmed. The four new pads are Drydock, Sea gate, Grandstand and Headland. Choose **1**, **2** or **3** for one of the three earlier guides.
 
 [Flight locations](../docs/Locations.md) · [Outer harbour and measurements](../docs/Outer-Harbour.md) · [Harbour run](../docs/HarbourRun.md) · [1080p screenshots](Previews/0.8.1/) · [Previous 1 km release](Play/0.8.0/Kiln.exe)
 
 **Local installation only** · [Run Win64](Play/0.8.1/Kiln.exe) · [Pilot card](Play/0.8.1/Flight%20card.txt) · [Checksums](Play/0.8.1/Checksums.sha256)
+
+### 2026-12-26 11:42 UTC · 0.8.2 B · Packaged flight and visual checks
+
+The next playable is still under test. The compressed game pack is 504,660,416 bytes and fits the existing 512 MiB limit. Godot and an independent reader both recovered all 301,989,888 lighting samples exactly. The pack matched 150 export inputs and 30 staged outputs. All 269 internal entries passed. The module metadata still says five locations. The actual selector, menus, data, light fields and collision checks cover six. Update the nonvisual description with the next source change.
+
+The first standalone replay overlapped the clean import. The test correctly failed on an unavailable sky dependency. After export, all six route checkers passed. The 4 km pair alone matched 200,058 scheduled frames. All 17 native flights ran with launch support only. Godot passed 588 launch checks, 107,376 layout assertions, 260 swap checks including the added Estuary case, 42 guarded starts, 667 rendered map checks and 69,185 latency assertions. The [15 selected previews](Previews/0.8.2) show the new districts, guide prompts and latency comparison. We reviewed 27 district viewpoints in two light settings. The performance survey and installation remain open.
+
+The endurance comparison reproduced 283 simulator trials twice. At 14 m/s, a stock 7.8 km flight left 20.35% after settling, dropping to 19.79% with five extra seconds of hover. The faster 26 m/s trial ran out before arrival. Holding at 4 km is the leading option pending the memory and performance results. The next work on retry and ghost timing stays separate from the export. No open pull request changed in this review.
+
+### 2026-12-26 11:31 UTC · 0.8.2 · Longshore flight checks and export budget
+
+**Playable** · [0.8.1](Play/0.8.1/Kiln.exe) is unchanged. [Harbour run](Footage/Harbour-Run-0.8.1.mp4) contains all 10,290 1080p60 frames of the 171.5 s flight and 48 kHz stereo motor sound. We verified playback and timing. The [source topic](https://github.com/cjchaffin/fpv-sim/tree/agent/harbour-081) passed an independent clean checkout. PRs 3 and 6 remain open. The tracer author has the extended guide for testing, and the original contributor base remains available.
+
+**4 × 4 km trial** · Airfield, Gardens, Terminus and Highland connect to the harbour. The two required seeds each passed 12,256 sweeps across 682 distinct lines. The launch set has 39 pads across six maps. The two new routes contain 339,200 milliseconds of stick input. Both reached the far end with at least 24% remaining. Dispatch repeated the seven playback schedules on two hosts and verified all 34 sightlines and six interruptions. Independent flight QA reports no airborne strikes or prop corrections across all 17 routes. We still need to see the final signs and transitions, time each route in the exported game and compare load time and memory against the 2 km build.
+
+**Packaging decision** · The raw export exceeded the existing 512 MiB single-file limit at 743,385,024 bytes. Kept that guard. Each of 42 light planes now compresses separately, preserving every sample. A local round trip reduced 301,989,904 bytes to 63,264,674. Candidate B must also reproduce the decoded field inside the engine and pass the full installation tests. The original bake remains available for independent comparison.
+
+**After Longshore** · Review the cost and realistic in-game range before deciding on a wider area. Recorder, saved starts, ghost and restart work is isolated until the map build has its own public source snapshot. No physical controller or pilot profile involved.
 
 ### 2026-12-26 10:59 UTC · 0.8.1 · Harbour run delivered and measured
 

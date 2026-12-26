@@ -1,6 +1,6 @@
 # Estuary
 
-This guide describes the 0.8.0 central district. For the 0.8.1 expansion, see [Outer harbour](Outer-Harbour.md). The original Estuary Quays occupied a 1 × 1 km flight area with four quays, two tidal channels and four bridges. One continuous mesh carries the entire route. This is the first [connected-world checkpoint](Roadmap.md#connected-world-checkpoints). Its results describe a single loaded site.
+This guide describes the 0.8.0 central district. See [Outer harbour](Outer-Harbour.md) for the 2 km map and [Longshore](Sound.md) for the 4 km map. The original Estuary Quays occupied a 1 × 1 km flight area with four quays, two tidal channels and four bridges. One continuous mesh carries the entire route. This is the first [connected-world checkpoint](Roadmap.md#connected-world-checkpoints). Its results describe a single loaded site.
 
 ## Fly the quay circuit
 

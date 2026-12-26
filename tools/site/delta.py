@@ -82,11 +82,12 @@ def link(q, axis):
         a.stripe(0, z, 24.2, .15, SLATE, .007)
 
 
-def water(q):
+def water(q, offshore=False):
     # Four non-overlapping L-shaped sectors fill the ring. The last strips
     # continue the water visually past every possible launch and turn.
     _surface(q, -1040, 560, 560, 1040, TIDE, 'water', WAVE)
-    q.stripe(-1320, 2360, 4720, 2640, WAVE, TIDE, 'water')
+    if not offshore:
+        q.stripe(-1320, 2360, 4720, 2640, WAVE, TIDE, 'water')
     for side in (-1, 1):
         for i in range(8):
             a, b = sorted((side*(44+64.5*i), side*(44+64.5*(i+1))))
@@ -95,12 +96,13 @@ def water(q):
         link(q, side*200)
 
 
-def layout(site, seed):
+def layout(site, seed, *, offshore=False):
     estuary._layout(site, seed, offshore=True)
-    horizon(site, seed)
+    if not offshore:
+        horizon(site, seed)
     for i, (name, title, cue, entry, exit_tip) in enumerate(DISTRICTS):
         q = Frame(site, i, 0, 0)
-        water(q)
+        water(q, offshore)
         district(i).build(q, seed)
         site.pads.append([name, title, *q.p(200, .072, 900), i*90, cue, entry, exit_tip])
         for suffix, view in zip(('', '-bay', '-island', '-cave'), VIEWS[i]):

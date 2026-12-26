@@ -69,6 +69,35 @@ def four_guides():
     return data
 
 
+def add_clock(data):
+    data["bench_us"] = 1_000_000
+    previous = data["bench_us"]
+    for row in data["runs"]:
+        row["sample_begin_us"] = previous + 1_000_000
+        previous = row["sample_begin_us"] + sum(row["frame_us"])
+    return data
+
+
+# Independent tape crossings and final positions printed by the engine.
+PASSAGES = {
+    "Estuary/airfield": (169800, "(200.0001526, 6.4993014, -1900.0001221)", (18406, 79639, 133572)),
+    "Estuary/gardens": (169400, "(-200.0004578, 6.5002089, 1899.9997559)", (21013, 80296, 134721)),
+}
+
+
+def six_guides():
+    data = four_guides()
+    data["version"] = "0.8.2"
+    labels = ("departure", "first_half", "second_half", "arrival")
+    for name, (ticks, final_m, crossings) in PASSAGES.items():
+        ends = [*range(660, ticks, 10), ticks]
+        segments = [dict(id=key, end_tick=end) for key, end in zip(labels, (*crossings, ticks))]
+        data["runs"].append(dict(sample()["runs"][0], route=name, ticks=ticks, start_tick=650,
+                                 clamped_us=0, frame_end_ticks=ends, frames=len(ends), final_m=final_m,
+                                 frame_us=[10000]*len(ends), segments=segments))
+    return add_clock(data)
+
+
 def run_cli(data, *flags):
     paths = ["private-directory-" + str(i) for i in range(len(data))]
     contents = [item if isinstance(item, str) else json.dumps(item) for item in data]
@@ -180,6 +209,7 @@ class Locations(unittest.TestCase):
                 if version.startswith("1."):
                     for row in data["runs"]:
                         row["frame_end_ticks"] = list(range(660, row["ticks"]+1, 10))
+                    add_clock(data)
                 self.assertEqual(run_cli([data], "--strict")[0], 1)
                 dark = site == "Violet"
                 self.assertEqual(run_cli([dict(data, sky="blue" if dark else "night")], "--strict")[0], 1)
@@ -290,6 +320,79 @@ class Locations(unittest.TestCase):
 
 
 class ConnectedFlights(unittest.TestCase):
+    def test_seven_digits_and_inclusive_point_one_mm_in_three_dimensions(self):
+        north, south = "Estuary/airfield", "Estuary/gardens"
+        self.assertTrue(bench.endpoint_matches(north, "(200.0002526, 6.4993014, -1900.0001221)"))
+        self.assertTrue(bench.endpoint_matches(south, "(-200.0005178, 6.5002889, 1899.9997559)"))
+        for name, text in (
+                (north, "(200.0002527, 6.4993014, -1900.0001221)"),
+                (south, "(-200.0005178, 6.5002890, 1899.9997559)"),
+                (north, "(200.0001526, 6.4993014, -1900.000122)"),
+                (north, "(200.0001526, 6.49930140, -1900.0001221)"),
+                (south, "(-200.0004578, 6.5002089, 1.8999997559e3)"),
+                (north, "(200.0002, 6.499301, -1900.0)"), (south, "(-200.0005, 6.500209, 1900.0)")):
+            self.assertFalse(bench.endpoint_matches(name, text), text)
+        self.assertTrue(bench.endpoint_matches("Estuary/drydock", "(200,6.500175,900.0010)"))
+
+    def test_passages_match_the_reviewed_tapes(self):
+        data = six_guides()
+        status, output = run_cli([data], "--strict", "--json")
+        self.assertEqual(status, 0, output[:400])
+        rows = json.loads(output)[0]["routes"]
+        self.assertEqual(list(rows)[-2:], ["Estuary/airfield", "Estuary/gardens"])
+        self.assertEqual(sum(row["ticks"] for row in rows.values()), 737500)
+        self.assertEqual(sum(len(bench.routes_for(site, "0.8.2"))
+                             for site in bench.itinerary("0.8.2")), 17)
+        for name, (ticks, point, crossings) in PASSAGES.items():
+            row = rows[name]
+            self.assertEqual((row["ticks"], row["final_m"]), (ticks, point))
+            self.assertEqual(bench.ENDPOINTS[name], tuple(map(float, point[1:-1].split(","))))
+            self.assertLessEqual(ticks, 179900)
+            self.assertEqual([p["end_tick"] for p in row["segments"]], [*crossings, ticks])
+            self.assertEqual([p["max_tick"] for p in row["segments"]],
+                             [660, *(t//10*10+10 for t in crossings)])
+            self.assertEqual(sum(p["frames"] for p in row["segments"]), row["frames"])
+
+    def test_no_relabelled_or_unverified_passages(self):
+        data = six_guides()
+        north, south = data["runs"][-2:]
+        self.assertEqual(run_cli([dict(data, version="0.8.1")], "--strict")[0], 2)
+        self.assertEqual(run_cli([dict(data, runs=data["runs"][:-1])], "--strict")[0], 1)
+        swapped = add_clock(dict(data, runs=[*data["runs"][:-2], south, north]))
+        self.assertEqual(run_cli([swapped], "--strict")[0], 1)
+        add_clock(data)
+        for row, other in ((north, south), (south, north)):
+            for target, key, bad in (
+                    (row, "final_m", other["final_m"]), (row, "final_m", None),
+                    (row["segments"][0], "id", "private_label"),
+                    (row["segments"][1], "end_tick", other["segments"][1]["end_tick"])):
+                with self.subTest(route=row["route"], field=key), patch.dict(target, {key: bad}):
+                    status, output = run_cli([data], "--strict")
+                    self.assertEqual(status, 1)
+                    self.assertNotIn("private_label", output)
+            with patch.dict(row, frame_end_ticks=[*row["frame_end_ticks"][:-1], row["ticks"]-1],
+                            ticks=row["ticks"]-1), patch.dict(row["segments"][-1], end_tick=row["ticks"]):
+                status, text = run_cli([data], "--strict")
+                self.assertEqual(status, 1)
+                self.assertIn("expected " + str(PASSAGES[row["route"]][0]) + " ticks", text)
+
+    def test_recording_clocks_and_cap(self):
+        data = add_clock(itinerary("Mesa", "Mesa/wash", "Mesa/chimney"))
+        data.update(version="0.8.2", sky="sun", limit=165)
+        for row in data["runs"]:
+            row["frame_end_ticks"] = list(range(660, row["ticks"]+1, 10))
+        self.assertEqual(run_cli([data], "--strict")[0], 0)
+        first, second = data["runs"]
+        for field, key, value in (
+                (data, "version", "0.8.2-preview"), (data, "version", "0.8.02"),
+                (data, "limit", 144), (data, "bench_us", None), (data, "bench_us", 0),
+                (data, "bench_us", 2**63), (data, "bench_us", first["sample_begin_us"]+1),
+                (first, "sample_begin_us", 0), (first, "sample_begin_us", True),
+                (second, "sample_begin_us", 2**63-1), (second, "sample_begin_us", 2.5),
+                (second, "sample_begin_us", first["sample_begin_us"]+sum(first["frame_us"])-1)):
+            with self.subTest(key=key, value=value), patch.dict(field, {key: value}):
+                self.assertEqual(run_cli([data], "--strict")[0], 1)
+
     def test_footprint_is_selected_by_canonical_release(self):
         small, large = connected(), four_guides()
         for data, count in ((small, 3), (large, 4)):

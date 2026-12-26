@@ -198,7 +198,7 @@ func benchmark(sim):
 	print("KILN_BENCH ",JSON.stringify(measurement))
 	sim.navigate("map")
 	var state=sim.demo
-	require(sim.map.routes.size()=={"Estuary":4,"Northbank":3}.get(measurement.location,2),"complete location itinerary")
+	require(sim.map.routes.size()=={"Estuary":6,"Northbank":3}.get(measurement.location,2),"complete location itinerary")
 	for mode in sim.map.routes.size():
 		sim.action("play/"+str(mode))
 		if not require(sim.page=="demo","benchmark launched"):break
@@ -245,6 +245,11 @@ func benchmark(sim):
 		row.clamped_us=state.clamped_us
 		row.over100=stalls
 		row.final_m=str(sim.state.p)
+		if row.route in ["Estuary/airfield","Estuary/gardens"]:
+			# Vector3 text near 1,900 m can discard the final tenths of a
+			# millimetre. Retain the measured float components on these rows.
+			var position:Vector3=sim.state.p
+			row.final_m="(%.7f, %.7f, %.7f)"%[position.x,position.y,position.z]
 		row.contacts=sim.state.contacts
 		row.ticks=sim.state.tick
 		row.work_us={}
@@ -276,6 +281,14 @@ func benchmark(sim):
 				{"id":"pier_turn","end_tick":83218},
 				{"id":"southbound","end_tick":155046},
 				{"id":"return","end_tick":row.ticks}]
+		elif row.route in ["Estuary/airfield","Estuary/gardens"]:
+			# First crossing of the departure landmark, map centre and
+			# opposite landmark, followed by the turn back to the quay.
+			var north=row.route=="Estuary/airfield"
+			row.segments=[{"id":"departure","end_tick":18406 if north else 21013},
+				{"id":"first_half","end_tick":79639 if north else 80296},
+				{"id":"second_half","end_tick":133572 if north else 134721},
+				{"id":"arrival","end_tick":row.ticks}]
 		measurement.runs.append(row)
 		state.leave()
 	measurement.checks=count

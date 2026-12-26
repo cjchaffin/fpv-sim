@@ -3,6 +3,8 @@ const Approach=preload("res://lines/Approach.gd")
 const Circuit=preload("res://lines/EstuaryCircuit.gd")
 const Reach=preload("res://lines/EstuaryReach.gd")
 const Harbour=preload("res://lines/HarbourRun.gd")
+const North=preload("res://lines/SoundNorth.gd")
+const South=preload("res://lines/SoundSouth.gd")
 const Flights=preload("res://FlightDemo.gd")
 const SECOND_ROUTES={
 	"Tideway":preload("res://lines/DockRun.gd"),
@@ -57,7 +59,7 @@ func refresh_routes():
 	else:
 		var key=sim.World.KEYS[sim.location]
 		routes=[Circuit.new() if key=="Estuary" else Approach.new(key),SECOND_ROUTES[key].new()]
-		if key=="Estuary":routes.append_array([Reach.new(),Harbour.new()])
+		if key=="Estuary":routes.append_array([Reach.new(),Harbour.new(),North.new(),South.new()])
 
 func open():
 	refresh_routes()
@@ -116,7 +118,13 @@ func marker_pos(pad):
 	var offset=Vector2.ZERO
 	if pad[0]=="inside":offset=Vector2(-20,7)
 	if pad[0]=="roof":offset=Vector2(16,-19)
-	return origin_for(pad)+offset
+	var anchor=origin_for(pad)
+	if sim.World.KEYS[sim.location]=="Estuary":
+		# Outer pads are 100 m inside the boundary. Keep the full click
+		# target within the chart and point its leader at the true centre.
+		var box=chart_rect.grow(-41.)
+		return anchor.clamp(box.position,box.end)
+	return anchor+offset
 
 func origin_for(pad):
 	return chart_rect.get_center()+Vector2(pad[2],pad[4])*plan_size/sim.World.map_width(sim.location)
@@ -152,7 +160,10 @@ func draw(d):
 	var width=d.w-right-66.
 	chart_rect=Rect2(x,y,plan_size,plan_size)
 	var gap=minf(51. if northbank else 65.,(plan_size-113.)/entries.size())
-	if not northbank and entries.size()>4:
+	# Give the long pad list the full column on narrower canvases. The
+	# selected pad's preview remains visible next to the chart.
+	var panorama=not northbank and (entries.size()<=8 or plan_size>=718.)
+	if panorama and entries.size()>4:
 		gap=minf(54.,(plan_size-284.)/entries.size())
 	var first=y+111.
 	var pointer=d.pointer
@@ -174,7 +185,7 @@ func draw(d):
 		d.label("%02d"%(i+1),80,center+5,16,d.INK if is_current else d.MUTED,d.MONO)
 		d.label(entries[i][1],126,center+6,22,d.INK if is_current else d.WHITE,d.BOLD,0,left-100)
 		if is_current:d.chevron(66+left-24,center,1,d.INK,6.)
-	if not northbank:
+	if panorama:
 		var height=minf(left*.5625,plan_size-entries.size()*gap-157.)
 		var photo=Rect2(66,y+plan_size-height,left,height)
 		var crop=maxf(0.,540.-960.*height/left)
@@ -182,23 +193,25 @@ func draw(d):
 		d.marker(66,photo.position.y-14,"AREA VIEW")
 	preview_map(d,entries,chosen)
 	var slots=routes.size()
-	var row_step=52.
+	var compact=slots>4 and plan_size<752.
+	var row_step=42. if compact else 52.
 	var replay_top=y+plan_size+5.-row_step*slots
-	# The launch button ends 245 px below the scout image. Leave another
-	# 40 px for the replay heading even when the column is very wide.
-	var area=Rect2(right,y,width,minf(width*.5625,replay_top-y-245.-40.))
+	var controls=192. if compact else 245.
+	# Reserve the complete launch panel plus a heading above the guides.
+	var area=Rect2(right,y,width,minf(width*.5625,replay_top-y-controls-40.))
 	# Cover the frame even with a wide monitor. Never stretch the view.
 	var crop=540.-minf(540.,960.*area.size.y/area.size.x)
 	d.draw_texture_rect_region(view.get_texture(),area,Rect2(0,crop*.5,960,540.-crop))
 	d.tile(right,y,width,32,Color("201914db"))
 	d.label("SCOUT VIEW  %02d"%(chosen+1),right+12,y+21,15,d.LIME,d.MONO)
 	d.label("FPV  %d° tilt / %d° FOV"%[sim.aircraft.tilt,sim.aircraft.fov],right+width-12,y+21,15,d.WHITE,d.MONO,2,width-158)
-	var sy=area.end.y+35
+	var sy=area.end.y+(25 if compact else 35)
 	d.marker(right,sy,info[0])
-	d.label(str(pad[1]),right-1,sy+57,55,d.WHITE,d.TITLE,0,width)
-	d.label(info[1],right,sy+94,20,d.MUTED,d.BODY,0,width)
-	d.label(info[2],right,sy+121,20,d.MUTED,d.BODY,0,width)
-	d.button(right,sy+151,width,59,"launch","Fly here     /     Enter",true)
+	d.label(str(pad[1]),right-1,sy+(43 if compact else 57),42 if compact else 55,d.WHITE,d.TITLE,0,width)
+	d.label(info[1],right,sy+(72 if compact else 94),20,d.MUTED,d.BODY,0,width)
+	d.label(info[2],right,sy+(96 if compact else 121),20,d.MUTED,d.BODY,0,width)
+	var launch_height=52 if compact else 59
+	d.button(right,area.end.y+controls-launch_height,width,launch_height,"launch","Fly here     /     Enter",true)
 	var coords="EAST  %+.1f m     NORTH  %+.1f m"%[pad[2],-pad[4]]
 	if not northbank:
 		coords="HEIGHT  %.1f m     HDG  %03d°     "%[pad[3],posmod(roundi(pad[5]),360)]+coords
@@ -206,6 +219,7 @@ func draw(d):
 	# and signed coordinates, before fitting the keyboard hints.
 	var readout=d.label(coords,d.w-66,d.h-22,15,d.MUTED,d.MONO,2)
 	var keys="Tab  Switch map  /  ↑ ↓  Pad  /  Click pin"
+	if slots>4:keys="Tab  Map  /  ↑ ↓  Pad  /  Click pin"
 	var shortcuts=PackedStringArray()
 	for i in slots:
 		var start_pad=0
@@ -217,8 +231,9 @@ func draw(d):
 		var top=replay_top+row_step*i
 		if shortcuts.is_empty():d.marker(right,top-18,"WATCH A LINE     /     STOCK K5")
 		shortcuts.append(str(i+1))
-		var on=d.hit(right,top,width,47,"play/"+str(i))
-		d.tile(right,top,width,47,Color("ffffff38") if on else Color("ffffff17"))
+		var on=d.hit(right,top,width,row_step-5,"play/"+str(i))
+		d.tile(right,top,width,row_step-5,Color("ffffff38") if on else Color("ffffff17"))
+		top-=(52.-row_step)*.5
 		d.surface(Rect2(right+12,top+11,25,25),d.LIME,6)
 		d.label(str(i+1),right+24,top+29,16,d.INK,d.MONO,1)
 		d.label(Flights.NAMES[i] if northbank else routes[i].title,right+49,top+31,21,d.WHITE,d.BOLD,0,width-218)
@@ -245,6 +260,9 @@ func preview_map(d,entries,chosen):
 	var half_angle=deg_to_rad(sim.aircraft.fov)*.5
 	var inset=origin_point-chart_rect.position
 	var radius=minf(size*.14,minf(minf(inset.x,inset.y),size-maxf(inset.x,inset.y))-2.)
+	# All twelve quay headings point toward the centre of the chart.
+	# Their view cones can use the full inward distance at an edge.
+	if sim.World.KEYS[sim.location]=="Estuary":radius=size*.14
 	var cone=PackedVector2Array([origin_point])
 	for i in 25:
 		var angle=heading+lerpf(-half_angle,half_angle,i/24.)

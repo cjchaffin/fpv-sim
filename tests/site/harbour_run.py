@@ -337,7 +337,7 @@ func check(site):
 			return fail("invalid guidance")
 		last = cue[0]
 	var index = World.for_pad(Route.PAD)
-	if index != 5 or World.limit(index) != 1005. or World.map_width(index) != 2000. or Boundary.LIMIT != 255.:
+	if index != 5 or World.limit(index) != 2005. or World.map_width(index) != 4000. or Boundary.LIMIT != 255.:
 		return fail("unexpected map or boundaries")
 	if not site.build(core, false, index) or not site.failures.is_empty():
 		return fail("site, pads or probes")

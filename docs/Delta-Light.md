@@ -1,6 +1,6 @@
 # Outer harbour daylight
 
-Pass `2048` as the full horizontal span in metres to the [CPU baker](../tools/site/Skylight.cpp). A square flight area extending 1,000 m in each direction then has a 24 m margin on each side. Omitting the span still selects 512 m. The three exact options are `512`, `1024` and `2048`.
+Pass `2048` as the full horizontal span in metres to the [CPU baker](../tools/site/Skylight.cpp). A square flight area extending 1,000 m in each direction then has a 24 m margin on each side. Omitting the span still selects 512 m. The three original options are `512`, `1024` and `2048`. The [4 km trial](Sound-Light.md) adds `4096`.
 
 ```powershell
 .\sky.exe Estuary.site Estuary-light.site 2048

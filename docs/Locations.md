@@ -8,11 +8,11 @@ Press **1** on any new map to watch a stock K5 fly the first pad’s line. From 
 
 The guided flights start with a clear video link. Press **B** during a line to preview simulated signal loss behind obstacles. Press it again to clear the picture. This leaves your free-flight setting alone.
 
-The original five locations each cover a separate 500 m square. Estuary Quays spans a 2 km square. To change locations from flight, press **Esc**, choose **Return to hangar**, then press **M**. The map remembers each location’s last pad during a session. At the next start, Kiln returns to the last location and pad you selected. Existing Northbank selections still work.
+The original five locations each cover a separate 500 m square. Estuary Quays spans a 4 km square. To change locations from flight, press **Esc**, choose **Return to hangar**, then press **M**. The map remembers each location’s last pad during a session. At the next start, Kiln returns to the last location and pad you selected. Existing Northbank selections still work.
 
 ## Estuary Quays
 
-Follow the double stripe from **Foundry quay** across Copper span. Keep turning right past Sail loft, Beacon steps and Sluice house to return to your starting pad. The [central district guide](Estuary.md) lists 38 paths through the workboats, elevated passages and channels. The [outer harbour](Outer-Harbour.md) adds 129 more around Drydock, Sea gate, Grandstand and Headland.
+Follow the double stripe from **Foundry quay** across Copper span. Keep turning right past Sail loft, Beacon steps and Sluice house to return to your starting pad. The [central district guide](Estuary.md) lists 38 paths through the workboats, elevated passages and channels. The [outer harbour](Outer-Harbour.md) adds 129 more around Drydock, Sea gate, Grandstand and Headland. [Longshore](Sound.md) continues the same roads to Airfield, Terminus, Gardens and Highland.
 
 | Key | Flight | Time | Watch for |
 | --- | --- | ---: | --- |
@@ -20,6 +20,8 @@ Follow the double stripe from **Foundry quay** across Copper span. Keep turning 
 | **2** | [Fan sprint](EstuarySprint.md) | 27.6 s | The bank beyond the blue ribs and the return through the fans |
 | **3** | [Beacon reach](EstuaryReach.md) | 109.2 s | Three banked turns around the central waterfront |
 | **4** | [Harbour run](HarbourRun.md) | 171.5 s | Fly north under the propeller, clear the timing tower, then turn back and pass the hoops again |
+| **5** | [North passage](SoundCrossing.md) | 169.8 s | Head out under LONGSHORE, follow the hoops across the channel and turn beyond Sunwheel |
+| **6** | [South passage](SoundCrossing.md) | 169.4 s | Watch for Orchid Gate, Copper span and the seaplane suspended at LIFT 09 |
 
 Press **Esc** to return from a guide, then **Esc** again to leave the map. **Settings → Latency lab → Beacon reach** jumps to the turn at the south bank.
 
@@ -89,7 +91,7 @@ The [Windows build](Building.md) generates these original sites from `tools/site
 
 From the checkout, run `python -B tests/site/locations_check.py` and repeat with `--seed 42`. These checks repeat each generation and sweep the solid geometry in both directions. They include support below each pad and clear space above it.
 
-To replay the eight lines outside Northbank at five simulated frame schedules, point the headless editor at the imported scratch project. The tests use volatile controller state and synthetic sticks. This block redirects test data to the work folder and restores your shell’s environment on exit. The final check tries failed switches and validates the launch space on all five sites.
+To replay the eight guided lines at Tideway, Mesa, Meridian and Violet, point the headless editor at the imported scratch project. The [Longshore checks](Sound.md) cover the six Estuary guides. The tests use volatile controller state and synthetic sticks. This block redirects test data to the work folder and restores your shell’s environment on exit. The final check tries failed switches and validates the launch space on all six sites.
 
 ```powershell
 & {
@@ -120,7 +122,7 @@ To replay the eight lines outside Northbank at five simulated frame schedules, p
 For a staged Windows build, use a new test user and the absolute thread work folder. The second run deliberately reuses that isolated user. To exercise the UI callbacks, controller and meshes without a graphics window, add `--headless` before the separator on both commands. The log then reports `KILN_MAP_REVIEW headless` and skips screenshots. Use a different fresh user for the rendered pass.
 
 ```powershell
-python -B tools/run.py $work maps --exe $exe --clean-path --user maptest --seconds 240 -- --test-maps
+python -B tools/run.py $work maps --exe $exe --clean-path --user maptest --seconds 540 -- --test-maps
 if ($LASTEXITCODE) { throw 'Map rehearsal failed' }
 python -B tools/run.py $work restore --exe $exe --clean-path --user maptest -- --test-maps --restore-map
 if ($LASTEXITCODE) { throw 'Map restoration failed' }

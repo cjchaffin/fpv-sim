@@ -6,6 +6,8 @@
 
 **0.8.1 integration check · 26 December 2026 UTC.** The expanded Windows export passed 548 checks. Four builds held on each of 35 launch pads, including all eight Estuary starts. The eight minute-long takeoff trials and 15 delayed guide restarts passed with the revised stock Acro controller. See the [harbour review](Outer-Harbour.md).
 
+**0.8.2 B · 26 December 2026 UTC.** The expanded Windows export passed 588 checks. The four aircraft covered all 39 starts, including Airfield, Terminus, Gardens and Highland. The minute-long takeoff trials and all 17 delayed guide restarts passed. The test used the headless import with Independent Acro and virtual Betaflight in succession. See [Longshore](Sound.md) for the separate flight results.
+
 ## What happens before takeoff
 
 On the Northbank apron, [Main.gd](../game/Main.gd) rebuilt a synthetic aircraft and started free flight. From 2 s through 60 s, the reported position and attitude matched the settled pose at every 10 ms reading. Linear velocity, body rates and motor output stayed at zero. The simulation clock and battery model continued. The test then pressed F, waited 100 ms, held Space for 400 ms and measured height gained since the end of the wait.
@@ -35,7 +37,7 @@ The tested SHA-256 prefixes were `26898d97a942491a` for the host, `6d6a2959312e5
 
 Use an isolated, already imported game with the matching virtual DLLs, scripts, fonts, imported resources and all six site files. Keep the test outside the checkout and use a fresh local directory for every run. The fixture keeps Main outside the scene tree, stubs the display and audio, sets the page directly and supplies synthetic key events. It requires a headless engine and an empty `KilnPadQA` profile beneath the test process’s AppData. With an occupied synthetic profile or an intentionally mismatched profile path the fixture exited with code 2, leaving the test files unchanged. Keep real pilot storage and physical devices out of the test.
 
-Save the following as `review.py` in local scratch. Run `python -B review.py <Godot-console.exe> <import-directory> <PadCheck.gd> <new-run-directory> minute` using the script under `tests/flight`. Omit `minute` for three-second waits. Look for `PAD_CHECK PASS`, zero errors, 140 starts and 15 lines on 0.8.1.
+Save the following as `review.py` in local scratch. Run `python -B review.py <Godot-console.exe> <import-directory> <PadCheck.gd> <new-run-directory> minute` using the script under `tests/flight`. Omit `minute` for three-second waits. Look for `PAD_CHECK PASS`, zero errors, 156 starts and 17 lines on 0.8.2. The earlier 0.8.1 check covers 140 starts and 15 lines.
 
 ```python
 import os, shutil, subprocess, sys

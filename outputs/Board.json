@@ -1,15 +1,15 @@
 {
-  "checkpoint": "2026-12-26 10:59 UTC · 0.8.1 · Harbour run delivered and measured",
-  "as_of": "26 Dec 2026  •  10:59 UTC",
+  "checkpoint": "2026-12-26 12:02 UTC · 0.8.2 · Longshore delivered, 4 km selected for 1.0",
+  "as_of": "26 Dec 2026  •  12:02 UTC",
   "paths": {
     "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt","tools/bootstrap.py","docs/Building.md","tests/PackageAudit.py","docs/Provenance.md","CONTRIBUTING.md","docs/Getting-Started.md","tests/BootstrapTests.py","docs/RuntimeCheck.md","docs/Known-Issues.md","outputs/Dashboard.pyw","tests/test_dashboard_play.py","tests/test_dashboard_versions.py","docs/Roadmap.md"],
-    "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd","game/FlightDemo.gd","src/Sound.hpp","tests/audio/","tests/AudioTests.cpp","docs/Trace-Comparison.md","docs/Route-Contacts.md","docs/Aircraft-Match.md","docs/Aircraft-Matching.md","docs/Flight-Modes.md","docs/Matched-Flights.md","docs/EstuaryCircuit.md","docs/EstuarySprint.md","docs/EstuaryReach.md","docs/HarbourRun.md","tests/site/harbour_run.py"],
+    "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd","game/FlightDemo.gd","src/Sound.hpp","tests/audio/","tests/AudioTests.cpp","docs/Trace-Comparison.md","docs/Route-Contacts.md","docs/Aircraft-Match.md","docs/Aircraft-Matching.md","docs/Flight-Modes.md","docs/Matched-Flights.md","docs/EstuaryCircuit.md","docs/EstuarySprint.md","docs/EstuaryReach.md","docs/HarbourRun.md","tests/site/harbour_run.py","tests/flight/endurance.py","tests/flight/Endurance.cpp","docs/Endurance.md","docs/SoundCrossing.md"],
     "Radio": ["src/radio/","tests/radio/","docs/Radio.md","game/Deck.gd"],
     "Firmware": ["firmware/","src/Firmware.inc","game/LocalApp.gd","tools/companion.py","game/TuningView.gd","docs/Virtual-Controller.md","game/Tuning.gd","game/ControllerTest.gd","docs/Controller.md","firmware/bf_access.c","firmware/tests/acro_reset.py","docs/Acro-Reset.md"],
     "Profiles": ["game/Profiles.gd","game/Tuning","game/SetupTest.gd","src/ProfileLock.hpp","tests/profiles/","game/HangarNotice.gd","tests/HangarProcesses.py"],
-    "World": ["tools/site/","game/site/","src/world/","game/Inspection.gd","game/site/Boundary.gd","docs/Northbank.md","docs/Locations.md","game/LocationReview.gd","game/Map.gd","docs/CrownDive.md","docs/DockRun.md","docs/MesaRun.md","tools/site/violet.py","game/site/Night.gd","game/site/Dusk.gdshader","game/site/Neon.gdshader","docs/Violet.md","docs/Night-Flights.md","game/site/Day.gd","game/site/Cloud.gdshader","docs/Lighting.md","docs/Daylight.md","docs/Estuary.md","docs/Estuary-Coast.md","docs/Estuary-Port.md","docs/Connected-World.md","tools/site/delta.py","tests/site/delta_check.py","docs/Outer-Harbour.md","docs/Delta-Light.md"],
+    "World": ["tools/site/","game/site/","src/world/","game/Inspection.gd","game/site/Boundary.gd","docs/Northbank.md","docs/Locations.md","game/LocationReview.gd","game/Map.gd","docs/CrownDive.md","docs/DockRun.md","docs/MesaRun.md","tools/site/violet.py","game/site/Night.gd","game/site/Dusk.gdshader","game/site/Neon.gdshader","docs/Violet.md","docs/Night-Flights.md","game/site/Day.gd","game/site/Cloud.gdshader","docs/Lighting.md","docs/Daylight.md","docs/Estuary.md","docs/Estuary-Coast.md","docs/Estuary-Port.md","docs/Connected-World.md","tools/site/delta.py","tests/site/delta_check.py","docs/Outer-Harbour.md","docs/Delta-Light.md","tools/lightpack.py","docs/Sound.md","docs/Sound-Light.md","tools/site/longshore.py","tests/site/longshore_check.py"],
     "Video": ["game/video/","src/FlightHistory.hpp","tests/HistoryTests.cpp","game/Afterglow.gd","game/Interface.gdshader","game/Film.gd","docs/Latency.md","game/video/Contour.gdshader","docs/Delay-Review.md"],
-    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md","tests/profiles/notice.py","src/Kiln.cpp","docs/Nine-Flights.md","docs/PilotReview.md","tests/site/violet_check.py","tests/site/violet_dive.py","tests/flight/panels.py","tools/survey.py","tests/test_survey.py","docs/Controller-Release.md","docs/Controller-Flights.md","docs/Panel-Tests.md","docs/Survey.md","game/LightTest.gd","tests/site/daylight.py","docs/Sky-Review.md","docs/Environment-Release.md","docs/Workshop-Release.md","docs/Estuary-Contacts.md","docs/Harbour-Contacts.md"]
+    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md","tests/profiles/notice.py","src/Kiln.cpp","docs/Nine-Flights.md","docs/PilotReview.md","tests/site/violet_check.py","tests/site/violet_dive.py","tests/flight/panels.py","tools/survey.py","tests/test_survey.py","docs/Controller-Release.md","docs/Controller-Flights.md","docs/Panel-Tests.md","docs/Survey.md","game/LightTest.gd","tests/site/daylight.py","docs/Sky-Review.md","docs/Environment-Release.md","docs/Workshop-Release.md","docs/Estuary-Contacts.md","docs/Harbour-Contacts.md","tests/test_lightpack.py","tests/site/sound_crossing.py","docs/Sound-Contacts.md","tests/site/PackedLightCheck.gd"]
   },
   "stages": ["Baseline","Flight loop","First playable","Setup & video","Workshop","World & QA"],
   "delivered": 6,
@@ -116,13 +116,13 @@
     {
       "version": "0.8",
       "title": "Connected open world",
-      "state": "Active",
+      "state": "Delivered",
       "summary": "Start with 1 × 1 km. Gate every expansion on performance and the density of flyable lines.",
       "checks": [
         ["Delivered","Build and measure a connected 1 × 1 km flight area"],
         ["Delivered","Test 2 × 2 km after the first gate passes"],
-        ["Active","Test 4 × 4 km after the second gate passes"],
-        ["Next","Use the evidence to evaluate 8 × 8 km"]
+        ["Delivered","Test 4 × 4 km after the second gate passes"],
+        ["Delivered","Use the evidence to evaluate 8 × 8 km"]
       ]
     },
     {
@@ -252,7 +252,7 @@
     ["Delivered", 5, 5, "Release", "Package 0.4.3", "Installed 32 files. Verified 203 packed entries and 25 notices, clean-path virtual controller, map recovery and 38.485 ms reset."],
     ["Delivered", 3, 5, "Video", "Latency lab review", "Four-map pilot retention and independent custom delay checks passed on the Windows build."],
     ["Delivered", 3, 5, "Video", "Clear replay picture", "Confirmed the Crown dive sightline at all three widths and verified the B toggle and free-flight preference in the scripted tests."],
-    ["Active", 5, 5, "Release", "Kiln integration and release", "Record the installed Harbour guide, integrate four new districts in isolation and measure the 4 km option."],
+    ["Active", 5, 5, "Release", "Kiln integration and release", "Connect DVR, seek, retry, launch spots and ghosts. Verify safety on controller reload and protect the last working installation."],
     ["Delivered", 3, 5, "Video", "PR 5 four-location checks", "Verified the merged PR and installed compatibility build. New night area tested separately."],
     ["Delivered", 5, 5, "World", "Violet city geometry", "Four launch pads, 37 probes, 428 independent sweeps and 55,048 solid triangles verified."],
     ["Delivered", 5, 5, "Flight", "Violet night dive", "22.2 s, two inversions, five crossings, 8,332 playback samples and final skybridge cue checked."],
@@ -341,16 +341,25 @@
     ["Delivered", 5, 5, "Release", "Package 0.8.1", "Verified 148 inputs, 30 staged files and 31 installed checksums. Drive, audio, controller, parts, latency and startup passed."],
     ["Tested", 5, 5, "Profiles", "Harbour DVR", "647 isolated recording checks. Existing v1 format reads all eight harbour pads. Opening recordings belongs on a paused screen."],
     ["Tested", 5, 5, "Profiles", "Harbour launch spots", "1,134 isolated checks of launch validity, persistence, boundaries, water and clearance."],
-    ["Active", 5, 5, "Video", "Harbour film", "Record a clean 1080p60 flight from the installation. Verify both video and sound."],
-    ["Active", 5, 5, "QA", "Harbour packaged comparison", "Independent material, native and performance recheck. All six reports passed, 0.063 mm maximum discrepancy."],
-    ["Active", 5, 5, "World", "Longshore airfield", "Seaplane terminal and Gull crossing on the southern extension."],
-    ["Active", 5, 5, "World", "Longshore gardens", "Northern gardens, Sunwheel and Orchid Gate across both lanes."],
-    ["Active", 5, 5, "World", "Longshore rail works", "West station clock and Crescent viaduct near the water."],
-    ["Active", 5, 5, "World", "Longshore highland", "An elevated village and Ember Arch beyond the east headland."],
-    ["Active", 5, 5, "World", "Longshore light", "Evaluate three sampling budgets for a 4,096 m light field."],
-    ["Active", 5, 5, "QA", "Longshore timing", "Define a four-segment comparison on each new guide and preserve previous surveys."],
-    ["Active", 5, 5, "Flight", "Sound crossing", "Test two fresh-pack 3.8 km flights. The original eastern and western leads are clear."],
-    ["Active", 5, 5, "Firmware", "Cold Acro controller", "Combine the verified Acro reset with controlled cold replay for the Retry tool."],
-    ["Active", 5, 5, "World", "Four kilometre trial", "Verify visual continuity, crossings, line density, memory and cost before choosing the larger world."]
+    ["Delivered", 5, 5, "Video", "Harbour film", "Installed 1080p60 recording verified through 171.5 s. Open Footage to watch the complete route."],
+    ["Delivered", 5, 5, "QA", "Harbour packaged comparison", "All 15 routes matched the export. One interval at 11.855 ms. No skips, clamps or simulation drops."],
+    ["Delivered", 5, 5, "World", "Longshore airfield", "126 distinct lines and the signed LONGSHORE and LIFT 09 approaches passed flight checks."],
+    ["Delivered", 5, 5, "World", "Longshore gardens", "129 distinct lines. Rechecked the raised Sunwheel signs and the lower passage."],
+    ["Delivered", 5, 5, "World", "Longshore rail works", "130 distinct lines at the covered station, viaduct and water approaches."],
+    ["Delivered", 5, 5, "World", "Longshore highland", "130 distinct lines among cliffs, arches and village streets. Saved map choice reopens."],
+    ["Delivered", 5, 5, "World", "Longshore light", "42 planes reproduced every sample in Godot and from the archive. Packed map lighting uses 63,264,674 bytes."],
+    ["Delivered", 5, 5, "QA", "Longshore timing", "All eight new sections measured. Intervals on the 26 Estuary sections accounted for once each."],
+    ["Delivered", 5, 5, "Flight", "Sound crossing", "3.8 km in each direction. 200,058 matching poses and six clean interrupted restarts."],
+    ["Tested", 5, 5, "Firmware", "Cold Acro controller", "Isolated replay and controller lifetime checks passed with the Acro corrections. Host integration remains open."],
+    ["Delivered", 5, 5, "World", "Four kilometre trial", "682 distinct paths at 42.625 per square kilometre. Retained for the Windows release after the load and memory comparison."],
+    ["Delivered", 5, 5, "QA", "Sound contact audit", "All 17 reported finishes matched the native replay within 0.063 mm. No airborne or rotor contact."],
+    ["Tested", 5, 5, "Profiles", "Longshore DVR", "752 checks in isolation. All 39 pad IDs and 41 previous recordings loaded. Use paused reads for long files."],
+    ["Tested", 5, 5, "Profiles", "Longshore launch spots", "1,664 isolated checks on the final map. Older records and all 39 starts verified."],
+    ["Delivered", 5, 5, "Flight", "Offshore endurance", "Evaluated 8 km using 283 simulated trials twice. Stock range and memory requirements favour the tested 4 km footprint."],
+    ["Delivered", 5, 5, "QA", "Sound packaged comparison", "269 entries, 114 game checks, all 17 measured replays and 26 Estuary timing sections verified."],
+    ["Tested", 5, 5, "Flight", "Cold retry journal", "136 isolated script checks passed. Verify banked manoeuvres with the native controller and the real input path."],
+    ["Tested", 5, 5, "Profiles", "Longshore ghost", "358 isolated checks across 39 pads. Check the rendered reference and camera in flight."],
+    ["Delivered", 5, 5, "Release", "Package 0.8.2", "31 checksums and two runtime audits. Installed launch, flight, audio, restart, parts, control and delay checks passed."],
+    ["Active", 5, 5, "Video", "Longshore film", "Record North in sun and South at blue hour with simulated stereo motor audio."]
   ]
 }

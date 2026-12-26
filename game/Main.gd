@@ -8,7 +8,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.8.1"
+const BUILD="0.8.2"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -908,7 +908,7 @@ func _input(event):
 			KEY_7,KEY_8,KEY_9:
 				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					set_aux(1000+500*(event.keycode-KEY_7))
-			KEY_1,KEY_2,KEY_3,KEY_4:
+			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:
 				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					demo.begin(event.keycode-KEY_1)
 			KEY_I:

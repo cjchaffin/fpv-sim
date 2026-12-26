@@ -445,6 +445,36 @@ def check_intervals(row, lower, upper):
             "invalid frame summary")
 
 
+def check_windows(info):
+    """Recheck engine timestamps and the memory readings assigned to each window."""
+    def us(ms):
+        require(valid(ms) and ms < 2**63 / 1000, "invalid clock value")
+        value = round(ms * 1000)
+        require(value / 1000 == ms, "sub-microsecond time in survey")
+        return value
+
+    def within(peak, start, end):
+        if peak is not None:
+            require(all(start <= us(peak[k]) < end for k in ("working_set_at_ms", "private_at_ms")),
+                    "memory peak outside its sample window")
+
+    first, last = (us(info["process"][k]) for k in ("first_ms", "last_ms"))
+    previous = us(info["load_ms"])
+    require(first < previous < last, "load outside memory trace")
+    within(info["startup"], first, previous)
+    for row in info["routes"].values():
+        start = us(row["sample_begin_ms"])
+        end = start + us(row["sample_ms"])
+        require(previous <= start <= last and start < end <= last + 1_000_000, "invalid sample window")
+        within(row["memory"], start, end)
+        offset = start
+        for part in row.get("segments", []):
+            stop = start + part["end_offset_us"]
+            within(part["memory"], offset, stop)
+            offset = stop
+        previous = end
+
+
 def check_segments(row):
     parts = row["segments"]
     require(isinstance(parts, list) and parts, "missing segment summaries")
@@ -533,6 +563,9 @@ def load_report(path):
                 "missing steady metrics")
         if info["steady"] is not None:
             check_memory(info["steady"])
+        if version >= (0, 8, 2):
+            require(info["cap"] in (0, 165), "expected uncapped or 165 fps")
+            check_windows(info)
     return locations
 
 
@@ -586,7 +619,7 @@ def main(argv=None):
     measure.add_argument("--quality", choices=["low", "high", "ultra"], default="high")
     measure.add_argument("--sky", choices=["sun", "cloud", "blue"], default="sun",
                          help="daylight preset, ignored by Violet City")
-    measure.add_argument("--seconds", type=int, default=540, help="timeout per location")
+    measure.add_argument("--seconds", type=int, default=1020, help="timeout per location (default 1020)")
     measure.add_argument("--uncapped", action="store_true")
     comparison = sub.add_parser("compare", allow_abbrev=False)
     comparison.add_argument("baseline", type=Path)

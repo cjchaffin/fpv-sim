@@ -2,9 +2,9 @@
 
 Run from an x64 MSVC developer prompt. Use the expanded import project under
 work/out, which contains the source tapes and .site files. Northbank remains
-the default for the original 0.4.1 command. Select all for the complete import, with
-15 lines for Harbour, 14 for the first Estuary, 11 before Estuary or nine
-on the verified pre-Violet project.
+the default for the original 0.4.1 command. Select all to run every line in the
+import. Sound has 17, Harbour 15, the original Estuary 14, pre-Estuary 11
+and pre-Violet nine.
 """
 
 import argparse
@@ -30,6 +30,7 @@ POWER = "513e0892743b55c7568e1936870f519b09e3b48d8221ed4b897ef72fb5a9a68e"
 # The packed site selects the Estuary generation independently of the tapes.
 ESTUARY_080 = "15e621caaadecc05161bd14e1e9d85b729c765a381fb8897831412b0bedbf895"
 ESTUARY_HARBOUR = "9d3ba95299feef240afe753055a94ab2e83c5465189ac562fa068c875a7bfe71"
+ESTUARY_SOUND = "6128d1ecdcc2e5f56fde755cac88c5fae6808b5dfb13a909239b37685186f639"
 # Ordered little-endian float32 XYZ coordinates of the solid triangles.
 SOLIDS = {
     "Northbank": (425480, "e689e17d15ffe70feebe7ac30e00b6ce4dc6af5cc1975c0c18c95ec7f518d82c"),
@@ -56,6 +57,8 @@ SCRIPTS = {
     "lines/EstuarySprint.gd": "5dd8ab25c101c49d78a57efd939701be8eb68d757b5e58b0cf9bc517c1009c66",
     "lines/EstuaryReach.gd": "c65d063235abd7f691987f79c91e64a8865961e0a18e2e59c5397c97a56e1e06",
     "lines/HarbourRun.gd": "82c7c376f23b798178470bc08e6b52e972655618949d9bcc156083f73426c4e2",
+    "lines/SoundNorth.gd": "c49925faad0d822b345b6640731d9b2af835ebfab8a51da5b64c4215d13b138e",
+    "lines/SoundSouth.gd": "bdb7a0fcf9d307b4427e614ac389219b8874c48720a7128411da27ae1a641e01",
 }
 # Keep the two source files paired. The expanded 0.7 parts list retained
 # the same stock K5 fixture. A cross-generation pair is not a known build.
@@ -111,6 +114,22 @@ HARBOUR = Site(306246, "8ee54179dd841bfcb8498f36956c0f67254ab40740d0c09cb8e69476
     **ROUTES["Estuary"],
     "Estuary/drydock": ("HarbourRun", 171500, (200, .072, 900, 0), (200., 6.500175, 900.0002)),
 })
+
+# Pin the native double-precision finishes independently of the game report.
+# At 1900 m the default Vector3 text can lose more than 0.1 mm.
+SOUND = Site(923493, "65ef609cdf947aae7c30d0f395470c133f6f0f725b230a35aff8ba70da001873", {
+    **HARBOUR.routes,
+    "Estuary/airfield": ("SoundNorth", 169800, (200, .072, 1900, 0),
+                         (200.00015674667097, 6.4993015238430463, -1900.0001727722422)),
+    "Estuary/gardens": ("SoundSouth", 169400, (-200, .072, -1900, 180),
+                        (-200.00046518697198, 6.5002090726035275, 1899.9997922086641)),
+})
+
+ESTUARY_SITES = {
+    ESTUARY_080: Site(*SOLIDS["Estuary"], ROUTES["Estuary"]),
+    ESTUARY_HARBOUR: HARBOUR,
+    ESTUARY_SOUND: SOUND,
+}
 
 
 def check(condition, message):
@@ -204,7 +223,6 @@ def inventory(project, requested):
     script(project, "lines/StickTape.gd")
     # Only the import identifies its generation. A newer checkout can replay
     # older projects, but a missing tape must never trim a newer schedule.
-    assets = [project/"Estuary.site", *(project/f"lines/Estuary{t}.gd" for t in ("Circuit", "Sprint", "Reach"))]
     registry = [p.read_text(encoding="utf-8") for p in (project/"site/World.gd", project/"Map.gd")
                 if p.is_file()]
 
@@ -212,23 +230,27 @@ def inventory(project, requested):
         return ((project/f"{key}-light.site").exists()
                 or any(f'"{key}"' in src or f'res://lines/{key}' in src for src in registry))
 
-    tape = project/"lines/HarbourRun.gd"
-    marked = advertised("HarbourRun") or tape.exists() or any("Estuary/drydock" in src for src in registry)
-    estuary = advertised("Estuary") or any(p.exists() for p in assets) or marked
-    harbour = False
-    if estuary or requested == "Estuary":
-        check(all(p.is_file() for p in assets), "incomplete Estuary site and tape set")
+    packed = project/"Estuary.site"
+    # Even a lone tape or registry entry must not silently select an older
+    # itinerary. The file digest decides which exact subset may be present.
+    marked = set()
+    for name, (line, _, _, _) in SOUND.routes.items():
+        path = project/f"lines/{line}.gd"
+        if path.exists() or advertised(line) or any(name in src for src in registry):
+            marked.add(name)
+
+    estuary = None
+    if requested == "Estuary" or packed.exists() or advertised("Estuary") or marked:
+        check(packed.is_file(), "incomplete Estuary site and tape set")
         check(pair == EXPANDED, "Estuary requires the expanded catalogue")
-        packed = file_digest(assets[0])
-        check(packed in (ESTUARY_080, ESTUARY_HARBOUR), "unverified packed Estuary site")
-        harbour = packed == ESTUARY_HARBOUR
-        if harbour:
-            check(tape.is_file(), "Harbour site requires HarbourRun.gd")
-            script(project, "lines/HarbourRun.gd")
-        else:
-            check(not marked, "Harbour route with the original Estuary site")
-        for path in assets[1:]:
-            script(project, f"lines/{path.name}")
+        estuary = ESTUARY_SITES.get(file_digest(packed))
+        check(estuary is not None, "unverified packed Estuary site")
+        check(marked <= estuary.routes.keys(), "unexpected recording for this Estuary site")
+        for line, _, _, _ in estuary.routes.values():
+            relative = f"lines/{line}.gd"
+            check((project/relative).is_file(), f"Estuary site requires {line}.gd")
+            script(project, relative)
+
     if requested != "all":
         if estuary and (project/"lines/Approach.gd").is_file():
             check(digest(script(project, "lines/Approach.gd").encode()) != APPROACH_043,
@@ -247,10 +269,11 @@ def inventory(project, requested):
 
     sites = {key: Site(*SOLIDS[key], ROUTES[key]) for key in locations}
     controller = CURRENT if pair == EXPANDED else FIRMWARE
-    if harbour:
-        controller = POWER
+    if estuary is not None:
+        if estuary is HARBOUR or estuary is SOUND:
+            controller = POWER
         if "Estuary" in sites:
-            sites["Estuary"] = HARBOUR
+            sites["Estuary"] = estuary
     return sites, controller
 
 
@@ -306,6 +329,8 @@ def benchmark(path, key, site, *, legacy=False):
           f"{key} benchmark location, seed or failure list")
     runs = {r["route"]: r for r in data["runs"]}
     check(len(data["runs"]) == len(runs) and runs.keys() == site.routes.keys(), f"{key} wrong route set")
+    if site is SOUND:
+        check(list(runs) == list(site.routes), "unexpected Sound route order")
     measured = {}
     for name, (_, duration, _, endpoint) in site.routes.items():
         row = runs[name]
@@ -380,7 +405,7 @@ def run(args):
     check(actual == expected and not (actual == FIRMWARE and controller != FIRMWARE),
           "controller digest mismatch")
     if controller == POWER:
-        check(actual in (POWER, POWER_PREVIEW, CURRENT), "unverified Harbour controller")
+        check(actual in (POWER, POWER_PREVIEW, CURRENT), "unverified Harbour or Sound controller")
     else:
         check(actual not in (POWER, POWER_PREVIEW), "Harbour controller with an earlier project")
     print(f"Verified virtual controller / {actual}")
@@ -406,7 +431,7 @@ def main():
     parser.add_argument("--project", type=Path, required=True, help="expanded Godot import input in work/out")
     parser.add_argument("--scratch", type=Path, required=True, help="fresh absolute external test directory")
     parser.add_argument("--location", choices=[*ROUTES, "all"], default="Northbank",
-                        help="location key or all lines for the import (15, 14, 11 or 9, default Northbank)")
+                        help="location key or all lines for the import (17, 15, 14, 11 or 9, default Northbank)")
     parser.add_argument("--benchmark", type=Path,
                         help="optional benchmark.json, or a directory of <Location>.json files for all")
     parser.add_argument("--fixture", type=Path, help="verify a stock replay fixture.txt instead of the embedded copy")

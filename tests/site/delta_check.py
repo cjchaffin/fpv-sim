@@ -43,13 +43,13 @@ def water_tiles(site):
             yield min(xs), max(xs), min(zs), max(zs)
 
 
-def water_coverage(site):
+def water_coverage(site, extent=1040.):
     """Resolve every break in either axis. Water fills each cell once except the original four quays."""
     tiles = list(water_tiles(site))
     boundaries = {-1040., -560., -44., 44., 560., 1040.}
     x = sorted(boundaries.union(*(t[:2] for t in tiles)))
     z = sorted(boundaries.union(*(t[2:] for t in tiles)))
-    assert x[0] == z[0] == -1040. and x[-1] == z[-1] == 1040.
+    assert x[0] == z[0] == -extent and x[-1] == z[-1] == extent
     for a, b in pairwise(x):
         rows = [(lo, hi) for left, right, lo, hi in tiles if left <= a and b <= right]
         for c, d in pairwise(z):

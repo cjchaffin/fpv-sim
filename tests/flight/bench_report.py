@@ -5,8 +5,9 @@ intervals between process-frame callbacks after warmup. GPU and input latency
 require separate measurements. Older files without a location use Northbank.
 For 0.4.3 and later, --strict also checks the complete map itinerary, the
 warmup boundary, the recorded tick count and the replay clamp counter.
-From 0.8, check the frame end ticks and Estuary endpoints. From 0.8.1,
-verify the order and segment boundaries of all four Estuary flights.
+From 0.8, check frame end ticks and Estuary endpoints. From 0.8.1,
+verify the order and segment boundaries of every Estuary flight.
+From 0.8.2, check the measured route windows against the benchmark clock.
 Use one release per strict audit.
 """
 
@@ -34,15 +35,19 @@ ROUTES = {
     "Meridian": {"Meridian/ribbon": 11900, "Meridian/crown": 21200},
     "Violet": {"Violet/prism": 15300, "Violet/spire": 22200},
     "Estuary": {"Estuary/foundry": 90000, "Estuary/loft": 27600, "Estuary/beacon": 109200,
-                "Estuary/drydock": 171500},
+                "Estuary/drydock": 171500, "Estuary/airfield": 169800, "Estuary/gardens": 169400},
 }
 INTRODUCED = {"Tideway": (0, 4, 2), "Mesa": (0, 4, 2), "Meridian": (0, 4, 2),
               "Violet": (0, 4, 4), "Estuary": (0, 8)}
 ENDPOINTS = {"Estuary/foundry": (-200., 6.497477, 160.),
              "Estuary/loft": (-159.971548, 6.537909, -199.978436),
              "Estuary/beacon": (200.0002, 6.499593, -159.9998),
-             "Estuary/drydock": (200., 6.500175, 900.0002)}
-ROUTE_INTRODUCED = {"Estuary/drydock": (0, 8, 1)}
+             "Estuary/drydock": (200., 6.500175, 900.0002),
+             "Estuary/airfield": (200.0001526, 6.4993014, -1900.0001221),
+             "Estuary/gardens": (-200.0004578, 6.5002089, 1899.9997559)}
+PASSAGES = {"Estuary/airfield", "Estuary/gardens"}
+ROUTE_INTRODUCED = {"Estuary/drydock": (0, 8, 1), "Estuary/airfield": (0, 8, 2),
+                    "Estuary/gardens": (0, 8, 2)}
 SEGMENTS = {
     "Estuary/foundry": [("copper_span", 23300), ("fan_bridge", 43800), ("beacon_lock", 64300),
                         ("tide_lift", 84800), ("return", 90000)],
@@ -51,6 +56,10 @@ SEGMENTS = {
                        ("northbound", 85752), ("return", 109200)],
     "Estuary/drydock": [("northbound", 74543), ("pier_turn", 83218), ("southbound", 155046),
                         ("return", 171500)],
+    "Estuary/airfield": [("departure", 18406), ("first_half", 79639), ("second_half", 133572),
+                         ("arrival", 169800)],
+    "Estuary/gardens": [("departure", 21013), ("first_half", 80296), ("second_half", 134721),
+                        ("arrival", 169400)],
 }
 
 
@@ -72,8 +81,11 @@ def itinerary(version):
 
 def routes_for(site, version):
     number = release(version)
-    return {name: ticks for name, ticks in ROUTES[site].items()
-            if number >= ROUTE_INTRODUCED.get(name, ())}
+    routes = {name: ticks for name, ticks in ROUTES[site].items()
+              if number >= ROUTE_INTRODUCED.get(name, ())}
+    if site == "Estuary" and not routes.keys() <= (ENDPOINTS.keys() & SEGMENTS.keys()):
+        raise ValueError("missing Estuary endpoint or segment definition")
+    return routes
 
 
 def boundaries(row):
@@ -86,9 +98,17 @@ def layout_matches(name, row, version):
 
 
 def endpoint_matches(name, value):
-    # Godot prints Vector3 at limited precision. Allow one millimetre in 3D.
     if not isinstance(value, str) or not re.fullmatch(r"\([-+0-9.eE, ]{5,96}\)", value):
         return False
+    if name in PASSAGES:
+        # FlightReview prints seven fractional digits for the long passages.
+        # Compare in units of 10^-7 m so the inclusive 0.1 mm limit is exact.
+        if not re.fullmatch(r"\(-?[0-9]{1,4}\.[0-9]{7}(?:, -?[0-9]{1,4}\.[0-9]{7}){2}\)", value):
+            return False
+        actual = [int(s.replace(".", "")) for s in value[1:-1].split(", ")]
+        expected = [round(v * 10_000_000) for v in ENDPOINTS[name]]
+        return sum((a-b)**2 for a, b in zip(actual, expected)) <= 1000**2
+    # The original four recordings used limited-precision Vector3 strings.
     try:
         return math.dist(tuple(map(float, value[1:-1].split(","))), ENDPOINTS[name]) <= .001
     except ValueError:
@@ -291,6 +311,21 @@ def lighting(data, site, version):
     return value
 
 
+def check_clock(data, info):
+    """Use the recorded process clock, independently of the simulation ticks."""
+    previous = data.get("bench_us")
+    if type(previous) is not int or not 0 < previous < 2**63:
+        info["warnings"].append("invalid or missing bench_us")
+        previous = 0
+    for row in data["runs"]:
+        start = row.get("sample_begin_us")
+        duration = sum(row["frame_us"])
+        if type(start) is not int or start <= 0 or start < previous or start + duration >= 2**63:
+            info["routes"][row["route"]]["warnings"].append("invalid or overlapping sample_begin_us")
+        else:
+            previous = start + duration
+
+
 def audit(data, reference):
     if not isinstance(data, dict) or not isinstance(data.get("runs"), list) or not data["runs"]:
         raise ValueError("expected a nonempty runs array")
@@ -333,6 +368,11 @@ def audit(data, reference):
                                          require_clock=version >= (0, 8))
         if not layout_matches(name, info["routes"][name], version):
             info["routes"][name]["warnings"].append("unexpected or missing segment layout")
+            info["routes"][name].pop("segments", None)  # Never publish unrecognized labels.
+    if version >= (0, 8, 2):
+        check_clock(data, info)
+        if info["cap"] not in (0, 165):
+            info["warnings"].append("expected uncapped or 165 fps")
     if current and info["routes"].keys() != expected.keys():
         info["warnings"].append("incomplete route set")
     elif version >= (0, 8, 1) and info["location"] == "Estuary" and list(info["routes"]) != list(expected):

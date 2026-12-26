@@ -210,7 +210,7 @@ def check_app(path):
     print("Companion OK. 412 members, App license, model credits and known build digest.")
 
 
-def read_pack(path):
+def read_pack(path, inputs=None):
     """Godot 4.8 Win64 separate PCK, v4 with relative offsets and no encryption."""
     total = path.stat().st_size
     metadata = {}
@@ -242,6 +242,7 @@ def read_pack(path):
             require(start == ((cursor + 15) & ~15), f"Unexpected PCK gap or overlap before {name}")
             stream.seek(start)
             h = hashlib.md5(usedforsecurity=False)  # format's internal checksum
+            site_hash = hashlib.sha256() if inputs and name.endswith(".site") else None
             remaining = size
             while remaining:
                 data = stream.read(min(remaining, MIB))
@@ -249,7 +250,11 @@ def read_pack(path):
                 if remaining == size:
                     metadata[name] = data[:4096]
                 h.update(data)
+                if site_hash is not None:
+                    site_hash.update(data)
                 remaining -= len(data)
+            if site_hash is not None:
+                require(site_hash.hexdigest() == inputs.get(name), f"Packed site differs from input at {name}")
             require(h.digest() == checksum, f"PCK content mismatch at {name}")
             cursor = start + size
         require(index == ((cursor + 15) & ~15), "Unexpected PCK data before index")
@@ -260,8 +265,8 @@ EXTRA_SITES = {name + suffix: magic for name in ("Tideway", "Mesa", "Meridian", 
                for suffix, magic in ((".site", b"KFP3"), ("-light.site", b"KL02"))}
 
 
-def check_pack(path, game):
-    pack = read_pack(path)
+def check_pack(path, game, inputs=None):
+    pack = read_pack(path, inputs)
     require(pack.get("Northbank.site", b"")[:4] == b"KFP3", "Missing or invalid Northbank")
     if game is None:  # the immutable 0.3.0 manifest fixes its complete, earlier game content
         require(len(pack) == 162 and "Afterglow.png.import" not in pack, "Unexpected 0.3.0 resources")
@@ -269,6 +274,9 @@ def check_pack(path, game):
         expected = {"project.binary", ".godot/extension_list.cfg", ".godot/global_script_class_cache.cfg",
                     ".godot/uid_cache.bin", "Northbank.site", "Northbank-ground.site", "Northbank-light.site"}
         for name, magic in EXTRA_SITES.items():
+            if name == "Estuary-light.site":
+                # Legacy raw bakes and the plane-packed 4 km export have distinct layouts.
+                magic = (b"KL02", struct.pack("<4sIII", b"KL03", 2048, 40, 8192))
             require(pack.get(name, b"").startswith(magic), f"Missing or invalid map data {name}")
         expected.update(EXTRA_SITES)
         for name in set(game) | {"Northbank-canopy.png"}:
@@ -329,6 +337,7 @@ def check_record(path, files, game):
     expected = 'extends RefCounted\nconst COMPANION="' + outputs["Betaflight-App.zip"] + '"\n'
     require(content(project / "BuildInfo.gd").decode() == expected, "Wrong companion digest in export")
     print(f"Export record OK. {len(inputs)} inputs, {len(outputs)} outputs and matching companion pin.")
+    return inputs
 
 
 def check_dll(path, symbol):
@@ -363,8 +372,7 @@ def check_package(root, staged, record=None):
     check_dll(files["kiln.dll"], b"kiln_init")
     check_dll(files["bf_flight.dll"], b"bf_open")
     game = None if legacy else check_source()
-    if record:
-        check_record(record, files, game)
+    inputs = check_record(record, files, game) if record else None
     if not staged:
         for name, checksum in listed.items():
             require(digest(files[name]) == checksum, f"Manifest mismatch at {name}")
@@ -374,7 +382,7 @@ def check_package(root, staged, record=None):
             card = content(ROOT / "tools" / CARD).decode().replace("@BUILD@", build[1])
             require(content(files[CARD]).decode("utf-8-sig") == card, "Stale flight card or build ID")
     check_app(files["Betaflight-App.zip"])
-    check_pack(files["Kiln.pck"], game)
+    check_pack(files["Kiln.pck"], game, inputs)
     label = "0.3.0 archive" if legacy else "Full stage" if staged else "Current package"
     print(f"{label} OK. {len(files)} files including {len(expected)} notices.")
 

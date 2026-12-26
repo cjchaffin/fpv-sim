@@ -18,7 +18,7 @@ static func edge_checks():
 	if Border.cue(Vector3.ZERO,Vector3(70,40,80))!="":errors+=1
 	var world=preload("res://site/World.gd")
 	var wide=world.limit(world.KEYS.find("Estuary"))
-	if wide!=1005. or world.limit(0)!=Border.LIMIT:errors+=1
+	if wide!=2005. or world.limit(0)!=Border.LIMIT:errors+=1
 	for i in Border.PLANES.size():
 		var limit=Border.CEILING if i==4 else wide
 		var axis=Border.PLANES[i]

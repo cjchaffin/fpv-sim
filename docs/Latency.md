@@ -19,6 +19,8 @@ At 35 ms the quad has travelled 54 cm and rotated nearly 11 degrees.
 Compare **Quay circuit** in its wider first turn and **Fan sprint** as it
 reverses beyond the bridge. **Harbour run** freezes at the pier turn, 76.500 s. Compare the tower and horizon at 35 ms, then try 120 ms.
 
+For the [long crossings](SoundCrossing.md), **North passage** freezes during the left turn at 157.300 s, nearly 10.47° of rotation in 35 ms. **South passage** captures the right turn at 158.400 s, about 7.59° in the same interval. Try 15, 35 and 55 ms to see the angle change.
+
 For a night comparison, select **Violet City** in Maps and press **Esc**.
 Open **Settings → Latency lab → Neon chute**. Compare the street markings
 at 10.260 s with the same scene 35 ms earlier as the quad pulls out of

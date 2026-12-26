@@ -59,7 +59,11 @@ def export_project(work,project,build_id,firmware):
     for name in (*SITE,'BuildInfo.gd','export_presets.cfg','bin/kiln.dll'):
         dst=clean/name
         dst.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(project/name,dst)
+        if name=='Estuary-light.site':
+            from lightpack import pack
+            pack(project/name,dst)
+        else:
+            shutil.copy2(project/name,dst)
     if firmware:
         shutil.copy2(project/'bin/bf_flight.dll',clean/'bin')
     return clean
@@ -135,7 +139,7 @@ def bake_light(work):
         (work/'sky.cmd').write_text(command,encoding='utf8')
         run(['cmd.exe','/D','/C','sky.cmd'],work/'sky-build.log',work)
     for name in LOCATIONS:
-        span=['2048'] if name=='Estuary' else []
+        span=['4096'] if name=='Estuary' else []
         print(run([tool,name+'.site',name+'-light.site',*span],work/(name+'-sky.log'),work).strip())
 
 def sync(src,dst):

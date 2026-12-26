@@ -14,7 +14,7 @@ const CATCHES={
 	"Meridian/ribbon":5800,"Meridian/crown":10360,
 	"Violet/prism":8900,"Violet/spire":10260,
 	"Estuary/foundry":21553,"Estuary/loft":10900,"Estuary/beacon":50400,
-	"Estuary/drydock":76500
+	"Estuary/drydock":76500,"Estuary/airfield":157300,"Estuary/gardens":158400
 }
 
 static func title(demo,run):
@@ -155,7 +155,7 @@ static func draw(d):
 	d.marker(right,581,"INSPECT A STOCK REPLAY    /    %d MS VIDEO"%(lag.x if g.latency else 35))
 	d.label("Compare video delays without changing your flight settings." if sim.fc.available else "Replays need virtual Betaflight.",right,624,21,d.WHITE,d.BODY,0,width)
 	var lines=examples(sim)
-	var columns=2 if lines.size()==4 else maxi(1,lines.size())
+	var columns=3 if lines.size()>4 else (2 if lines.size()==4 else maxi(1,lines.size()))
 	var cell=(width+12.)/columns
 	for i in lines.size():
 		d.button(right+(i%columns)*cell,660+floori(float(i)/columns)*63,cell-12,55,"delay/watch/"+lines[i].pad,lines[i].name,false,not sim.fc.available)

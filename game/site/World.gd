@@ -9,10 +9,10 @@ const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet","Estuary"]
 const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City","Estuary Quays"]
 
 static func map_width(index:int) -> float:
-	return 2000. if KEYS[index]=="Estuary" else 500.
+	return 4000. if KEYS[index]=="Estuary" else 500.
 
 static func sight_range(index:int) -> float:
-	return 4000. if KEYS[index]=="Estuary" else 2000.
+	return 8000. if KEYS[index]=="Estuary" else 2000.
 
 static func limit(index:int) -> float:
 	return map_width(index)*.5+5.
@@ -82,27 +82,44 @@ func _valid_meta(data) -> bool:
 		if not item[3] is String or not item[6] is String:return false
 	return true
 
-func read_floor_layer(f:FileAccess,n:int):
-	var source=Image.create_from_data(n,n,false,Image.FORMAT_R8,f.get_buffer(n*n))
+static func read_light_plane(f:FileAccess,size:int,packed:bool) -> PackedByteArray:
+	if not packed:return f.get_buffer(size)
+	if f.get_position()+4>f.get_length():return PackedByteArray()
+	var length=f.get_32()
+	if length<=0 or length>size+int(size*0.01)+64 or f.get_position()+length>f.get_length():
+		return PackedByteArray()
+	return f.get_buffer(length).decompress(size,FileAccess.COMPRESSION_DEFLATE)
+
+func read_floor_layer(f:FileAccess,n:int,packed:bool):
+	var data=read_light_plane(f,n*n,packed)
+	if data.size()!=n*n:return null
+	var source=Image.create_from_data(n,n,false,Image.FORMAT_R8,data)
 	source.generate_mipmaps()
 	return ImageTexture.create_from_image(source)
 
 func read_lighting():
 	var f=FileAccess.open("res://%s-light.site"%KEYS[location],FileAccess.READ)
-	if not f or f.get_buffer(4).get_string_from_ascii()!="KL02":return false
+	if not f or f.get_length()<16:return false
+	var magic=f.get_buffer(4).get_string_from_ascii()
+	var packed=magic=="KL03" and KEYS[location]=="Estuary"
+	if not packed and magic!="KL02":return false
 	var n=f.get_32()
 	var count=f.get_32()
 	var apron=f.get_32()
-	var side=1024 if KEYS[location]=="Estuary" else 512
-	if n!=side or count!=40 or apron!=side*4 or f.get_length()!=16+n*n*count+apron*apron*2:
-		return false
+	var side=2048 if KEYS[location]=="Estuary" else 512
+	if n!=side or count!=40 or apron!=side*4:return false
+	if not packed and f.get_length()!=16+n*n*count+apron*apron*2:return false
 	var images:Array[Image]=[]
-	for i in count:images.append(Image.create_from_data(n,n,false,Image.FORMAT_R8,f.get_buffer(n*n)))
+	for i in count:
+		var data=read_light_plane(f,n*n,packed)
+		if data.size()!=n*n:return false
+		images.append(Image.create_from_data(n,n,false,Image.FORMAT_R8,data))
 	sky_field=ImageTexture3D.new()
 	if sky_field.create(Image.FORMAT_R8,n,n,count,false,images)!=OK:return false
-	sky_floor=read_floor_layer(f,apron)
-	occlusion=read_floor_layer(f,apron)
-	return true
+	sky_floor=read_floor_layer(f,apron,packed)
+	if sky_floor==null:return false
+	occlusion=read_floor_layer(f,apron,packed)
+	return occlusion!=null and f.get_position()==f.get_length()
 
 func _texture(shader:ShaderMaterial,slot:String,path:String) -> bool:
 	if not ResourceLoader.exists(path,"Texture2D"):return false
@@ -199,7 +216,7 @@ func material(key:String):
 			m.set_shader_parameter("quay",true)
 			m.set_shader_parameter("sheet_metal",key=="clad")
 	if MATERIALS.has(key) or key=="water":
-		m.set_shader_parameter("sky_span",2048. if KEYS[location]=="Estuary" else 512.)
+		m.set_shader_parameter("sky_span",4096. if KEYS[location]=="Estuary" else 512.)
 	mats[key]=m
 	return m
 

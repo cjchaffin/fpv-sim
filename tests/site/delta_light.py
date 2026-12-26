@@ -160,7 +160,7 @@ def exercise(tool, reference, scratch, site, baked):
         plates += [(x, .8, z, 9, 9) for x, z in feet()]
         plates += [(-535, 23, 309, 14, 9), (10000, 40, -10000, 7, 7)]
         fixture(panel, plates)
-        for args in (('2048x',), ('2048.0',), ('-2048',), ('2048 ',), ('4096',), ('2048', '512')):
+        for args in (('2048x',), ('2048.0',), ('-2048',), ('2048 ',), ('4097',), ('2048', '512')):
             run(panel, 'Invalid', *args, reject=True)
         bad = work / 'Malformed.site'
         for value in (float('nan'), float('inf'), -1.e30):
