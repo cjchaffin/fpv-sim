@@ -168,7 +168,9 @@ func _chassis(diagonal: float, hd: bool, guard: String, long_stem: bool, kit: Di
 	])
 	g.plate(roof, 11.1, 2.2, .38, FIBER)
 	for sign_x: float in SIDES:
-		for post: Vector2 in [front_post,Vector2(14,-31),Vector2(14,19),Vector2(11.4,49.8)]:
+		# The micro rear posts sit inboard so 3-inch prop discs clear them.
+		var rear_post := Vector2(8.0,49.8) if micro else Vector2(11.4,49.8)
+		for post: Vector2 in [front_post,Vector2(14,-31),Vector2(14,19),rear_post]:
 			var p := Vector3(post.x * sign_x, 0, post.y)
 			# Slim nose posts fit between the tilting camera and prop discs.
 			var radius := (1.25 if micro else (1.62 if compact else 2.09)) if post == front_post else (1.6 if micro else 2.35)

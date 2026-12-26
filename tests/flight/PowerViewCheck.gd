@@ -48,12 +48,12 @@ func drafts(fc: Dictionary) -> void:
 	check(panel.script() == "set vbat_warning_cell_voltage = %d" % (fc.warn+1), "warning only")
 	panel.press("warn-")
 	check(not panel.dirty and panel.script().is_empty(), "undo")
-	for i in 100:
+	for i in 250:
 		panel.press("charge-")
 		panel.press("milliohm+")
-	check(panel.match_data == {"grams":733,"charge":10,"milliohm":100}, "pack limits")
+	check(panel.match_data == {"grams":733,"charge":10,"milliohm":250}, "pack limits")
 	check(not panel.press("milliohm+") and not panel.press("charge-"), "upper resistance and lower charge")
-	for i in 100:
+	for i in 250:
 		panel.press("milliohm-")
 	check(panel.match_data.milliohm == 3 and not panel.press("milliohm-"), "lower resistance")
 	panel.snapshot(fc, aircraft)
