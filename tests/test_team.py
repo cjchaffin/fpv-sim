@@ -37,15 +37,25 @@ class Reports(unittest.TestCase):
             team.watch(self.item,['game'],write,{},'token')
         write.assert_not_called()
 
-    def test_private_only(self):
+    def test_missing_channel(self):
         with patch.object(team,'run',return_value='{"data":{"repository":{"isPrivate":false}}}'):
             with self.assertRaises(ValueError):
                 team.snapshot()
 
+    def test_fork_pull_request(self):
+        pr = dict(headRefName='main',headRefOid='123456789',title='New line',number=9,
+                  isDraft=False,isCrossRepository=True,updatedAt='2026-12-26T00:00:00Z')
+        repo = dict(ref={'name':team.CHANNEL},object=None,
+                    pullRequests={'nodes':[pr]},refs={'nodes':[]})
+        with patch.object(team,'run',return_value=json.dumps(dict(data=dict(repository=repo)))):
+            _,branches,_ = team.snapshot()
+        self.assertEqual(branches[0][1:3],('fork #9','12345678'))
+        self.assertTrue(branches[0][3].startswith('PR #9'))
+
     def test_branch_without_reporter(self):
         commit = dict(oid='abcd1234',committedDate='2026-12-26T00:00:00Z',messageHeadline='Hold')
         pr = dict(headRefName='agent/radio',title='Calibration',number=4,isDraft=False,isCrossRepository=False)
-        repo = dict(isPrivate=True,ref={'name':team.CHANNEL},object=None,
+        repo = dict(isPrivate=False,ref={'name':team.CHANNEL},object=None,
                     pullRequests={'nodes':[pr]},refs={'nodes':[dict(name='agent/radio',target=commit)]})
         with patch.object(team,'run',return_value=json.dumps(dict(data=dict(repository=repo)))):
             reports,branches,_ = team.snapshot()

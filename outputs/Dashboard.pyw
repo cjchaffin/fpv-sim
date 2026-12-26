@@ -331,7 +331,7 @@ class Desk(tk.Tk):
         self.label(32,281,status,15,LIME if healthy else COLORS['Active'],True)
         self.label(w+32,281,'Local 1s   /   GitHub 15s   /   Quiet after 10 min',14,GREY,False,'e')
         if not healthy and self.connection == 'GitHub offline':
-            self.label(32,309,'Retrying automatically. Check gh sign-in and private repo access. Previous reports may be stale.',14,GREY)
+            self.label(32,309,'Retrying automatically. Check gh sign-in and connectivity. Previous reports may be stale.',14,GREY)
             y = 338
         else:
             y = 310
@@ -463,7 +463,7 @@ class Desk(tk.Tk):
         return y
 
     def inbox(self,w):
-        self.label(32,327,'Local coordinator inbox   /   Reviewed at project checkpoints on this PC. Select an idea to read the reply.',15,GREY)
+        self.label(32,327,'Local inbox only. Share public ideas at github.com/cjchaffin/fpv-sim/issues',15,GREY)
         y = 356
         if not self.ideas:
             self.box(32,y,w,172)
@@ -515,7 +515,7 @@ class Desk(tk.Tk):
         prompt('What should change or feel different?   (optional)')
         notes = tk.Text(d,wrap='word',height=7,**style)
         notes.pack(fill='both',expand=True,padx=20)
-        prompt('Saved locally for the coordinator’s next review.')
+        prompt('Saved on this PC only. Use GitHub Issues to share.')
         def save(event=None):
             try:
                 submit(self.base,title.get(),notes.get('1.0','end'))

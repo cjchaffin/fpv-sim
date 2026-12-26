@@ -17,13 +17,12 @@ STATES = ('Active', 'Blocked', 'Tested', 'Next', 'Paused', 'Handoff')
 QUERY = """
 query {
   repository(owner:"cjchaffin",name:"fpv-sim") {
-    isPrivate
     ref(qualifiedName:"refs/heads/dashboard-live") { name }
     object(expression:"dashboard-live:reports") {
       ... on Tree { entries { name oid object { ... on Blob { text } } } }
     }
     pullRequests(first:50,states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}) {
-      nodes { number title headRefName isDraft isCrossRepository updatedAt }
+      nodes { number title headRefName headRefOid isDraft isCrossRepository updatedAt }
     }
     refs(refPrefix:"refs/heads/",first:100,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}) {
       nodes { name target { ... on Commit { oid committedDate messageHeadline } } }
@@ -41,10 +40,16 @@ def run(*args):
 def snapshot():
     data = json.loads(run('gh','api','--hostname','github.com','graphql','-f','query='+QUERY))
     repo = data['data']['repository']
-    if not repo['isPrivate'] or not repo['ref']:
-        raise ValueError('Private dashboard branch unavailable')
+    if not repo.get('ref'):
+        raise ValueError('Project dashboard branch unavailable')
     branches = []
     prs = {p['headRefName']:p for p in repo['pullRequests']['nodes'] if not p['isCrossRepository']}
+    for pr in repo['pullRequests']['nodes']:
+        if pr['isCrossRepository']:
+            ts = int(datetime.fromisoformat(pr['updatedAt'].replace('Z','+00:00')).timestamp()*1e9)
+            tag = 'Draft' if pr['isDraft'] else 'PR'
+            branches.append((ts, f"fork #{pr['number']}", pr['headRefOid'][:8],
+                             f"{tag} #{pr['number']} · {pr['title'][:240]}"))
     for node in repo['refs']['nodes']:
         commit = node['target']
         if node['name'] != CHANNEL and commit and 'committedDate' in commit:
@@ -192,7 +197,7 @@ def publish(args=None):
     previous = scan(scopes) if monitor else None
     write = local if opts.local else send
     token = write(item)
-    print('Local report saved.' if opts.local else 'Published to private dashboard-live.',flush=True)
+    print('Local report saved.' if opts.local else 'Published to public dashboard-live.',flush=True)
     if monitor:
         print('Watching assignment until superseded, branch change or 30 minutes idle.',flush=True)
         watch(item,scopes,write,previous,token)

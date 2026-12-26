@@ -1,10 +1,23 @@
 # Contributing to Kiln FPV
 
-The private repository is [cjchaffin/fpv-sim](https://github.com/cjchaffin/fpv-sim). The integration branch is `main`. The source can be ahead of the current playable. Check [the build ledger](outputs/Build-Status.md) before assuming a feature shipped. A GitHub sign-in with repository access is required. No one is invited automatically.
+1. [Search existing ideas](https://github.com/cjchaffin/fpv-sim/issues). Add your example there or open an issue. For major changes, wait for the owner to agree on scope.
+2. Fork this repository on GitHub. Clone your fork and create a branch from current main. Keep one change per branch.
+3. AI help is welcome. Review every change yourself, check asset permissions and test with synthetic data in an isolated local work folder. Keep credentials, pilot profiles, logs, binaries and generated files out of commits.
+4. Open a pull request from your fork into cjchaffin/fpv-sim main. Link the issue, explain what changes for the pilot, list checks and flag anything untested. The owner reviews and decides what gets merged.
+
+## Example prompt for your AI
+
+> Read AGENTS.md and CONTRIBUTING.md in my fork. Inspect issue #123 as a feature request. Explain a small implementation plan, make the change on a new branch, add a regression test and show me the diff and test results. Wait for my review before pushing or opening a pull request.
+
+Replace #123 with your issue number. For an isolated radio regression on Windows with Visual Studio 2022 C++ build tools, run `./tests/radio/Run.ps1 -WorkDir C:\KilnScratch\work` in PowerShell using your own absolute local scratch directory outside the checkout.
+
+## Assigned team members only
+
+The public repository is [cjchaffin/fpv-sim](https://github.com/cjchaffin/fpv-sim). The integration branch is `main`. The source can be ahead of the current playable. Check [the build ledger](outputs/Build-Status.md) before assuming a feature shipped. Direct pushes require explicit write access. No one is invited automatically.
 
 ## Independent agents
 
-Follow [team reporting](docs/Team-Reporting.md) when accepting a task and throughout the assignment. Send project-only summaries from your own checkout to the private dashboard branch. Keep your code on your topic branch.
+Follow [team reporting](docs/Team-Reporting.md) when accepting a task and throughout the assignment. Send project-only summaries from your own checkout to the public dashboard branch. Keep your code on your topic branch.
 
 1. Read [AGENTS.md](AGENTS.md), the latest ledger, then the design or test notes relevant to your change. On CJ’s PC follow the existing Obsidian continuity instructions first. Private local notes are optional outside that PC.
 2. Start from the current `origin/main` in your own checkout. Put a temporary checkout under the current thread’s local work directory. Keep each agent’s caches, builds, logs, test data and editor state there. Leave the lead’s open working tree and its branch alone.

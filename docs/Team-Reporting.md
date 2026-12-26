@@ -1,10 +1,12 @@
 # Automatic agent reporting
 
+Community forks use GitHub Issues and pull requests only. Dashboard reports are public. Update older checkouts before reporting.
+
 Every Kiln assignment starts with reporting. The coordinator supplies a unique role, exact task title and exclusive paths. Agents start the monitor themselves before editing, without waiting for a reminder. Keep it running alongside the assignment as a long-running tool call. Use the current checkout root. The examples below are illustrative.
 
 ## Independent checkout on any computer
 
-Use Python 3.10+, Git and the GitHub CLI signed into the private cjchaffin/fpv-sim repository with write access. Start from the updated main on your own topic branch. No background service, startup entry or Git hook is needed.
+Use Python 3.10+, Git and the GitHub CLI signed into the public cjchaffin/fpv-sim repository with write access. Start from the updated main on your own topic branch. No background service, startup entry or Git hook is needed.
 
 ```powershell
 python -B outputs/team.py Radio "Hold to calibrate" Active "Checking the center hold after reconnect" --scope src/radio --scope tests/radio
@@ -38,6 +40,6 @@ Older checkouts still appear through GitHub branch commits and open pull request
 
 ## Privacy and distribution
 
-Independent reports go to the private dashboard-live branch only. Do not merge that branch. GitHub retains report history. The reporter shares role, task, branch, state, summary and UTC timestamp. Monitored file paths, contents, logs and pilot data stay local. Keep all names and summaries project-only. Never put personal information or secrets in them.
+Independent reports go to the public dashboard-live branch only. Do not merge that branch. GitHub retains report history. The reporter shares role, task, branch, state, summary and UTC timestamp. Monitored file paths, contents, logs and pilot data stay local. Keep all names and summaries project-only. Never put personal information or secrets in them.
 
-Use the reviewed reporter in the project checkout. For older checkouts the coordinator can provide the [private reporter](https://github.com/cjchaffin/fpv-sim/blob/dashboard-live/outputs/team.py) and [this guide](https://github.com/cjchaffin/fpv-sim/blob/dashboard-live/docs/Team-Reporting.md). Inspect the helper in approved scratch and invoke its absolute path from the topic checkout. No automatic download or remote code execution is needed.
+Use the reviewed reporter in the project checkout.

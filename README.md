@@ -2,11 +2,15 @@
 
 **Kiln FPV · Windows · In development.** Fly an estimated five-inch freestyle quad through Northbank Works. The first playable pairs Godot 4.8, a native fixed-step flight model and virtual Betaflight. CJ flew Chaffin House FPV in **Acro with a Tango 2**. The house is a feel reference. These are independent games.
 
+**[Pitch an idea](https://github.com/cjchaffin/fpv-sim/issues/new?template=idea.md)** · [Report a bug](https://github.com/cjchaffin/fpv-sim/issues/new?template=bug.md) · [Contribute with or without AI](CONTRIBUTING.md)
+
+Describe a line you want to fly or something that feels off. No code required. On Windows with Python 3 and Tk, run [Open Dashboard.cmd](outputs/Open%20Dashboard.cmd) from a checkout. GitHub activity needs a signed-in GitHub CLI. The Ideas tab saves locally. Use GitHub Issues to share suggestions publicly.
+
 - [Current playable, milestones and next steps](outputs/Build-Status.md)
 - [Architecture](docs/Architecture.md) · [Decisions](docs/Decisions.md) · [Project instructions](AGENTS.md)
 - [Contributing from another agent or computer](CONTRIBUTING.md)
 
-The private Git repository holds the source, selected licensed art, tests, build tools and project docs. Playable folders, local history, pilot settings and measurements stay on the development PC. Links into the Play directory and earlier local notes work on that PC only.
+The public Git repository holds the source, selected licensed art, tests, build tools and project docs. Playable folders, local history, pilot settings and measurements stay on the development PC. Links into the Play directory and earlier local notes work on that PC only.
 
 ## Original brief
 
