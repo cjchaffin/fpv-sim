@@ -16,7 +16,9 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 | 0.7 | Expanded aircraft customization and component records | Confirm sources, dimensions, physical consequences and compatibility. Upgrade saved aircraft and verify the source tune survives edits to a copy. |
 | 0.8 | [Estuary Quays at 1 km](Connected-World.md), [the 2 km harbour](Outer-Harbour.md) and [Longshore at 4 km](Sound.md) | Fly across joins, measure frame times, loading and density of usable flight lines, then decide whether to expand. |
 | 0.9 | [Local DVR, rewind, saved spots and ghosts](Practice.md) | Compare playback to the recorded flight. Check seeking, time alignment, storage, re-entry and safe control transfer. See the [Windows checks](Practice-Release.md). |
-| 1.0 | A polished, validated Windows simulator | Repeat the acceptance flights, input checks, performance survey and recovery tests on the release package. Report hardware and data limits explicitly. |
+| 1.0 (released) | A polished, validated Windows simulator | Repeat the acceptance flights, input checks, performance survey and recovery tests on the release package. Report hardware and data limits explicitly. |
+
+**1.0.0 is released.** The plan for the next releases, **1.5** (multi-class open-prop fleet, race modes with the Fly-to-Build track creator, moving chase targets and wind, and multiplayer groundwork), **2.0** (live multiplayer) and **2.5** (whoops and indoor flight), is in the [1.5–2.5 roadmap](Roadmap-1.5.md).
 
 ## 0.5 · Simulated Betaflight screens
 
