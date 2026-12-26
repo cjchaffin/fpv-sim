@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Kiln FPV"
-config/description="Freestyle at Northbank Works"
+config/description="Five-inch FPV freestyle, guided flights and recorded practice"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="KilnFPV"
 run/main_scene="res://Main.tscn"

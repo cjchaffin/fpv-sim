@@ -11,13 +11,37 @@
 #include "fc/controlrate_profile.h"
 #include "fc/core.h"
 #include "fc/rc.h"
+#include "fc/rc_modes.h"
 #include "fc/runtime_config.h"
+#include "flight/failsafe.h"
 #include "flight/pid.h"
 #include "osd/osd.h"
 #include "pg/vcd.h"
 #include "sensors/battery.h"
 #include "sensors/gyro.h"
 #include "bf_flight.h"
+
+#if !defined(SIMULATOR_BUILD) || !defined(SITL)
+#error "The Kiln virtual controller requires a simulator target."
+#endif
+
+// A profile can assign an arbitrary role to any real RC channel. This
+// virtual selector is separate from every channel and from the mode mask.
+static int virtualLevelMode = -1;
+
+void sim_select_level_mode(int mode)
+{
+    virtualLevelMode = mode;
+}
+
+bool sim_level_requested(boxId_e box)
+{
+    if (virtualLevelMode >= 0 && ARMING_FLAG(ARMED) && !failsafeIsActive()) {
+        if (box == BOXANGLE) return virtualLevelMode == BF_MODE_ANGLE;
+        if (box == BOXHORIZON) return virtualLevelMode == BF_MODE_HORIZON;
+    }
+    return IS_RC_MODE_ACTIVE(box);
+}
 
 void sim_read_rates(unsigned index, bf_settings *out)
 {
@@ -70,6 +94,18 @@ void sim_reset_throttle_filter(void)
 {
     pt3Filter_t *filter = &getRcSmoothingData()->filterSetpoint[THROTTLE];
     pt3FilterInit(filter, filter->k);
+}
+
+void sim_reset_stick_filters(void)
+{
+    // Reset the running feedforward sums using the active rate profile.
+    // initRcProcessing updates PT3 cutoffs but retains their sample history.
+    initRcProcessing();
+    rcSmoothingFilter_t *s = getRcSmoothingData();
+    for (int axis = FD_ROLL; axis <= FD_YAW; ++axis) {
+        pt3FilterInit(&s->filterSetpoint[axis], s->filterSetpoint[axis].k);
+        pt3FilterInit(&s->filterFeedforward[axis], s->filterFeedforward[axis].k);
+    }
 }
 
 void sim_disarm(void)

@@ -17,14 +17,19 @@ func expect(value,name):
 		print("FAIL ",name)
 
 func end(sim):
-	print("KILN_SETUP ",checks," checks, ",("PASS" if failures.is_empty() else str(failures)))
 	sim.core.controller("close","",0)
+	print("KILN_SETUP ",checks," checks, ",("PASS" if failures.is_empty() else str(failures)))
 	sim.get_tree().quit(0 if failures.is_empty() else 7)
 
 func isolated(sim):
-	var work=sim.out_dir.replace("\\","/").get_base_dir()
-	var path=OS.get_user_data_dir().replace("\\","/")
-	return not sim.out_dir.is_empty() and work.get_file()=="work" and path.begins_with(work+"/")
+	var output=sim.out_dir.replace("\\","/").simplify_path()
+	var work=output.get_base_dir()
+	var path=OS.get_user_data_dir().replace("\\","/").simplify_path()
+	if not output.is_absolute_path() or work.get_file()!="work" or not path.begins_with(work+"/"):return false
+	# run.py can deliberately reuse a named profile for a restart test.
+	# Both that profile and the capture tag must live directly under work.
+	var relative=path.trim_prefix(work+"/").split("/")
+	return relative.size()==3 and relative[0]!="" and relative[1]=="roaming" and relative[2]=="KilnFPV"
 
 func motion(core,expected):
 	core.reset(Vector3(0,40,0),0)
@@ -172,6 +177,7 @@ func backups(sim):
 func click(sim,pos):
 	for down in [true,false]:
 		var e=InputEventMouseButton.new()
+		e.set_meta("kiln_fixture",true)
 		e.button_index=MOUSE_BUTTON_LEFT
 		e.position=pos
 		e.pressed=down
@@ -203,6 +209,7 @@ func write(sim):
 		expect(sim.page=="fc" and sim.fc.active and not sim.fc.port and t.tab=="rates" and t.edit[0][1]==71 and t.dirty,"retain draft on "+id)
 	t.drop(PackedStringArray(["ignore-before-file-access"]))
 	expect(t.dirty and t.tab=="rates" and t.edit[0][1]==71,"file drop keeps existing rate edits")
+	await Inspect.grab(sim,sim.out_dir,"retained-rate")
 	sim.action("t/undo")
 	expect(not t.dirty and t.edit[0][1]==70,"explicit revert of staged rate")
 	sim.action("t/rate_01+")
@@ -226,6 +233,7 @@ func write(sim):
 		expect(sim.page=="fc" and t.tab=="import" and t.allowed and t.text_copy==t.SAMPLE and not sim.fc.port,"preserve preview on "+id)
 	t.drop(PackedStringArray([input]))
 	expect(t.allowed and t.text_copy==t.SAMPLE,"second drop cannot replace pending preview")
+	await Inspect.grab(sim,sim.out_dir,"retained-import")
 	sim.action("t/discard")
 	expect(not t.allowed and t.text_copy=="" and t.report.is_empty(),"discard clears the preview")
 	put(input,(t.SAMPLE+"# NEVER_PRINT_THIS\n").to_utf8_buffer())
@@ -244,7 +252,8 @@ func write(sim):
 	await Inspect.grab(sim,sim.out_dir,"copied")
 	await grid(sim,38,6)
 	expect(sim.fc.vbat_pos==HD,"packed HD move with column >31")
-	sim.action("t/warn+")
+	sim.action("t/battery")
+	sim.action("t/power/warn+")
 	sim.action("t/save")
 	expect(sim.fc.warn==359,"warning increment")
 	sim.note=""
@@ -296,7 +305,14 @@ func video(sim):
 		end(sim)
 		return
 	sim.pilot.sticks=false
-	sim.pilot.latency=true
+	# Use the real setting. Selecting an already fitted camera leaves
+	# the active controller and delay queues alone.
+	sim.action("options")
+	sim.action("delay/open")
+	expect(sim.map.chart==null and sim.map.landscape==null and sim.map.view==null,"video settings allocate no map cameras")
+	expect(sim.map.routes[0].PAD==sim.site.meta.pads[0][0],"settings use this location's first route")
+	sim.action("delay/parts")
+	expect(sim.pilot.latency and not sim.pilot.custom_delay and sim.spec.camera_lag==28,"parts delay through Settings")
 	sim.pilot.lens=true
 	sim.pilot.video_fx=true
 	sim.pilot.osd=true
@@ -307,13 +323,42 @@ func video(sim):
 		expect(sim.spec.hd!=analog and sim.spec.compatible,"video chain")
 		sim.note=""
 		await Inspect.grab(sim,sim.out_dir,tag+"-settings")
+		var tested=false
+		for target in sim.deck.targets:
+			if target[1]!="format":continue
+			var outside=InputEventMouseButton.new()
+			outside.button_index=MOUSE_BUTTON_LEFT
+			outside.position=target[0].get_center()
+			outside.pressed=true
+			sim._input(outside)
+			outside.pressed=false
+			sim._input(outside)
+			tested=sim.spec.hd!=analog and sim.page=="options"
+			break
+		expect(tested,"ignore outside click on video system")
 		sim.launch()
 		expect(sim.page=="flight","video launch")
 		expect(sim.state.camera_lag==(8 if analog else 28),"video delay")
+		# Simulate an unrelated untagged shortcut and a held throttle.
+		# Neither should reach the automated pilot, even in a focused window.
+		for key in [KEY_L,KEY_SPACE]:
+			var other=InputEventKey.new()
+			other.pressed=true
+			other.keycode=key
+			sim._input(other)
+			expect(sim.page=="flight" and not sim.inspection and not sim.key_down(key),"ignore outside input")
+			other.pressed=false
+			sim._input(other)
 		await Driver.wait_sim(sim,330)
+		expect(sim.sampled.ready,"ready for video takeoff")
 		Driver.press(KEY_F)
 		await Driver.wait_sim(sim,130)
 		Driver.key(KEY_SPACE,true)
+		var release=InputEventKey.new()
+		release.keycode=KEY_SPACE
+		release.pressed=false
+		sim._input(release)
+		expect(sim.key_down(KEY_SPACE),"outside key-up cannot release fixture throttle")
 		await Driver.wait_sim(sim,670)
 		Driver.key(KEY_SPACE,false)
 		expect(sim.state.armed and sim.state.p.y>.5 and sim.state.camera_p.y<sim.state.p.y,"moving delayed pose")
@@ -332,8 +377,18 @@ func video(sim):
 		sim.feed.forced_loss=-1.
 		sim.pilot.video_fx=true
 		sim.pilot.lens=true
-		sim.reset_craft()
-		sim.set_process(true)
+		# Back from pause already resets the aircraft. Avoid starting a
+		# second generator between the final readback and audio shutdown.
 		sim.pause_flight()
 		sim.action("back")
+		sim.set_process(true)
+	sim.set_process(false)
+	sim.set_process_input(false)
+	var stream_id=sim.player.stream.get_instance_id()
+	sim._stop_sound()
+	sim.player.stream=null
+	var deadline=Time.get_ticks_msec()+500
+	while is_instance_id_valid(stream_id) and Time.get_ticks_msec()<deadline:
+		await sim.get_tree().process_frame
+	expect(not is_instance_id_valid(stream_id),"released sensor mixer queue")
 	end(sim)

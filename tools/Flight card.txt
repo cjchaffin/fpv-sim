@@ -1,56 +1,166 @@
-KILN FPV     /     NORTHBANK WORKS                            @BUILD@
+KILN FPV     /     FREE FLIGHT                                @BUILD@
 Local Windows x64 build
 
 Start Kiln.exe in this folder. Keep the DLLs, Kiln.pck, Betaflight-App.zip
 and Licenses together. No editor or install needed. Close earlier versions
 first. All versions on this PC share %APPDATA%\KilnFPV. Builds from 0.4
 onward block a second writer. Older versions cannot check for one.
+To back up your aircraft and tunes, close Kiln and copy the whole
+%APPDATA%\KilnFPV folder, including its backups.
+Older builds can discard newer fields. Keep that backup before trying one.
 
 FLY NOW
 
-Free flight → Turbine apron → Enter. Hold roll, pitch and yaw centered
-with throttle low. When ready, press F to arm. If you bound an arm switch,
-use OFF → ON instead. F can always disarm. Tap Space to lift on keyboard.
-On a transmitter, slowly raise the throttle yourself.
+Free flight → Turbine apron → Enter.
+Keyboard   Release flight keys. When prompted, press F to arm. Wait for
+           “Tap Space to lift off”, then tap Space.
+Radio      Center roll, pitch and yaw with throttle low. When ready, use
+           OFF → ON on a bound arm switch or F if unbound. Raise throttle
+           slowly. F can always disarm.
 R resets at the selected pad with a fresh pack. Esc pauses or resumes.
-After a pause, rearm from low throttle. After signal loss, rescan in Radio.
+After a pause, rearm from low throttle, then tap Space or raise throttle.
 Acro holds your bank. Use opposite stick to level.
 
 Keyboard   W/S pitch, A/D roll, Q/E yaw. Shift reduces sensitivity.
-           Space climbs, Ctrl descends, X cuts throttle. After lifting,
-           released throttle returns near estimated hover.
+           Space climbs, Ctrl descends. Hold X for zero throttle. After
+           lifting, releasing the keys restores estimated hover power.
+           F disarms.
 View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
-Hangar     Left/right changes pad. M map, B Workbench, R Radio.
+Hangar     Left/right changes pad. M maps, B Workbench, R Radio.
 Limits     Turn back at an edge warning. Crossing resets you at your pad.
+
+PRACTICE
+
+J freezes free flight and opens its last two minutes. From the hangar,
+J opens the local library. A guide in Maps has its own playback controls.
+
+Space      Play or pause. Tab cycles 1×, ½×, ¼×, 2× and reverse.
+← / →      Seek one second. Hold Shift for 50 ms. Home / End jump to
+           either end. Drag the throttle graph to find the move.
+I          Show or hide sticks. S saves this clip. B opens the library.
+Esc        Close the viewer. From pause, Esc resumes the flight.
+
+Missed a gap? Seek back on your current flight and choose Retry here.
+Kiln repeats your inputs and pauses at the last recorded step at or before
+the cursor. For an armed retry, press Esc, center the controls, then arm
+again. Be ready to apply throttle. Canceling a retry requires a reset.
+A new tune, camera edit or the five-minute input limit ends retry access.
+
+Mark spot saves a clear, level surface below the aircraft. Choose Library
+→ Launch spots → Fly here for a fresh pack and a disarmed start. R
+returns to that spot until you leave free flight.
+
+Use ghost compares the next launch with a recording from the same named
+pad. Capture the first arm and some flight. Choose the clip in the hangar
+or return from the viewer and press R. The cyan quad hides behind walls,
+on very close passes and at long range. Library → Clear ghost removes it.
+
+Save clip keeps the recording locally. Saved clips can be viewed but cannot
+be rewound into a live flight. Up to 24 clips share 128 MiB. The separate
+24 launch spots store position and heading. Changing map ends your run.
+
+LIGHT AND VISIBILITY
+
+Settings → Daylight changes the sky for all daylight maps. Late sun casts
+long shadows. High cloud gives softer light under the cranes. Blue hour
+puts the last light behind the ship at Tideway. Violet City stays at night.
+For a quick comparison, select Tideway and press 2. Watch the water as
+the quad rolls over the bow. Tab toggles half speed during a demo.
+Low graphics turns off water reflections from nearby objects and ambient
+occlusion. It keeps the same flight and collision model.
 
 RADIO
 
-Select USB joystick mode on the transmitter. Choose the device whose bars
-move with the sticks. Leave the arm switch off. Radio → Start calibration.
+For Tango 2, use a USB data cable and select joystick mode. In Radio,
+click Rescan, then Next device if needed until all four axes follow your
+sticks. Leave the arm switch off. Select Start calibration.
 Hold both sticks centered, including throttle, for 2 seconds until the bar
 fills. Follow the eight prompts, holding each end for 2 seconds. After
 throttle down, keep it low. The last hold saves and selects the radio.
 Click Reset calibration to start over. Cancel restores your previous setup.
 If travel is short, hold that end and press Enter to capture it manually.
-Check all directions. For an optional arm switch, Record off, move the
-switch on, Bind on, then switch off before flying.
+Check THR from 0 to 100% and positive forward pitch, right roll and right
+yaw under the raw bars. A completed calibration replaces the previous one
+across all aircraft and clears the arm binding. To bind it again, select
+Record off, move the switch on, select Bind on, then switch off. A middle
+position disarms but does not count as OFF for rearming.
+
+Check center   Lower throttle, switch arm off and release the other sticks.
+               Watch for two seconds. Only Apply changes the deadband.
+
+A detected USB disconnect freezes flight. Reconnect, open Radio setup and
+click Rescan, or choose Use keyboard. Opening setup resets the flight.
 
 FIND A LINE
 
-Press M from Free flight. Choose one of 11 pins or use the arrows.
-The scout view shows the approach. Enter starts on the ground.
+Press M from Free flight. Click a location or press Tab to change maps.
+Shift+Tab goes back. Pick a pin or use the arrows. Enter starts disarmed
+on the selected pad. Kiln remembers the last location and pad on restart.
+
+Northbank Works   11 pads. Start at Turbine apron for the low crane loop.
+Tideway Docks      4 pads. Fly Crane rail through three orange arches.
+Red Mesa           4 pads. Thread both arches via the railway underpass.
+Meridian Plaza     4 pads. Fly the rings or dive from West crown at 112 m.
+Violet City        4 pads. Follow the lights through the night market.
+Estuary Quays     12 pads. Fly four kilometres from the airfield to the gardens.
+
+Water is solid. R returns to your launch pad after a missed line.
 
 Watch a line plays a stock K5 through the flight controller and physics.
-Space pauses or resumes, Tab halves speed, R restarts, V hides the guide,
-H toggles the OSD and I toggles sticks. Esc returns to the map. Enter
-puts your own aircraft on that pad, disarmed, ready for a fresh attempt.
+Press 1 or 2 on any map to follow a guide. Northbank and Estuary also
+have a third guide on 3. Estuary has three longer flights on 4, 5 and 6.
+Space pauses, resumes or replays a finished line. Tab toggles half speed.
+Guided lines start with a clear feed. B toggles simulated signal breakup
+for this replay. Your signal setting returns when you leave the guide.
+R restarts. V hides the guide during playback. H toggles the OSD and I
+toggles sticks. Esc returns to the map. Enter puts your own aircraft
+on that pad, disarmed, ready for a fresh attempt.
 
-Turbine loop   Fly under the crane, then loop the pipes behind the hall.
-Tower dive     Clear the striped rim, drop inside and catch before the basin.
-Dispatch roll  Enter D02 low, climb out through D05 and roll over the yard.
-               Turn back through the empty D03 trailer toward the sorting hall.
+NORTHBANK WORKS
+1  Turbine loop   Pass under the crane, then loop the pipes behind the hall.
+2  Tower dive     Clear the rim and aim between the striped rack edges.
+                  Catch the dive before the basin. Level before the trees.
+3  Dispatch roll  Enter D02 low, exit D05 and roll over the loading court.
+                  Return through the D03 trailer and brake by the spiral chute.
+
+ESTUARY QUAYS
+1  Quay circuit   Trace the double stripe from Foundry quay. Fly through
+                  four bridges, turn right at each quay and finish at home.
+2  Fan sprint     Run through the blue and white fans from Sail loft and
+                  turn to face them again. Watch the bank at half speed.
+3  Beacon reach   Cross the full channel district both ways through the
+                  yellow hoops. Allow 109 seconds for the return flight.
+                  Pick Beacon reach in Latency lab to see the fast yaw
+                  over the south bank at 50.4 seconds.
+4  Harbour run    Launch from Drydock, pass the amber propeller and fly
+                  north through the hoops. Turn past the timing tower
+                  and come home. The round trip takes 171.5 seconds.
+                  For a short practice run, press Enter during the guide.
+                  Your aircraft will start disarmed at Drydock.
+5  North passage  Start at Airfield and pass under LONGSHORE. Follow the
+                  line under Beacon lock to Sunwheel. Turn past Gardens.
+6  South passage  Launch at Gardens. Fly low under Orchid Gate, then
+                  through Copper span to LIFT 09 at the airfield.
+                  Each passage starts with a fresh pack. In Latency lab,
+                  compare the turns near the far end of each flight.
+
+For a cave run, start at Headland and fly under the red arch. Turn
+left over the water and follow the lights at the base of the cliffs.
+
+OTHER FREESTYLE LINES     /     KEY 2 ON EACH MAP
+Tideway    Vesper loop    Roll along the deck, loop the middle crane and
+                          turn back over the bow mast.
+Red Mesa   Window loop    Pass through the rock tower, loop above the rim,
+                          drop down the shaft and catch the lower window.
+Meridian   Crown dive     Roll inside the gold frame, level below the
+                          bridge and thread the three rings.
+Violet     Neon chute     Drop from Spire roof, catch under the bridge
+                          and cross the cyan, pink and amber fins.
 
 INSPECT DELAY
+
+Quick try   On Violet City, open Settings → Latency lab → Neon chute.
+            Pick 35 ms and Delayed FPV. Tap Tab as the quad pitches up.
 
 Settings → Latency lab lets you jump to a stock replay or adjust delays
 for free flight. Off adds nothing. Use parts applies catalog estimates.
@@ -71,24 +181,71 @@ Duplicate before trying a new pack or tune. The stock K5 is an estimated
 
 Workbench  Up/down slot, left/right part, PgUp/PgDn aircraft. Shift+arrows
            or drag on the model to orbit. A accent, Ctrl+D duplicate,
-           F2 rename, C compare, Enter fly, Esc home.
+           F2 rename, C compare, M match, Enter fly, Esc home.
+Browse     P previews a part. Arrows choose one, PgUp/PgDn change slot.
+           Tab shows the fitted model. Review the linked parts and any
+           cleared Match inputs. Ctrl+D fits the preview to a new copy.
+           Enter fits it to this aircraft. Esc cancels.
 Rename     Enter saves. Esc cancels. Tab stays in the name field.
 Compare    Left/right reference, Tab estimates or parts, Esc back.
 
-Controller → Rates or OSD & voltage → Save settings. Click or drag battery
-voltage on the grid. Settings switches HD or analog and optional delay.
-Controller → Import settings → Try example, or drop a copy of a text diff.
-Read the report. Apply to copy creates another aircraft. Unsupported and
-hardware settings are skipped. Never use simulator settings to fly a real quad.
+Radio selects the input. Controller switches this aircraft between
+Betaflight and Kiln Acro. Each has its own rates. The OSD editor, import
+and App require Betaflight. Close the App link before switching.
+
+Match      Set all-up mass, whole-pack resistance or starting charge.
+           Changing onboard parts clears entered mass. A new battery
+           also clears the pack overrides. R restores the starting charge.
+
+Try this   On the factory Frame row, press P and pick Dash X 212. Check
+           the shorter props and mini stack, then press Ctrl+D. Try the
+           2550 KV motors on the copy. They select a 4S pack. A low motor
+           limit can prevent lift. Check Controller → Motors before flying.
+Video      Settings remembers a separate HD and analog kit per aircraft.
+           Each camera keeps its own tilt and field of view.
+
+VIRTUAL BETAFLIGHT
+
+Open Controller. Save settings or Ctrl+S applies a draft. Revert discards
+it. Save or revert before switching tabs. Profile arrows act immediately.
+
+Setup        Rotate the 3D preview. Follow sim returns to the actual pose.
+Receiver     Check raw and mapped channels. Radio setup opens calibration.
+Rates, PID   Choose a profile and edit one axis. Compare curves in Rates.
+Modes        Set Angle to Mid and Horizon to High, then save. In flight
+             7 selects Acro, 8 Angle and 9 Horizon with that assignment.
+             Use these keys with either input. Reset starts in Acro.
+Motors & ESC Check rotation and preview mixer outputs. The 50–100% cap
+             changes the virtual quad in flight. Preview never runs motors.
+OSD          Drag voltage or warnings, then save. Choose HD or analog in
+             Settings. Each video system remembers its own layout.
+Battery      Set pack conditions and warning levels per cell. At empty,
+             press R for a fresh pack and repeat the arming sequence.
+Presets & CLI   Preview a preset or drop a CLI text copy. Apply to copy
+             keeps the source aircraft. Review skipped and hardware lines.
+
+DISARMED FLIGHT TUNING
+
+Hold Space + Q + W for 0.8 seconds, then release. With a radio use mid
+throttle, yaw left and pitch forward, then return to low throttle and center.
+W/S selects a row, D opens, A/D adjusts and Q goes back. Center after each
+move. Choose Review and save, then hold E to confirm. F cancels. Wait
+for a fresh arm prompt before pressing F to fly.
+
+Never use simulator settings to fly a real quad.
 
 Controller → Open Betaflight App starts a local link. Use ONLY the prefilled
 simulator address ws://127.0.0.1:5761 and confirm SIMULATOR
 and SimITL. Leave all real flight controllers disconnected. Never choose
-a serial port or flash firmware. Save, disconnect in the App, then Close
-link in Kiln. The App is optional. The game works without the browser.
+a serial port or flash firmware. Save and wait for the App to finish.
+For OSD edits, wait for the Save spinner to stop and “OSD settings saved”.
+This can take several seconds. Disconnect in the App, then use Close link
+in Kiln. The App is optional. The game works without the browser.
 
 If a saved tune is missing or damaged, Controller → Create a clean copy
 keeps the original aircraft and makes a new one with stock settings.
+This needs a writable hangar and a free slot. If full at 32 aircraft,
+try Switch to Kiln Acro in Controller.
 
 This is a development build. The flight model, signal effects and
 component data include estimates. Real transmitter travel, end-to-end

@@ -2,26 +2,30 @@
 
 ## Pilot setup
 
-Use the transmitter's USB joystick mode. Choose the device whose bars follow the sticks. The simulator reads Windows joystick data only. It has no hardware write path. If both a numbered USB entry and a DirectInput entry represent the same radio, try USB first. DirectInput exposes up to eight axes and 128 buttons when the game supplies its native window.
+Connect the Tango 2 with a USB data cable and select joystick mode. Click **Rescan**, then **Next device** if needed until four axes follow the sticks. The simulator reads Windows joystick data only. It has no hardware write path. If both a numbered USB entry and a DirectInput entry represent the same radio, try USB first. DirectInput exposes up to eight axes and 128 buttons when the game supplies its native window.
 
 1. Open **Radio** and click **Start calibration** or **Recalibrate**. Center both sticks, including throttle, with the arm switch off. Hold still for two seconds until the bar fills.
 2. Follow the prompts. Hold full throttle up, then full throttle down for two seconds each. Leave it low.
 3. Hold yaw right and left, pitch forward and back, then roll right and left. Move one axis at a time. Each steady hold advances automatically. The last one saves and selects the radio.
 4. Check the normalized channels. Full forward gives positive pitch. A right bank gives positive roll. Right yaw gives positive yaw. The throttle goes from zero to one without a detent in the middle. Reverse a mistaken assignment by calibrating again.
-5. Optional switch assignment starts with an OFF reference. Move one unused channel to ON and bind, then return to OFF. A three-position switch needs its end stops for OFF and ON.
+5. A successful calibration clears the arm binding. To assign it again, click **Record off**, move one unused channel to ON, click **Bind on**, then return to OFF. A two-position switch is simplest. On a three-position switch the middle position disarms but does not count as OFF when rearming.
 6. Hold throttle at the bottom with roll, pitch and yaw centered for 200 ms. With no switch assigned, press **F** to arm or disarm. With a switch assigned, hold it at OFF during centering and move it to ON to arm. **F** still disarms and takes priority over a simultaneous switch movement. Return the switch all the way to OFF before rearming.
 
 Click **Reset calibration** to return to the center step. **Cancel** restores the last saved setup. Leaving Radio, losing focus, changing devices or selecting the keyboard also discards an unfinished calibration. If a short-range stick reaches its physical stop but the timer stays at two seconds, press **Enter** to capture that position manually.
 
-After a disconnect, pause, focus change, aircraft reset or device change, repeat the centering and arm sequence. If a selected radio disconnects while paused, **Reset** and **Resume** keep the flight frozen. Reconnect the device and open **Radio setup** to rescan. Opening setup resets that flight. Changed slots or a changed transmitter channel layout may require recalibration. Check the live channels before returning to flight.
+With calibration saved, lower throttle, switch arm fully off and release the other sticks. Select **Check center**. The two-second test measures roll, pitch and yaw noise before the existing deadband. The displayed suggestion leaves your settings alone until you press **Apply**. **Done** keeps the existing value. A held stick, excessive drift, a missing sample, loss of focus or a disconnected device cancels the test. **Enter** cannot start a new calibration while this check or its result is on screen.
 
-On the launch map, a demonstration uses the stock virtual controller. **Esc** returns to the map. **Enter** launches your own aircraft from that line's pad. The saved binding still applies, so a switch left ON during playback must return to OFF before the aircraft can arm.
+Use **Controller → Receiver** to inspect the raw axes and the normalized stick signals side by side. The 1000–2000 values express the simulator's normalized channels on a familiar scale. See the [receiver guide](Receiver-View.md) for channel order. A switch on **Controller → Modes** is a separate virtual selector operated by keys **7**, **8** and **9**.
+
+After a disconnect, pause, focus change, aircraft reset or device change, repeat the centering and arm sequence. If a selected radio disconnects while paused, **Reset** and **Resume** keep the flight frozen. Reconnect, open **Radio setup** and click **Rescan**, or select **Use keyboard**. Opening setup resets that flight. Kiln remembers one calibration across all aircraft. Calibrating a different device replaces it. Changed slots or a changed transmitter channel layout may require recalibration. Check the live channels before returning to flight.
+
+On the Northbank map, press **1** for Turbine loop, **2** for Tower dive or **3** for Dispatch roll. On the [other maps](Locations.md), **1** plays an approach and **2** plays a freestyle line. Each demonstration uses the stock virtual controller. **Esc** returns to the map. **Enter** launches your own aircraft from that line's pad. The saved binding still applies, so a switch left ON during playback must return to OFF before the aircraft can arm.
 
 ### Controller edits
 
-**Radio** sets up your transmitter. **Controller** edits the selected virtual aircraft. After changing rates or the voltage display, choose **Save settings** or **Revert** before changing tabs, opening the App, switching controller modes or dropping a file. An accepted [import preview](Import.md) stays open until you choose **Apply to copy** or **Discard preview**. Save any edits before closing the simulator.
+**Radio** sets up your transmitter. **Controller** edits the selected virtual aircraft. Betaflight and Kiln Acro keep separate rates. The OSD editor, text import and App require Betaflight. After changing rates or the voltage display, choose **Save settings** or **Revert** before changing tabs, opening the App, switching controller modes or dropping a file. An accepted [import preview](Import.md) stays open until you choose **Apply to copy** or **Discard preview**. Save any edits before closing the simulator.
 
-For the [local Betaflight App](Companion.md), save and disconnect in the App, then choose **Close link** in Kiln. Check the aircraft name and active PID and rate profiles before flying.
+For the [local Betaflight App](Virtual-Controller.md), save and disconnect in the App, then choose **Close link** in Kiln. Check the aircraft name and active PID and rate profiles before flying.
 
 ## Native interface
 
@@ -62,7 +66,7 @@ The example uses placeholder host functions. Sample once per new input update an
 | `advanceHold()`, `heldSeconds()`, `holdSeconds` | Call once after a fresh poll on the focused setup screen. Display elapsed time against the two-second target. |
 | `step()`, `prompt()`, `capture()`, `status()` | Steps 0 through 8. Both timed and manual capture return true only on the final successful commit. Intermediate advancement changes the step. Errors keep the previous saved profile. |
 | `read(s)`, `calibrated()`, `mapping()` | Only the selected calibrated input can produce live sticks. Failed reads clear all output. Use the mapping string to explain the chosen axes, direction and arm channel. |
-| `save()`, `load(text)` | One ASCII FPVR1 line without a newline, including device key, four channel triples plus indices, deadband, arm binding and FNV-1a checksum. Keep a separate entry per device in local pilot data. Invalid input leaves the last good calibration intact. |
+| `save()`, `load(text)` | One ASCII FPVR1 line without a newline, including device key, four channel triples plus indices, deadband, arm binding and FNV-1a checksum. The hangar stores a single shared preset. Invalid input leaves the last good calibration intact. |
 | `deadband()`, `setDeadband(fraction)` | Default 0.025 of each angular half-travel, allowed 0 to 0.20. Save the resulting profile. No throttle deadband or rate expo is applied here. |
 | `markArmOff()`, `bindArm()`, `clearArm()` | A new calibration records the initial switch reference. A loaded profile needs an explicit OFF reference for rebinding. Bind rejects multiple changed buttons or unused axes. Save after edits. |
 
@@ -100,7 +104,7 @@ The map suite checks pad headings, stock replay completion, launch with the pilo
 
 The offline controller suite uses the real button hit regions, virtual Betaflight settings and disposable aircraft files. The fixture simulates the two endpoints and records browser requests. It checks pending edits, import review, busy ports, browser fallback, profile changes and reopening an aircraft. A live browser and MSP connection require a separate integration run.
 
-On 2026-12-26 UTC, the 11-pad development build passed 371 integrated controls checks and 198 map checks in Godot 4.8. Two or three deliberate **F** presses between samples could disarm or block a switch rise without arming a stopped aircraft. A held key's OS repeat counted as no additional press. Each of the three demonstrations completed with zero dropped steps. The map tests also simulated receiver loss at five different reads during the transition to free flight.
+On 2026-12-26 UTC, the 11-pad development build passed 373 integrated controls checks, 206 offline map checks and 124 offline controller checks in Godot 4.8. The 0.4.1 map suite with `--link` passed 222 checks including the real loopback endpoints. Two or three deliberate **F** presses between samples could disarm or block a switch rise without arming a stopped aircraft. A held key's OS repeat counted as no additional press. All three demonstrations completed with zero dropped steps. The map tests simulated receiver loss at five different reads during the transition to free flight. A duplicate aircraft kept its new PID and rate profile selections across a restart, while the original kept its prior tune.
 
 WinMM uses slot, product information, available axes and OS ranges. Identical devices in the same slot can be indistinguishable. DirectInput uses local instance and product GUIDs and is available only if the host supplies an active window. Both APIs can apply Windows calibration before these samples arrive. A successful OS poll cannot detect a transmitter internally repeating stale values. Recheck physical direction and ranges after changing a USB port or transmitter model memory.
 

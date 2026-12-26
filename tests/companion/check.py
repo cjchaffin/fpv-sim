@@ -38,7 +38,14 @@ def fetch(path, code=200, method="GET", headers=None, expected=None):
         check(r.getheader("X-Content-Type-Options") == "nosniff", "MIME sniffing")
         directives = [part.strip() for part in r.getheader("Content-Security-Policy").split(";")]
         check("connect-src 'self' ws://127.0.0.1:5761 blob: data:" in directives, "Local origin")
-        check("default-src 'none'" in directives and "script-src 'self'" in directives, "Script policy")
+        # The pinned Vue App compiles its local root template at runtime.
+        # Require that exact exception, without allowing inline or remote scripts.
+        scripts = [d for d in directives if d.startswith("script-src")]
+        check("default-src 'none'" in directives and scripts == ["script-src 'self' 'unsafe-eval'"],
+              "Unexpected companion script policy")
+        for restriction in ("object-src 'none'", "frame-ancestors 'none'", "base-uri 'none'",
+                            "form-action 'none'"):
+            check(restriction in directives, "Missing " + restriction)
         check(all(k in r.getheader("Permissions-Policy") for k in ("usb=()", "serial=()", "hid=()")),
               "Physical device policy")
         if expected is not None:

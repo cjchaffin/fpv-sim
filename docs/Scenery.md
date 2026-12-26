@@ -33,11 +33,13 @@ Start a branch in your fork. Copy the [bay](../tools/site/example_bay.py) and it
 python -B tests/site/example_bay_check.py --at 75 180
 ```
 
-This optional check adds the bay to a temporary in-memory Northbank at X 75, Z 180. It screens an 8 × 18 m lot up to 6 m high, then checks the combined probes and pad ascents. Try `--at 0 154` to see the protected test field rejected. These coordinates are examples. Site changes can affect results.
+This optional check adds the bay to a temporary in-memory Northbank at X 75, Z 180. It screens an 8 × 18 m lot up to 6 m high, then checks the combined probes and pad ascents. Try `--at 0 154` to see the protected test field rejected. These coordinates are examples. Site changes can affect results. The command leaves the source and installed maps untouched.
 
-Review [roads](../tools/site/grounds.py), [launches and district calls](../tools/site/generate.py) and the [recorded flight lines](Cooling.md). Preserve approaches, exits and recovery space. The lot screen can reject near misses. A passing sweep covers that straight segment and radius. Native dynamics, curved lines, foliage visibility and lighting still need separate review.
+Review [roads](../tools/site/grounds.py), [launches and district calls](../tools/site/generate.py) and the [recorded flight lines](Locations.md). Preserve approaches, exits and recovery space. The lot screen can reject near misses. A passing sweep covers that straight segment and radius. Native dynamics, curved lines, foliage visibility and lighting still need separate review.
 
 To test an existing district, run `python -B tests/site/dispatch_check.py --quick` for [Dispatch 12](Dispatch.md). Add `--full` to include the current combined site.
+
+The example bay’s `--at` option is specific to Northbank. For the other three locations, start with [the site registry](../tools/site/locations.py) and run `python -B tests/site/locations_check.py --map Mesa`. The keys are `Tideway`, `Mesa` and `Meridian`. Repeat with `--seed 42` for a second vegetation and detail placement. Each map has its own coordinates, so include the map and nearest pad with any proposal.
 
 ## Share it
 

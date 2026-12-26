@@ -1,20 +1,57 @@
 # FPV Sim
 
-**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through Northbank Works. Make a low pass under the turbine crane, dive through an open roof or build a heavier quad and try the same line. Godot 4.8 renders the site. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
+**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
 
-[Explore all 11 launch pads](docs/Northbank.md) for a route through the works, from an easy pass under the crane to a dive through the sorting tower.
+### Fly the waterfront
+
+Press **M → Estuary Quays → 1** to follow the double stripe across four bridges and back to Foundry quay. Press **Tab** to slow down at the yellow hoops. **3** from the Estuary map takes you through the hoops in both directions, with a fast turn over the south bank. Try **Enter** to fly the same launch with your own aircraft.
+
+### Try the gap again
+
+Press **J** in free flight, drag the throttle graph back a few seconds and choose **Retry here**. Kiln replays your inputs and pauses before you take over. Choose **Mark spot** to start a fresh attempt from the surface below. **Save clip** keeps up to two minutes on this PC. Choose **Use ghost** on a recording from a named pad, then reset and chase the cyan quad. See the [practice guide](docs/Practice.md) for controls and limits, and the [Windows report](docs/Practice-Release.md) for recovery and flight checks.
+
+### Build a second quad
+
+Press **B** for Workbench. Select **Frame**, press **P**, then choose **Dash X 212**. Inspect the smaller props and electronics, tap **Tab** to compare with your current quad and press **Ctrl+D** to fit the new parts to a copy. **C** compares the two builds. See [Workbench](docs/Workbench.md) for the 68 choices, compatible combinations and saved camera kits.
+
+### Try a second tune
+
+Open **Controller → Presets & CLI**, preview **Cinematic** and choose **Apply to copy**. Compare the copy with the stock quad on a familiar line. The [controller guide](docs/Controller.md) covers setup, rates, gains, receiver, modes, motor limits, OSD, battery and in-flight tuning. **B → M** from the hangar opens [aircraft matching](docs/Aircraft-Matching.md).
+
+To try self-leveling, assign **Angle** to **Mid** and **Horizon** to **High** under **Controller → Modes**, then save. In free flight, press **7** for Acro, **8** for Angle or **9** for Horizon. The switch is virtual. No additional equipment is required.
+
+### Find a line
+
+Choose **Settings → Daylight** for Late sun, High cloud or Blue hour. Try the same roll above the ship at Tideway and watch how the crane shadows move. Violet City keeps its night lighting. See [lighting and visibility](docs/Lighting.md).
+
+Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab** to change maps. Pick one of 39 launch pads or watch a stock K5 line with stick positions and timing cues. During playback **Tab** toggles half speed and **B** switches simulated signal breakup on or off. **Enter** puts your own aircraft on the starting pad, disarmed.
+
+| Location | Press 1 | Press 2 | Press 3 | Press 4 |
+| --- | --- | --- | --- | --- |
+| [Northbank Works](docs/Northbank.md) | Turbine loop | Tower dive | [Dispatch roll](docs/DispatchLine.md) | |
+| Tideway Docks | Crane alley | [Vesper loop](docs/DockRun.md) | | |
+| Red Mesa | Double arch | [Window loop](docs/MesaRun.md) | | |
+| Meridian Plaza | Art walk | [Crown dive](docs/CrownDive.md) | | |
+| [Violet City](docs/Violet.md) | Prism pass | [Neon chute](docs/VioletDive.md) | | |
+| [Estuary Quays](docs/Sound.md) | [Quay circuit](docs/EstuaryCircuit.md) | [Fan sprint](docs/EstuarySprint.md) | [Beacon reach](docs/EstuaryReach.md) | [Harbour run](docs/HarbourRun.md) |
+
+For a longer flight across the entire harbour, select Estuary Quays. **5** flies north from Airfield to the gardens. **6** follows the western route south through Copper span and back to the seaplanes. Each [crossing](docs/SoundCrossing.md) lasts just under three minutes and starts on a fresh simulated battery.
+
+For a quick [latency comparison](docs/Latency.md), select Violet City, return to the hangar and open **Settings → Latency lab → Neon chute**. Choose **35 ms** and **Delayed FPV**. Tap **Tab** to see how much the view changes during the pull out of the dive. **L** pauses a flight for a comparison at your own moment.
 
 **[Pitch an idea](https://github.com/cjchaffin/fpv-sim/issues/new?template=idea.md)** · [Report a bug](https://github.com/cjchaffin/fpv-sim/issues/new?template=bug.md) · [Contribute with or without AI](CONTRIBUTING.md)
 
 Describe a line you want to fly or something that feels off. No code required. On Windows with Python 3 and Tk, run [Open Dashboard.cmd](outputs/Open%20Dashboard.cmd) from a checkout. GitHub activity needs a signed-in GitHub CLI. The Ideas tab saves locally. Use GitHub Issues to share suggestions publicly.
 
-- [Current playable, milestones and next steps](outputs/Build-Status.md)
-- [Architecture](docs/Architecture.md) · [Decisions](docs/Decisions.md) · [Project instructions](AGENTS.md)
+- [Current playable and test ledger](outputs/Build-Status.md) · [Version roadmap](docs/Roadmap.md) · [Fourteen flight timings](docs/Connected-World.md) · [Night flights](docs/Night-Flights.md) · [Flight contact checks](docs/Route-Contacts.md) · [Earlier timings](docs/Nine-Flights.md) · [Northbank timings](docs/Release.md)
+- [Pilot experience](docs/Design.md) · [Radio calibration](docs/Radio.md) · [Virtual controller](docs/Virtual-Controller.md) · [Troubleshooting](docs/Known-Issues.md)
+- [Parts catalog](docs/Catalog.md) · [Flight model](docs/Flight.md) · [Handling tests](docs/Validation.md) · [Compare a trace](docs/Trace-Comparison.md)
+- [Architecture](docs/Architecture.md) · [Decisions](docs/Decisions.md) · [Asset and dependency records](docs/Provenance.md) · [Project instructions](AGENTS.md)
 - [Contributing from another agent or computer](CONTRIBUTING.md)
 
-The public Git repository holds the source, selected licensed art, tests, build tools and project docs. Playable folders, local history, pilot settings and measurements stay on the development PC. Links into the Play directory and earlier local notes work on that PC only.
+The public Git repository holds the source, selected licensed art, tests, build tools and project docs. Playable folders, local history, pilot settings and raw pilot measurements stay on the development PC. Links into the Play directory and earlier local notes work on that PC only.
 
 ## Original brief
 
@@ -33,4 +70,4 @@ The kickoff moved development into implementation on December 25, 2026 local tim
 
 Keep House build read-only, including its source, packaged game, map and pilot save. Keep private house geometry, photos and deployment files out of this repository. Kiln uses its own project ID, map, save slot and build directory.
 
-Prioritize accurate handling, configuration and the pilot's view. A timed line, ghosts and rewind are optional later ideas.
+Prioritize accurate handling, configuration and the pilot's view. The practice library supports rewind, saved launch points and a local ghost. Guided runs use recorded stick inputs and a fixed simulation clock.

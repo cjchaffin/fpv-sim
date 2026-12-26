@@ -328,7 +328,8 @@ class Setup:
         shell = shutil.which("pwsh.exe") or shutil.which("powershell.exe")
         require(shell, "PowerShell required")
         run(shell, "-NoLogo", "-NoProfile", "-NonInteractive", "-File", script,
-            "-WorkDir", root, "-Jobs", self.args.jobs, log=self.work / "controller-build.log")
+            "-WorkDir", root, "-Jobs", self.args.jobs, "-ExperimentalStaticCleanup",
+            log=self.work / "controller-build.log")
         for name in ("bf_flight.dll", "bf_flight.lib"):
             self.record(root / "b" / name)
 

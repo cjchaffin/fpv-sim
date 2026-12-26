@@ -5,8 +5,8 @@
 #include <charconv>
 #include <cctype>
 #include <set>
-#include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -61,7 +61,7 @@ struct Report {
     }
 
     void finish(BfImport &plan, const std::string &summary, bool preview, size_t budget) const {
-        static const std::string shortened = "Shortened report. Only skipped or hardware-specific lines omitted.\n";
+        constexpr std::string_view shortened = "Shortened report. Only skipped or hardware-specific lines omitted.\n";
         size_t fixed = summary.size() + required + (preview ? 0 : 3);
         const bool shrink = omitted || fixed + optional > budget;
         if (shrink) fixed += shortened.size();
@@ -94,7 +94,6 @@ const std::set<std::string> elements{
 BfImport bf_parse_copy(const std::string &text, const bf_settings &current,
                        std::array<bf_settings, 4> rates, bool preview, uint32_t capacity) {
     BfImport plan;
-    std::istringstream stream(text);
     int lineNo = 0, skipped = 0, translated = 0, device = 0;
     Report details;
     const size_t budget = std::min<size_t>(reportLimit, capacity ? capacity - 1 : 0);
@@ -121,8 +120,14 @@ BfImport bf_parse_copy(const std::string &text, const bf_settings &current,
     for (unsigned i = 0; i < family.size(); ++i) family[i] = rates[i].rates_type;
     int profile = current.rate_profile >= 0 && current.rate_profile < 4 ? current.rate_profile : -1;
     int warning = current.warning_cv, critical = current.critical_cv;
-    for (std::string line; std::getline(stream, line);) {
+    // Split on LF just like getline. Preserve empty rows and a final
+    // unterminated row without acquiring a stream's per-thread resources.
+    std::string_view remaining(text);
+    while (!remaining.empty()) {
         if (details.required > budget) break;
+        const auto end = remaining.find('\n');
+        std::string line(remaining.substr(0, end));
+        remaining.remove_prefix(end == remaining.npos ? remaining.size() : end + 1);
         ++lineNo;
         if (lineNo == 1 && line.rfind("\xEF\xBB\xBF", 0) == 0) line.erase(0, 3);
         const auto comment = line.find('#');

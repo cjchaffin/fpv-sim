@@ -158,7 +158,9 @@ func replay(name: String, events: Array, record: bool, check_held := false) -> D
 					str(s.p.x),str(s.p.y),str(s.p.z),str(s.v.x),str(s.v.y),str(s.v.z),
 					str(s.q.x),str(s.q.y),str(s.q.z),str(s.q.w),
 					str(s.rates.x),str(s.rates.y),str(s.rates.z),str(s.volts),str(s.amps),
-					str(s.mah),str(s.armed),str(s.drops)]))
+					str(s.mah),str(s.armed),str(s.drops),
+					str(s.target.x),str(s.target.y),str(s.target.z),
+					str(s.rpm.x),str(s.rpm.y),str(s.rpm.z),str(s.rpm.w)]))
 			if event.name == "catch":
 				result.low_y = minf(result.low_y,s.p.y)
 				if s.v.y >= 0 and result.catch_ms < 0:
@@ -269,7 +271,7 @@ func _initialize() -> void:
 		check(frame_file != null, "Frame log")
 	if reference:
 		log_file = FileAccess.open("user://samples.csv",FileAccess.WRITE)
-		log_file.store_line("trace,phase,tick,r,p,y,t,x_m,y_m,z_m,vx,vy,vz,qx,qy,qz,qw,roll_dps,pitch_dps,yaw_dps,V,A,mAh,armed,drops")
+		log_file.store_line("trace,phase,tick,r,p,y,t,x_m,y_m,z_m,vx,vy,vz,qx,qy,qz,qw,roll_dps,pitch_dps,yaw_dps,V,A,mAh,armed,drops,setpoint_roll_dps,setpoint_pitch_dps,setpoint_yaw_dps,rpm_rr,rpm_fr,rpm_rl,rpm_fl")
 	for name in traces:
 		result[name] = replay(name,traces[name],reference)
 	if frame_sampled:

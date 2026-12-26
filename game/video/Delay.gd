@@ -7,7 +7,15 @@ const INPUT=[0,2,4,8,12,16,20,40,80,120]
 
 # Match hand-picked moments by launch pad. Other maps can reuse the same
 # slot numbers for completely different lines.
-const CATCHES={"cooling":12240,"apron":9170,"dispatch":13500}
+const CATCHES={
+	"cooling":12240,"apron":9170,"dispatch":13500,
+	"Tideway/tide_cranes":8900,"Tideway/tide_ship":4810,
+	"Mesa/wash":9400,"Mesa/chimney":14786,
+	"Meridian/ribbon":5800,"Meridian/crown":10360,
+	"Violet/prism":8900,"Violet/spire":10260,
+	"Estuary/foundry":21553,"Estuary/loft":10900,"Estuary/beacon":50400,
+	"Estuary/drydock":76500,"Estuary/airfield":157300,"Estuary/gardens":158400
+}
 
 static func title(demo,run):
 	var index=demo.RUNS.find(run)
@@ -60,8 +68,10 @@ static func press(sim,id):
 		inspect(sim)
 		return
 	if id=="open" and sim.page=="options":
-		# A saved location can be active before the first visit to Maps.
-		if sim.map.get("routes")!=null:sim.map.open()
+		# A saved site can be active before the first visit to Maps. Only
+		# the route names and tapes are needed here. Leave its three
+		# off-screen cameras unallocated until the chart is actually shown.
+		if sim.map.has_method("refresh_routes"):sim.map.refresh_routes()
 		sim.navigate("delay")
 		return
 	if sim.page!="delay":return
@@ -145,8 +155,9 @@ static func draw(d):
 	d.marker(right,581,"INSPECT A STOCK REPLAY    /    %d MS VIDEO"%(lag.x if g.latency else 35))
 	d.label("Compare video delays without changing your flight settings." if sim.fc.available else "Replays need virtual Betaflight.",right,624,21,d.WHITE,d.BODY,0,width)
 	var lines=examples(sim)
-	var cell=(width+12.)/maxi(1,lines.size())
+	var columns=3 if lines.size()>4 else (2 if lines.size()==4 else maxi(1,lines.size()))
+	var cell=(width+12.)/columns
 	for i in lines.size():
-		d.button(right+i*cell,660,cell-12,55,"delay/watch/"+lines[i].pad,lines[i].name,false,not sim.fc.available)
+		d.button(right+(i%columns)*cell,660+floori(float(i)/columns)*63,cell-12,55,"delay/watch/"+lines[i].pad,lines[i].name,false,not sim.fc.available)
 	d.label("Press L in flight or a replay to freeze any moment.",right,d.h-88,19,d.MUTED,d.BODY,0,width-182)
 	d.button(right+width-154,d.h-124,154,60,"back","Done",true)

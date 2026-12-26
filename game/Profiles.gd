@@ -1,6 +1,9 @@
 extends RefCounted
 
 const Parts=preload("res://catalog/Catalog.gd")
+const Kit=preload("res://catalog/Kit.gd")
+const Match=preload("res://aircraft/Match.gd")
+const Modes=preload("res://aircraft/ModesView.gd")
 const FILE="user://hangar-v1.json"
 const MAX_HANGAR_BYTES=1024*1024
 const MAX_RADIO_BYTES=1024 # Same limit as the native calibration reader.
@@ -8,7 +11,7 @@ const DEFAULT_OPTIONS={
 	"input":"keys","radio":"","pad":"apron","volume":55,"sticks":true,"osd":true,
 	"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
 	"custom_delay":false,"video_ms":0,"input_ms":0,
-	"fps":false,"active":"k5","launches":0
+	"fps":false,"active":"k5","launches":0,"daylight":0
 }
 var global_settings=DEFAULT_OPTIONS.duplicate()
 var airframes:Array=[]
@@ -16,6 +19,7 @@ var index=0
 var warning=""
 var file_path=FILE
 var valid_primary=false
+var valid_backup=false
 var allow_write=true
 var newer_schema=false
 var _pending={}
@@ -31,7 +35,12 @@ func _init(file=FILE):
 func _stock():
 	return {"id":"k5","name":"K5 Freestyle","parts":Parts.defaults(),"tilt":25,"fov":118,"accent":0,
 			"controller":"firmware","firmware_seen":false,"rates":[70,70,56],"expo":[25,25,20],"center":[14,14,12],
-			"optics":{},"last_hd":"hd_cam"}
+			"optics":{},"last_hd":"hd_cam","match_data":{},"motor_limit":100,"mode_ranges":Modes.normalize(null)}
+
+static func motor_limit(value) -> int:
+	if typeof(value) in [TYPE_INT,TYPE_FLOAT] and is_finite(value) and value>=50 and value<=100 and value==int(value):
+		return int(value)
+	return 100
 
 func active():
 	return airframes[index]
@@ -101,14 +110,16 @@ func _read(path:String):
 		used[a.id]=true
 		a.name=display_name(entry.get("name","Freestyle"))
 		a.parts=Parts.normalize(entry.parts)
+		a.match_data=Match.normalize(entry.get("match_data"))
+		a.motor_limit=motor_limit(entry.get("motor_limit"))
+		a.mode_ranges=Modes.normalize(entry.get("mode_ranges"))
 		a.tilt=clampi(str(entry.get("tilt",25)).to_int(),0,60)
 		a.fov=clampi(str(entry.get("fov",118)).to_int(),75,150)
 		if typeof(entry.get("optics"))==TYPE_DICTIONARY:
 			for item in Parts.options("camera"):
-				var saved=entry.optics.get(item.id)
-				if typeof(saved)==TYPE_ARRAY and saved.size()==2:
-					a.optics[item.id]=[clampi(str(saved[0]).to_int(),0,60),clampi(str(saved[1]).to_int(),75,150)]
-		if typeof(entry.get("last_hd"))==TYPE_STRING and entry.last_hd=="hd_mini":a.last_hd="hd_mini"
+				var saved=Kit.lens_pair(entry.optics.get(item.id))
+				if not saved.is_empty():a.optics[item.id]=saved
+		Kit.restore(a,entry)
 		a.accent=clampi(str(entry.get("accent",0)).to_int(),0,4)
 		a.controller="acro" if typeof(entry.get("controller"))==TYPE_STRING and entry.controller=="acro" else "firmware"
 		# A v1 manifest written before this flag existed could already have a
@@ -122,12 +133,21 @@ func _read(path:String):
 	if data.options.has("active") and (typeof(data.options.active)!=TYPE_STRING or not used.has(data.options.active)):return {}
 	return {"airframes":valid,"options":data.options}
 
+static func daylight_choice(value) -> int:
+	# JSON numbers reopen as floats. Array membership is type-sensitive.
+	if typeof(value) in [TYPE_INT,TYPE_FLOAT] and is_finite(value) and value>=0 and value<=2 and int(value)==value:
+		return int(value)
+	return 0
+
 func _load(data):
 	airframes=data.airframes
 	var g=global_settings
 	g.active=airframes[0].id
 	for k in g:
 		var v=data.options.get(k)
+		if k=="daylight":
+			g[k]=daylight_choice(v)
+			continue
 		if typeof(v)==typeof(g[k]):g[k]=v
 		elif typeof(g[k])==TYPE_INT and typeof(v)==TYPE_FLOAT:g[k]=int(v)
 	if g.input!="radio":g.input="keys"
@@ -183,6 +203,7 @@ func restore():
 	var primary=_read(file_path) if primary_ok else {}
 	var previous=_read(backup) if backup_ok else {}
 	valid_primary=not primary.is_empty()
+	valid_backup=not previous.is_empty()
 	if newer_schema:
 		allow_write=false
 		active().controller="acro"
@@ -223,13 +244,34 @@ func restore():
 			break
 	return valid_primary or recovered
 
+func _saved_airframes() -> Array:
+	# Omit empty settings so opening an unchanged older hangar does not
+	# replace its last distinct backup just to add an empty object.
+	var rows=[]
+	for aircraft in airframes:
+		var row=aircraft.duplicate()
+		var data=Match.normalize(row.get("match_data"))
+		if data.is_empty():row.erase("match_data")
+		else:row.match_data=data
+		var cap=motor_limit(row.get("motor_limit"))
+		if cap==100:row.erase("motor_limit")
+		else:row.motor_limit=cap
+		var ranges=Modes.normalize(row.get("mode_ranges"))
+		if ranges.angle==0 and ranges.horizon==0:row.erase("mode_ranges")
+		else:row.mode_ranges=ranges
+		rows.append(row)
+	return rows
+
 func store():
 	if not allow_write or copying():return false
 	if global_settings.radio.to_utf8_buffer().size()>MAX_RADIO_BYTES:
 		warning="Radio calibration too large. Previous save retained."
 		return false
 	global_settings.active=active().id
-	var body=JSON.stringify({"version":1,"airframes":airframes,"options":global_settings},"\t")
+	var options=global_settings.duplicate()
+	# Preserve the last distinct backup when opening an unchanged older save.
+	if options.daylight==0:options.erase("daylight")
+	var body=JSON.stringify({"version":1,"airframes":_saved_airframes(),"options":options},"\t")
 	if body.to_utf8_buffer().size()>MAX_HANGAR_BYTES:
 		warning="Hangar too large. Previous save retained."
 		return false
@@ -239,6 +281,13 @@ func store():
 		if not _safe_file(path):
 			warning="Could not open the local save."
 			return false
+	var rotate=valid_primary and FileAccess.file_exists(file_path)
+	# Leaving a menu or closing immediately after Save should not replace
+	# the last distinct revision with a second copy of the same hangar.
+	# A damaged backup has already been preserved on restore. Repair that
+	# generation even when the pilot has made no further edits.
+	if rotate and valid_backup and FileAccess.file_exists(backup) and FileAccess.get_sha256(file_path)==body.sha256_text():
+		return true
 	var stream=FileAccess.open(temp,FileAccess.WRITE)
 	if not stream:
 		warning="Could not open the local save."
@@ -250,15 +299,40 @@ func store():
 	if not success or FileAccess.get_file_as_string(temp)!=body:
 		warning="Save verification failed."
 		return false
-	if valid_primary and FileAccess.file_exists(file_path):
-		if DirAccess.copy_absolute(file_path,backup+".new")!=OK or DirAccess.rename_absolute(backup+".new",backup)!=OK:
+	var held=""
+	var staged_hash=""
+	if rotate:
+		staged_hash=FileAccess.get_sha256(file_path)
+		if staged_hash=="" or DirAccess.copy_absolute(file_path,backup+".new")!=OK or FileAccess.get_sha256(backup+".new")!=staged_hash:
 			warning="Could not preserve previous save."
+			return false
+		# A reader may permit copying the primary but deny its final rename.
+		# Keep the old backup intact until the new primary is in place.
+		if FileAccess.file_exists(backup):
+			held=backup+".rollback-"+str(Time.get_ticks_usec())
+			if not _safe_file(held) or FileAccess.file_exists(held) or DirAccess.rename_absolute(backup,held)!=OK:
+				warning="Could not preserve previous save."
+				return false
+		if DirAccess.rename_absolute(backup+".new",backup)!=OK:
+			warning="Could not preserve previous save."
+			if held!="" and DirAccess.rename_absolute(held,backup)!=OK:_hold_for_recovery()
 			return false
 	if DirAccess.rename_absolute(temp,file_path)!=OK:
 		warning="Save replacement failed."
+		if rotate:
+			if held!="":
+				if DirAccess.rename_absolute(held,backup)!=OK:_hold_for_recovery()
+			elif FileAccess.get_sha256(backup)==staged_hash:
+				if DirAccess.remove_absolute(backup)!=OK:_hold_for_recovery()
 		return false
 	valid_primary=true
+	if rotate:valid_backup=true
+	if held!="":DirAccess.remove_absolute(held)
 	return true
+
+func _hold_for_recovery():
+	allow_write=false
+	warning="Hangar read only. Keep the backup and rollback files."
 
 func copying() -> bool:
 	return not _pending.is_empty()
@@ -306,6 +380,9 @@ func begin_copy(fresh=false) -> bool:
 			hashes[file]=FileAccess.get_sha256(path)
 			if hashes[file].is_empty():return false
 		if not hashes.has("controller.eeprom") and (copy.controller=="firmware" or copy.firmware_seen or not hashes.is_empty()):return false
+	if fresh:
+		copy.motor_limit=100
+		copy.mode_ranges=Modes.normalize(null)
 	copy.firmware_seen=hashes.has("controller.eeprom")
 	if DirAccess.make_dir_recursive_absolute(target.get_base_dir())!=OK or DirAccess.make_dir_absolute(target)!=OK:return false
 	for file in hashes:

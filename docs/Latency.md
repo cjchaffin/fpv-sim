@@ -2,15 +2,33 @@
 
 ## Try the same catch twice
 
+From the hangar, press **M**, select **Northbank Works**, then press **Esc**.
 Open **Settings → Latency lab → Tower dive**. Leave delay off for this first look.
 The replay freezes at 12.240 s. Select **15 ms**, then **55 ms**. Watch how far
 the amber quad moves from the current pose. Select **Delayed FPV** and tap **Tab**
 to alternate between the two camera views. The timestamp follows the displayed
 pose. Try **Dispatch roll** next. Less distance can still mean more rotation.
 
-The lab lists the current map’s replays. On Northbank, the buttons jump to
-the three selected maneuvers. Other locations preview halfway along each
-available line. Closing a preview keeps your selected location and launch pad.
+The lab lists the current map’s replays. In the night build each button jumps
+to a specific maneuver, such as the first roll on Vesper loop or the recovery
+on Neon chute. The four-map latency build uses the halfway point outside
+Northbank. Closing a preview keeps your selected location and launch pad.
+
+On **Estuary Quays**, try **Beacon reach** at the south bank, 50.400 s.
+At 35 ms the quad has travelled 54 cm and rotated nearly 11 degrees.
+Compare **Quay circuit** in its wider first turn and **Fan sprint** as it
+reverses beyond the bridge. **Harbour run** freezes at the pier turn, 76.500 s. Compare the tower and horizon at 35 ms, then try 120 ms.
+
+For the [long crossings](SoundCrossing.md), **North passage** freezes during the left turn at 157.300 s, nearly 10.47° of rotation in 35 ms. **South passage** captures the right turn at 158.400 s, about 7.59° in the same interval. Try 15, 35 and 55 ms to see the angle change.
+
+For a night comparison, select **Violet City** in Maps and press **Esc**.
+Open **Settings → Latency lab → Neon chute**. Compare the street markings
+at 10.260 s with the same scene 35 ms earlier as the quad pulls out of
+the dive. The difference in pitch makes the bridge move across the image.
+At 15 ms the amber quad lies over a pink light strip. Follow its dark outline
+and the line up to the pin. Select 55 ms to see the same quad more than a
+metre farther back. The observer stays fixed for this comparison. See the
+[Neon chute review](Delay-Review.md) for the measurements.
 
 Use **L** during any stock line or free flight to freeze the moment you choose.
 The pause menu also has **Inspect delay**. Stock examples require the virtual

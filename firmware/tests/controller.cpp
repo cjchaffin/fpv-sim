@@ -1,5 +1,6 @@
 // MSVC test executable consumes the exported ABI exactly as the Windows host does.
 #include "bf_flight.h"
+#include "../../src/flight/Flight.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -86,6 +87,80 @@ std::string fileBytes(const fs::path &path) {
     CHECK(f.good());
     return {std::istreambuf_iterator<char>(f), {}};
 }
+
+// Fly a symmetric 670 g test airframe without ground contact. The body
+// supplies the next tick's IMU, pose and motor feedback, as in KilnCore.
+// The angle controller changes PID targets downstream of getSetpointRate,
+// so compare the body's motion rather than just the displayed stick curve.
+struct Motion {
+    double peakRate = 0, peakTilt = 0, finalTilt = 0;
+};
+Motion flyMode(int mode, int axis, int direction) {
+    CHECK(bf_reset() == BF_OK && bf_port() == 0);
+    auto in = rest();
+    run(in, 300);
+    in.arm = 1;
+    CHECK(run(in, 120).armed);
+    flight::Model model;
+    model.reset({0, 50, 0});
+    model.primeHover();
+    Motion motion;
+    for (int k = 0; k < 1800; ++k) {
+        const auto &s = model.state;
+        const auto rates = model.ratesDps();
+        for (int j = 0; j < 3; ++j) {
+            in.gyro_dps[j] = float(rates[j]);
+            in.accel[j] = float(s.specificForce[j]);
+            in.position[j] = float(s.position[j]);
+            in.velocity[j] = float(s.velocity[j]);
+        }
+        in.attitude[0] = float(s.attitude.x);
+        in.attitude[1] = float(s.attitude.y);
+        in.attitude[2] = float(s.attitude.z);
+        in.attitude[3] = float(s.attitude.w);
+        for (int j = 0; j < 4; ++j) in.rpm[j] = float(s.rpm[j]);
+        in.volts = float(s.voltage);
+        in.open_volts = float(model.openCircuit());
+        in.amps = float(s.current);
+        in.mah = float(s.usedMah);
+        in.throttle = .254f;
+        const float stick = (k >= 300 && k < 550) ? .39f * float(direction) : 0;
+        in.roll = axis == 0 ? stick : 0;
+        in.pitch = axis == 1 ? stick : 0;
+        bf_output o{};
+        if (bf_step_mode(&in, &o, mode) != BF_OK || !o.armed || o.failsafe || o.clients ||
+            (k >= 8 && (o.modes & 3u) != unsigned(mode)))
+            failed("virtual level mode", __LINE__);
+        ++ticks;
+        flight::Motors motors{};
+        std::copy_n(o.motor, 4, motors.begin());
+        model.config.propsOut = o.props_out != 0;
+        model.step({in.roll, in.pitch, 0, in.throttle, true}, {}, &motors);
+        const double rate = model.ratesDps()[axis] * direction;
+        const double up = s.attitude.rotate({0, 1, 0}).y;
+        if (!std::isfinite(rate) || !std::isfinite(up)) failed("finite flight response", __LINE__);
+        motion.finalTilt = std::acos(std::clamp(up, -1., 1.)) * flight::radToDeg;
+        motion.peakTilt = std::max(motion.peakTilt, motion.finalTilt);
+        motion.peakRate = std::max(motion.peakRate, rate);
+    }
+    std::cout << "Virtual mode " << mode << ", axis " << axis << ", sign " << direction
+              << ", peak deg/s " << motion.peakRate << ", peak tilt " << motion.peakTilt
+              << ", final tilt " << motion.finalTilt << '\n';
+    return motion;
+}
+void verifyLevelModes() {
+    for (int axis : {0, 1}) for (int sign : {-1, 1}) {
+        const auto acro = flyMode(BF_MODE_ACRO, axis, sign);
+        const auto angle = flyMode(BF_MODE_ANGLE, axis, sign);
+        const auto horizon = flyMode(BF_MODE_HORIZON, axis, sign);
+        CHECK(acro.peakRate > 80 && acro.finalTilt > 15);
+        CHECK(angle.peakRate > 10 && angle.peakTilt > 2 && angle.finalTilt < 3);
+        CHECK(horizon.peakRate > 10 && horizon.peakTilt > 2 && horizon.finalTilt < 3);
+        CHECK(horizon.peakTilt > angle.peakTilt + 1 && acro.peakTilt > horizon.peakTilt + 1);
+    }
+    CHECK(bf_reset() == BF_OK && !run(rest(), 20).armed);
+}
+
 void verifyInput(const std::string &path) {
     auto in = rest();
     CHECK(!run(in, 60).armed && !*bf_arm_reason());
@@ -463,11 +538,18 @@ int wmain(int argc, wchar_t **argv) {
     const auto profile = fs::path(argv[1]) / L"Virtual FC \u03b1";
     const auto path = profile.u8string();
     CHECK(bf_abi() == BF_ABI);
+    const int canReload = bf_can_reload();
+    CHECK(canReload == 0 || canReload == 1);
     std::cout << bf_version() << '\n';
     CHECK(bf_open("relative", 0) == BF_INVALID);
     CHECK(bf_open(path.c_str(), 2) == BF_INVALID && !fs::exists(profile));
     CHECK(bf_reset() == BF_OFFLINE && bf_configurator(0) == BF_OFFLINE && bf_port() == 0);
+    const auto idle = rest();
+    bf_output modeCheck{};
+    CHECK(bf_step_mode(&idle, &modeCheck, BF_MODE_ANGLE) == BF_OFFLINE);
     CHECK(bf_open(path.c_str(), 0) == BF_OK);
+    CHECK(bf_shutdown() == BF_BUSY);
+    CHECK(bf_step_mode(&idle, &modeCheck, 3) == BF_INVALID && !modeCheck.armed);
     CHECK(bf_step(nullptr, nullptr) == BF_INVALID && bf_get_settings(nullptr) == BF_INVALID);
     CHECK(bf_configurator(80) == BF_INVALID && bf_configurator(65536) == BF_INVALID);
     const auto s = settings();
@@ -475,6 +557,7 @@ int wmain(int argc, wchar_t **argv) {
     CHECK(s.srate[0] == 70 && s.srate[1] == 70 && s.srate[2] == 56);
     CHECK(s.expo[0] == 25 && s.expo[1] == 25 && s.expo[2] == 20);
     checkRaster(false);
+    verifyLevelModes();
     verifyPowerCycle();
     verifyGuardReset();
     verifyInput(path);
@@ -487,6 +570,8 @@ int wmain(int argc, wchar_t **argv) {
     verifyDemo(profile.parent_path());
     bf_close();
     CHECK(bf_reset() == BF_OFFLINE);
+    CHECK(bf_can_reload() == canReload);
+    CHECK(bf_shutdown() == BF_OK);
     std::cout << checks << " MSVC checks, " << ticks << " 1 ms controller ticks passed\n";
     return 0;
 }

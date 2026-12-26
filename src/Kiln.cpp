@@ -4,18 +4,23 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
+#include <optional>
+#include <utility>
 #include "flight/Flight.hpp"
 #include "world/Collision.hpp"
 #include "Sound.hpp"
 #include "FlightHistory.hpp"
+#include "flight/PadRest.hpp"
 #include "ProfileLock.hpp"
 #ifdef KILN_BF
-#include "bf_flight.h"
+#include "ControllerModule.hpp"
+#include "ControllerProfile.hpp"
 #endif
 #include "radio/Radio.hpp"
 
@@ -31,19 +36,29 @@ class KilnCore final : public RefCounted {
     kiln::ProfileLock profile_lock;
     flight::Model craft;
     kiln::World site;
+    // A location switch builds its own tree. Flight, video-link rays and
+    // ground height continue to see the last verified location until commit.
+    std::optional<kiln::World> pending_site;
+    int pending_count{};
+    kiln::World& build_target(){return pending_site ? *pending_site : site;}
     kiln::Rotors rotors;
     kiln::FlightHistory history;
+    kiln::PadRest rest;
     fpv::radio::Radio radio;
     fpv::radio::Interlock gate;
     flight::Environment air;
     double fraction{},impact{},peak{},elapsed{},cooldown{};
     int drops{},bumps{};
-    bool powered{},bf_active{};
+    bool powered{},bf_active{},practice_blocked{};
     String fc_message;
     double ground=0.;
     Vector3 requested;
     flight::Motors drives;
+    double motor_scale=1.;
+    int selected_mode=-1; // -1 retains the controller's own configuration
     #ifdef KILN_BF
+    kiln::ControllerModule bf;
+    kiln::ControllerProfile profile;
     bf_output brain{};
     bf_canvas previous_osd{};
     bool have_osd=false;
@@ -51,35 +66,75 @@ class KilnCore final : public RefCounted {
 #define KILN_BIND(name) ClassDB::bind_method(D_METHOD(#name), &KilnCore::name)
 protected:
     static void _bind_methods() {
-        KILN_BIND(surface); KILN_BIND(bake); KILN_BIND(clear_site); KILN_BIND(sweep);
-        KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(tick); KILN_BIND(telemetry);
+        KILN_BIND(surface); KILN_BIND(vertex_data); KILN_BIND(bake); KILN_BIND(clear_site); KILN_BIND(sweep);
+        KILN_BIND(begin_site); KILN_BIND(probe_site); KILN_BIND(finish_site);
+        KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(reset_pad); KILN_BIND(tick); KILN_BIND(telemetry);
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
         KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
-        KILN_BIND(past_pose);
+        KILN_BIND(past_pose); KILN_BIND(select_mode); KILN_BIND(reset_practice);
     }
 public:
+    KilnCore(){
+        #ifdef KILN_BF
+        if(bf.acquire()!=BF_OK)fc_message=String::utf8(bf.reason());
+        #endif
+    }
     ~KilnCore(){
         #ifdef KILN_BF
-        if(bf_active)bf_close();
+        if(bf.ready() && bf.release()!=BF_OK)
+            UtilityFunctions::printerr("Virtual controller shutdown failed. Restart Kiln.");
         #endif
     }
     String lock_profile(String path){return text(profile_lock.acquire(raw_text(path)));}
-    void clear_site(){site.clear();}
-    void surface(const PackedVector3Array& vertices,const PackedInt32Array& index,int n){
+    void clear_site(){rest.reset(false);pending_site.reset();site.clear();}
+    void begin_site(){pending_site.emplace();pending_count=0;}
+    bool finish_site(bool valid){
+        const bool install=valid && pending_site && pending_count>0;
+        if(install){rest.reset(false);site=std::move(*pending_site);}
+        pending_site.reset();
+        pending_count=0;
+        return install;
+    }
+    bool vertex_data(const PackedVector3Array& normal,const PackedVector2Array& uv,const PackedColorArray& color,int n)const{
+        if(n<=0 || normal.size()!=n || uv.size()!=n || color.size()!=n)return false;
+        const auto* normals=normal.ptr();
+        const auto* coordinates=uv.ptr();
+        const auto* colors=color.ptr();
+        for(int i=0;i<n;++i){
+            if(!normals[i].is_finite() || !coordinates[i].is_finite())return false;
+            const auto& c=colors[i];
+            if(!std::isfinite(c.r) || !std::isfinite(c.g) || !std::isfinite(c.b) || !std::isfinite(c.a))return false;
+        }
+        return true;
+    }
+    bool surface(const PackedVector3Array& vertices,const PackedInt32Array& index,int n){
+        pending_count=0;
         const Vector3* p=vertices.ptr();const int32_t* idx=index.ptr();
         const unsigned int count=static_cast<unsigned int>(vertices.size());
-        if(n<0 || n>index.size())return;
-        for(int k=0;k+2<n;k+=3){
-            if((unsigned)idx[k]<count&&(unsigned)idx[k+1]<count&&(unsigned)idx[k+2]<count)
-                site.add(si(p[idx[k]]),si(p[idx[k+1]]),si(p[idx[k+2]]));
-        }
+        if(n<0 || n>index.size() || n%3 || index.size()%3)return false;
+        // Validate decorative indices as well, before sending data to the GPU.
+        for(unsigned int k=0;k<count;++k)if(!p[k].is_finite())return false;
+        for(int64_t k=0;k<index.size();++k)if(static_cast<unsigned>(idx[k])>=count)return false;
+        auto& dst=build_target();
+        for(int k=0;k<n;k+=3)dst.add(si(p[idx[k]]),si(p[idx[k+1]]),si(p[idx[k+2]]));
+        return true;
     }
-    int bake(){return site.bake();}
+    int bake(){
+        if(!pending_site)rest.reset(false);
+        const int count=build_target().bake();
+        if(pending_site)pending_count=count;
+        return count;
+    }
+    double probe_site(Vector3 p,Vector3 q,double r)const{
+        if(!pending_site || !pending_count)return -1.;
+        auto h=pending_site->cast(si(p),si(q),r);return h.valid()?h.t:-1.;
+    }
     double sweep(Vector3 p,Vector3 q,double r) const {
         auto h=site.cast(si(p),si(q),r);return h.valid()?h.t:-1.;
     }
     void configure(const Dictionary& d){
+        rest.reset(false);
         auto& c=craft.config;c=flight::Config{};
         auto num=[&](const char* key,double base,double lo,double hi){
             auto value=double(d.get(key,base));return std::isfinite(value)?std::clamp(value,lo,hi):base;
@@ -105,6 +160,7 @@ public:
         c.avionicsWatts=num("avionics_watts",c.avionicsWatts,0,40);
         c.xing5140Fit=bool(d.get("xing_5140_fit",false));
         c.initialSoc=num("soc",c.initialSoc,.01,1.);
+        motor_scale=num("motor_limit",100.,50.,100.)*.01;
         c.rateType=String(d.get("rate_type","ACTUAL"))=="BETAFLIGHT"?flight::RateType::Betaflight:flight::RateType::Actual;
         c.centerDps=v("center_dps",c.centerDps,0.,1998.);
         c.maxDps=v("max_dps",c.maxDps,0.,1998.);
@@ -116,7 +172,13 @@ public:
         air.wind=v("wind",{},-18.,18.);air.turbulence=num("gust",0,0,4);
         history.configure(int(std::round(num("camera_lag",0,0,120))),int(std::round(num("control_lag",0,0,120))));
     }
+    void reset_pad(Vector3 p,double yaw){
+        reset(p,yaw);
+        rest.reset(true);
+    }
     void reset(Vector3 p,double yaw){
+        rest.reset(false);
+        selected_mode=-1;
         gate.reset();craft.reset(si(p),yaw);
         history.reset(craft.state);
         rotors.reset();fraction=impact=peak=elapsed=cooldown=0;
@@ -125,7 +187,11 @@ public:
         #ifdef KILN_BF
         if(bf_active){
             brain={};
-            if(bf_reset()!=BF_OK)fc_message=String::utf8(bf_last_error());
+            have_osd=false;
+            // A warm pad reset cannot repair or acknowledge an invalid
+            // profile. Preserve the diagnostic until a verified reset or open.
+            if(!practice_blocked)
+                fc_message=bf.bf_reset()==BF_OK?String():String::utf8(bf.bf_last_error());
         }
         #endif
     }
@@ -133,12 +199,23 @@ public:
         gate.reset();fraction=0;rotors.reset();
         history.interrupt();
     }
+    bool select_mode(int64_t mode){
+        selected_mode=-1;
+        #if defined(KILN_BF) && defined(BF_HAS_VIRTUAL_MODES)
+        if(!practice_blocked && bf_active && !bf.bf_port() && mode>=0 && mode<=2){
+            selected_mode=int(mode);
+            return true;
+        }
+        #endif
+        return mode==-1;
+    }
     Dictionary receiver(String action,String detail,int64_t value){
         bool ok=true;
         if(action=="scan")ok=radio.refresh(reinterpret_cast<void*>(value));
         else if(action=="cycle")ok=radio.cycle(int(value));
         else if(action=="load")ok=radio.load(raw_text(detail));
         else if(action=="cancel")radio.cancel();
+        else if(action=="center_cancel")radio.cancelCenterCheck();
         else if(action=="off")ok=radio.markArmOff();
         else if(action=="bind")ok=radio.bindArm();
         else if(action=="unbind")radio.clearArm();
@@ -146,6 +223,8 @@ public:
         if(!action.is_empty())gate.reset();
         radio.poll();
         if(action=="calibrate")ok=radio.startCalibration();
+        else if(action=="center")ok=radio.startCenterCheck();
+        else if(action=="center_tick")ok=radio.advanceCenterCheck();
         else if(action=="hold")ok=radio.advanceHold();
         else if(action=="capture")ok=radio.capture();
         Dictionary d;
@@ -156,6 +235,10 @@ public:
         d["status"]=text(radio.status());d["prompt"]=String::utf8(radio.prompt());
         d["step"]=radio.step();d["mapping"]=text(radio.mapping());d["mask"]=int(radio.raw().mask);
         d["preset"]=text(radio.save());d["deadband"]=radio.deadband();
+        d["checking"]=radio.centerChecking();d["checked"]=radio.centerComplete();
+        d["center_time"]=radio.centerSeconds();d["center_hint"]=String::utf8(radio.centerHint());
+        d["center_peak"]=radio.centerPeak();d["suggestion"]=radio.centerSuggestion();
+        d["center_axes"]=Vector3(radio.centerRoll(),radio.centerPitch(),radio.centerYaw());
         PackedFloat32Array raw;
         for(auto x:radio.raw().axes)raw.push_back(x);
         d["axes"]=raw;
@@ -168,11 +251,13 @@ public:
         fpv::radio::Sticks s{};bool ok=true;
         if(use_radio)ok=radio.poll() && radio.read(s);
         else{s.roll=channels.x;s.pitch=channels.y;s.yaw=channels.z;s.throttle=channels.w;}
-        if(!ok)gate.reset();
+        const bool empty=craft.state.soc<=0;
+        if(!ok || empty || practice_blocked)gate.reset();
         Dictionary d;
-        d["ok"]=ok;d["armed"]=ok&&gate.update(s,seconds,arm_edge);
-        d["ready"]=gate.ready();d["bound"]=s.armBound;
-        d["status"]=ok?String::utf8(gate.status()):String("Radio lost. Reconnect and rescan.");
+        d["ok"]=ok;d["armed"]=ok && !empty && !practice_blocked && gate.update(s,seconds,arm_edge);
+        d["ready"]=gate.ready();d["bound"]=s.armBound;d["safe"]=s.armSafe;
+        d["status"]=practice_blocked?fc_message:!ok?String("Radio lost. Reconnect and rescan."):
+            (empty?String("Battery empty. Press R to reset."):String::utf8(gate.status()));
         d["sticks"]=Vector4(s.roll,s.pitch,s.yaw,s.throttle);
         return d;
     }
@@ -185,13 +270,16 @@ public:
         return a;
     }
     void tick(double seconds,Vector4 channels,bool arm,bool stationary){
-        if(!std::isfinite(seconds) || seconds<=0.)return;
+        if(practice_blocked || !std::isfinite(seconds) || seconds<=0.)return;
         fraction+=std::min(3600.,seconds)*1000.;
         int count=int(std::floor(fraction+1e-8));fraction-=count;
         if(count>100){drops+=count-100;count=100;}
         auto& s=craft.state;
         for(int k=0;k<count;k++){
             flight::Controls rc{channels.x,channels.y,channels.z,channels.w,arm&&!stationary};
+            // The last powered tick can spend the remaining charge. On the next
+            // tick disarm upstream of both the delayed input queue and mixer.
+            if(s.soc<=0){rc={};gate.reset();}
             if(stationary)rc={};
             else rc=history.command(rc);
             #ifdef KILN_BF
@@ -202,9 +290,11 @@ public:
             const auto start=s.position;
             const auto before=s.attitude;
             air.heightAboveSurface=site.height(s.position,.65);
+            rest.beforeStep(craft,air,arm || rc.armed);
             craft.step(rc,air,bf_active?&drives:nullptr);
-            if(!bf_active)requested=view(s.targetDps);
+            if(!bf_active){requested=view(s.targetDps);drives.fill(0);}
             const double contact=site.resolve(craft,start,before);
+            rest.afterStep(craft,site,contact);
             history.record(s);
             impact=std::max(impact*.988,contact);
             peak=std::max(peak,contact);
@@ -232,6 +322,12 @@ public:
         d["amps"]=s.current;d["mah"]=s.usedMah;d["soc"]=s.soc;d["ground"]=ground;
         d["hover"]=craft.hoverThrottle();d["armed"]=powered;
         d["firmware"]=bf_active;d["status"]=fc_message;
+        d["motor_limit"]=bf_active?motor_scale*100.:100.;
+        d["modes"]=0;
+        #ifdef KILN_BF
+        if(bf_active)d["modes"]=int(brain.modes & 3);
+        #endif
+        d["drive"]=view(drives);
         return d;
     }
     #include "Firmware.inc"

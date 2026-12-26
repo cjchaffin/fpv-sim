@@ -9,13 +9,13 @@
 
 > Read AGENTS.md and CONTRIBUTING.md in my fork. Inspect issue #123 as a feature request. Explain a small implementation plan, make the change on a new branch, add a regression test and show me the diff and test results. Wait for my review before pushing or opening a pull request.
 
-Replace #123 with your issue number. For an isolated radio regression on Windows with Visual Studio 2022 C++ build tools, run `./tests/radio/Run.ps1 -WorkDir C:\KilnScratch\work` in PowerShell using your own absolute local scratch directory outside the checkout.
+Replace #123 with your issue number. The [first scenery exercise](docs/Getting-Started.md#first-experiment) runs with Python alone. For an isolated radio regression on Windows with Visual Studio 2022 C++ build tools, run `./tests/radio/Run.ps1 -WorkDir $work` in PowerShell using the absolute local scratch path from [Building](docs/Building.md#build-and-check).
 
 ## Assigned team members only
 
 The public repository is [cjchaffin/fpv-sim](https://github.com/cjchaffin/fpv-sim). The integration branch is `main`. The source can be ahead of the current playable. Check [the build ledger](outputs/Build-Status.md) before assuming a feature shipped. Direct pushes require explicit write access. No one is invited automatically.
 
-## Independent agents
+### Independent agents
 
 Follow [team reporting](docs/Team-Reporting.md) when accepting a task and throughout the assignment. Send project-only summaries from your own checkout to the public dashboard branch. Keep your code on your topic branch.
 

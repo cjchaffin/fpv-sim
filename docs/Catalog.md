@@ -1,6 +1,6 @@
 # Five-inch workbench
 
-The [editable part records](../game/catalog/PartsData.gd) and [assembly rules](../game/catalog/Catalog.gd) are compiled as ordinary scripts into the Godot export. The catalog requires no network, database or scratch directory at runtime. It provides 16 slots and 47 options including point ballast. A build is a dictionary from stable slot name to stable part ID. Only the selection belongs in the save. UI display names and derived quantities can change without breaking a saved build.
+The [editable part records](../game/catalog/PartsData.gd) and [assembly rules](../game/catalog/Catalog.gd) are compiled as ordinary scripts into the Godot export. The catalog works offline. There are 16 slots and **68 options** including point ballast. Each selection uses stable part IDs, so new labels and derived values can coexist with older saves. The [0.7 additions](Component-Expansion.md) include a compact race frame, short-stack electronics, 4S power and two more cameras. See the [pilot guide](Workbench.md) for linked edits and video kits.
 
 ## Default aircraft
 
@@ -45,7 +45,11 @@ Both cataloged Tattu resistance values are estimates. All other parts are generi
 
 ## Selection rules and verification
 
-Using change() keeps video formats paired across camera, VTX and goggles. A malformed mixed selection is flagged by spec(). Checks include maximum prop size and simulated cell limits. Unknown IDs fall back by category with a warning. A current-bound combination may still fly with an advisory warning. These rules check only the modeled parameters. Real connector, mounting, electrical and protocol compatibility are outside the model.
+The assembly model checks video format, board mounts, disc clearance and simulated cell limits. Unknown IDs fall back by category with a warning. A current-bound combination may still fly with an advisory warning. Real connector, mounting, electrical and protocol compatibility are outside the model.
+
+The 0.7 integration check covered 2,137 paired edits and 56 virtual flights. The lightest launch response in the standard 43% test reached 0.507 m after 600 ms. The roll test measured 174.62 to 175.10°/s. Use [the panel runner](../tests/flight/panels.py) with `--only catalog --only expansion --only kits` to repeat the controller, geometry, accessory and linked-edit checks in disposable profiles.
+
+### Original 47 options
 
 On 26 December 2026, [catalog_checks.gd](../tests/catalog/catalog_checks.gd) passed 20,666 headless checks, including 1,026 two-part edits, selection serialization, malformed IDs, mass balance, inertia, drag and matching rules. The integrated run passed 20,773 checks using Godot 4.8 Win64, kiln.dll SHA-256 prefix 9B188D526F21BD36 and bf_flight.dll B3076166B7BF94D0. Its 35 separate virtual flights covered the base build, every single change, the matched bench pair and two combined light and heavy builds. Minimum launch height after 600 ms at 43% was 0.821 m. A half roll stick at 34% throttle produced 174.66–175.10°/s after 200 ms. The simulated launch surface was a plain pad. These tests exclude the workbench UI, input hardware and industrial scene.
 

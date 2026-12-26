@@ -56,7 +56,36 @@ static func normalize(selection: Dictionary) -> Dictionary:
 	return result
 
 
-static func change(selection: Dictionary, slot: String, id: String) -> Dictionary:
+static func _clearance(frame: Dictionary, prop: Dictionary) -> Vector2:
+	# Adjacent rotor discs and the closest front post in the prop plane.
+	# Keep post centers and radii in sync with Quad._chassis. All units mm.
+	var arm: float = frame.wheelbase_m * 1000.0 / sqrt(8.0)
+	var compact: bool = frame.wheelbase_m < 0.220
+	var post := Vector2(11.7, 55.0) if compact else Vector2(12.25, 56.4)
+	var post_radius := 1.62 if compact else 2.09
+	var radius: float = prop.prop_inches * 12.7
+	return Vector2(2.0 * (arm - radius), Vector2(arm, arm).distance_to(post) - post_radius - radius)
+
+
+static func clearance(selection: Dictionary) -> Dictionary:
+	var ids := normalize(selection)
+	var frame := _lookup("frame", ids.frame)
+	var gap := _clearance(frame, _lookup("prop", ids.prop))
+	return {"disc_gap_mm": gap.x, "post_gap_mm": gap.y, "max_prop": frame.max_prop,
+			"fc_mount_mm": _lookup("fc", ids.fc).mount_mm, "esc_mount_mm": _lookup("esc", ids.esc).mount_mm}
+
+
+static func _prop_fits(frame: Dictionary, prop: Dictionary) -> bool:
+	var gap := _clearance(frame, prop)
+	return prop.prop_inches <= frame.max_prop and gap.x > 0 and gap.y > 0
+
+
+static func _board_fits(frame: Dictionary, board: Dictionary) -> bool:
+	# Dual-pattern frames accept mixed boards via an adapter.
+	return not frame.has("mount_mm") or frame.mount_mm == board.mount_mm
+
+
+static func change(selection: Dictionary, slot: String, id: String, preferred_hd := "") -> Dictionary:
 	var result := normalize(selection)
 	var entry := _lookup(slot, id)
 	if entry.is_empty():
@@ -67,11 +96,50 @@ static func change(selection: Dictionary, slot: String, id: String) -> Dictionar
 		for linked in VIDEO:
 			if _lookup(linked, result[linked]).hd == entry.hd:
 				continue
+			if linked == "camera" and entry.hd and _lookup("camera", preferred_hd).get("hd", false):
+				result.camera = preferred_hd
+				continue
 			for candidate in _table[linked]:
 				if candidate.hd == entry.hd:
 					result[linked] = candidate.id
 					break
+	# Only an explicit edit can adapt its dependents. Do not repair unrelated
+	# conflicts while loading, comparing or changing an independent part.
+	if slot == "frame":
+		if not _prop_fits(entry, _lookup("prop", result.prop)):
+			result.prop = "tri5038" if entry.max_prop < 5.1 else "tri43"
+		if not _board_fits(entry, _lookup("fc", result.fc)):
+			result.fc = "f7_mini"
+		if not _board_fits(entry, _lookup("esc", result.esc)):
+			result.esc = "mini52"
+	if slot == "prop" and not _prop_fits(_lookup("frame", result.frame), entry):
+		result.frame = "brace235" if entry.prop_inches > 5.1 else "yard225"
+	if slot in ["esc", "fc"] and not _board_fits(_lookup("frame", result.frame), entry):
+		result.frame = "light215"
+	if slot in ["esc", "fc", "motor"] and entry.max_cells < _lookup("battery", result.battery).cells:
+		result.battery = "p4s1500"
+	if slot == "battery":
+		if entry.cells > _lookup("motor", result.motor).max_cells:
+			result.motor = "m1850"
+		if entry.cells > _lookup("esc", result.esc).max_cells:
+			result.esc = "mini52"
 	return result
+
+
+static func preview(selection: Dictionary, slot: String, id: String, preferred_hd := "") -> Dictionary:
+	# Reversible transaction for Workbench. The caller owns commit and cancel.
+	var before := normalize(selection)
+	var after := change(before, slot, id, preferred_hd)
+	var changed: Array[String] = []
+	var linked: Array[String] = []
+	for key in before:
+		if before[key] != after[key]:
+			changed.append(key)
+			if key != slot:
+				linked.append(key)
+	var assembly := spec(after)
+	return {"before": before, "after": after, "changed": changed, "linked": linked,
+			"valid": not _lookup(slot, id).is_empty(), "compatible": assembly.compatible, "warnings": assembly.warnings}
 
 
 static func _place(row: Dictionary, center: Vector3) -> Dictionary:
@@ -109,15 +177,21 @@ static func spec(selection: Dictionary) -> Dictionary:
 			compatible = false
 			warnings.append("Select a matching camera, VTX and goggle format.")
 			break
-	if p.prop.prop_inches > p.frame.max_prop:
+	if not _prop_fits(p.frame, p.prop):
 		compatible = false
 		warnings.append("Prop diameter exceeds the frame allowance.")
+	for slot in ["fc", "esc"]:
+		if not _board_fits(p.frame, p[slot]):
+			compatible = false
+			warnings.append("%s needs a %.0f mm mount on this frame." % [label(slot), p.frame.mount_mm])
 	for slot in ["motor", "esc", "fc"]:
 		if p[slot].max_cells < p.battery.cells:
 			compatible = false
 			warnings.append("%s exceeds its simulated cell limit." % label(slot))
 	if p.esc.esc_amps <= 35.0 and p.motor.kv >= 1850.0 and p.prop.pitch_inches >= 4.0:
 		warnings.append("Current limit may slow punch-outs.")
+	if p.battery.cells == 4 and p.motor.kv < 2100.0:
+		warnings.append("Lower motor speed on 4S. Try the 2550 KV winding.")
 
 	var arm: float = 0.5 * p.frame.wheelbase_m / sqrt(2.0)
 	var centers: Array[Vector3] = [
@@ -161,7 +235,8 @@ static func spec(selection: Dictionary) -> Dictionary:
 		"grams": grams, "mass_kg": grams * 0.001, "cg": cg, "inertia": inertia,
 		"drag_area": drag, "wheelbase_m": p.frame.wheelbase_m, "motor_positions": centers,
 		"placements": placements, "kv": p.motor.kv, "winding_ohm": p.motor.winding_ohm,
-		"xing_5140_fit": ids.motor == "xing2" and ids.prop == "p5140",
+		# The 24 V reference does not describe the 4S combination.
+		"xing_5140_fit": ids.motor == "xing2" and ids.prop == "p5140" and p.battery.cells == 6,
 		"rotor_inertia": spin, "prop_inches": p.prop.prop_inches,
 		"pitch_inches": p.prop.pitch_inches, "blades": p.prop.blades,
 		"cells": p.battery.cells, "capacity_mah": p.battery.capacity_mah,

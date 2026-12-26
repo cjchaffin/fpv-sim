@@ -78,6 +78,6 @@ Update outputs/Build-Status.md after each integration, release, failure that cha
 
 On resume, inspect the working tree and current agent state, reconcile the ledger and rerun a small smoke test. Recreate missing scratch from source. Avoid duplicate workers. Do not overwrite CJ's edits or remove prior builds. If a decision blocks only one feature, continue unrelated work. Ask CJ only for consequential choices, necessary permissions or pilot observations. A planned feature is never a passed test.
 
-## Beyond this run
+## Approved continuation after the six stages
 
-Expand toward 1, 2 and 4 km square districts before evaluating an 8 × 8 km region. Benchmark streaming and line density at each step. Consider a rail yard, river, city, suburbs and mountains. The eventual size, procedural coverage and presence of traffic remain open. Saved spots, rewind, ghosts and generated worlds are optional follow-ups.
+The [version roadmap](../docs/Roadmap.md) governs work after the first six stages. Finish the four-location and nine-flight releases before 0.5 flight realism and radio refinement. Continue through graphics, component customization, a connected area starting at 1 × 1 km, DVR and practice features, then final validation. Benchmark performance and line density at every size before choosing the next footprint. Keep real handling measurements separate from simulator estimates.

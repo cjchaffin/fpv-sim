@@ -4,6 +4,7 @@ const Inspect=preload("res://Inspection.gd")
 
 static func key(k,pressed):
 	var e=InputEventKey.new()
+	e.set_meta("kiln_fixture",true)
 	e.keycode=k
 	e.physical_keycode=k
 	e.pressed=pressed
@@ -19,6 +20,24 @@ static func wait_sim(g,amount):
 	var end=Time.get_ticks_msec()+2000
 	while g.state.tick<start+amount and Time.get_ticks_msec()<end:
 		await g.get_tree().process_frame
+
+static func pause_and_save(g,tag:String,bad:Array):
+	# Read the last live frame, exercise the actual pause key, then compress.
+	# Blocking the game thread on PNG output can starve the 36 ms stream.
+	var frame:Image
+	var before=g.audio_skips()
+	if not g.headless:
+		await RenderingServer.frame_post_draw
+		frame=g.get_viewport().get_texture().get_image()
+	press(KEY_ESCAPE)
+	if g.page!="pause" or g.player.playing or g.playback!=null:
+		bad.append(tag+" capture pause")
+		return
+	print("DRIVE readback ",tag," skips ",g.audio_skips()-before)
+	if frame:
+		var code=frame.save_png(g.out_dir.path_join(tag+".png"))
+		print("SHOT ",tag," ",frame.get_size()," ",code)
+		if code!=OK:bad.append(tag+" image")
 
 static func exercise(g):
 	var bad=[]
@@ -49,8 +68,7 @@ static func exercise(g):
 	if g.state.v.z>-.1 or g.state.q.x>-.03:bad.append("pitch")
 	print("Steady audio skipped ",g.playback.get_skips()-lift_start_skips," buffers at ",g.player.stream.mix_rate," Hz")
 	print("Timing ",Engine.get_process_frames()-frames," frames in ",Time.get_ticks_usec()-at," us. ",g.state.drops," drops ",g.profile)
-	await Inspect.grab(g,g.out_dir,"airborne")
-	press(KEY_ESCAPE)
+	await pause_and_save(g,"airborne",bad)
 	await g.get_tree().process_frame
 	var held=g.state.tick
 	await g.get_tree().create_timer(.1).timeout
@@ -76,10 +94,9 @@ static func exercise(g):
 	print("DRIVE reset ",reset_us," us, ",g.state.p)
 	await wait_sim(g,340)
 	print("Steady audio available ",g.playback.get_frames_available(),", skips ",g.playback.get_skips())
-	await Inspect.grab(g,g.out_dir,"reset")
 	print("DRIVE audio ",AudioServer.get_driver_name()," ",g.player.playing," skip ",g.playback.get_skips()," sent ",g.audio_frames," peak ",g.audio_peak," space ",g.playback.get_frames_available()," rejected ",g.rejected_buffers)
 	if not g.player.playing or g.audio_frames<24000 or g.audio_peak<.01 or g.rejected_buffers>0:bad.append("audio")
-	press(KEY_ESCAPE)
+	await pause_and_save(g,"reset",bad)
 	g.pilot.input="radio"
 	g.radio_active=false
 	press(KEY_R)

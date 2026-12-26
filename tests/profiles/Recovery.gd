@@ -91,10 +91,10 @@ func size_limit():
 	else:
 		expect(digest(other.file_path)==old,"oversize leaves original intact")
 
-func new_aircraft(id,controller="firmware"):
+func new_aircraft(id,controller="firmware",manifest=""):
 	g.navigate("home")
 	g.core.controller("close","",0)
-	g.saves=Profiles.new("user://"+id+".json")
+	g.saves=Profiles.new(manifest if manifest!="" else "user://"+id+".json")
 	g.saves.active().id=id
 	g.saves.active().controller=controller
 	g.pilot=g.saves.global_settings
@@ -177,8 +177,13 @@ func failed_files():
 	old=digest(file)
 	expect(DirAccess.make_dir_absolute(folder.path_join("hd.osd.new"))==OK,"block layout save")
 	g.action("options")
+	var original=g.aircraft.duplicate(true)
 	g.action("format")
-	expect(not g.fc.active and digest(file)==old,"failed layout switch preserves EEPROM")
+	expect(digest(file)==old and g.aircraft==original and g.spec.hd,"failed layout switch preserves EEPROM and original kit")
+	expect(g.fc.active and not g.copy_error.is_empty(),"failed layout switch reopens original controller")
+	expect(DirAccess.remove_absolute(folder.path_join("hd.osd.new"))==OK,"remove synthetic layout obstruction")
+	g.action("format")
+	expect(g.fc.active and not g.spec.hd,"retry after layout storage recovers")
 	g.action("format")
 	expect(g.fc.active and g.spec.hd and digest(file)==old,"reopen original layout after failed switch")
 
@@ -238,6 +243,68 @@ func acro():
 	g.action("controller")
 	expect(g.fc.active and g.aircraft.controller=="firmware" and FileAccess.file_exists(g.saves.directory().path_join(IMAGE)),"first Betaflight activation")
 	expect(not FileAccess.file_exists(file),"Acro source untouched")
+
+func acro_rates():
+	# Give Betaflight a distinct rate on the same aircraft. Use the normal
+	# manifest name inside the disposable profile so Main can reload it.
+	new_aircraft("acrorates","firmware",Profiles.FILE)
+	g.action("fc")
+	g.action("t/rate_01+")
+	g.action("t/rate_01+")
+	g.action("t/save")
+	expect(g.fc.active and g.fc.srate.x==72,"independent Betaflight baseline")
+	g.action("controller")
+	expect(not g.fc.active and g.aircraft.controller=="acro" and g.tuning.edit[0][1]==70,"Acro starts at its own rate")
+	var image=g.saves.directory().path_join(IMAGE)
+	var tune=digest(image)
+	var before=digest(Profiles.FILE)
+	var backup=digest(Profiles.FILE+".bak")
+	var temp=ProjectSettings.globalize_path(Profiles.FILE+".new")
+	expect(DirAccess.make_dir_absolute(temp)==OK,"block temporary hangar write")
+	g.action("t/rate_01+")
+	g.note=""
+	g.action("t/save")
+	expect(g.tuning.dirty and g.tuning.edit[0][1]==71,"failed Acro save keeps the draft")
+	expect(g.aircraft.rates[0]==70 and g.saves.active().rates[0]==70 and g.spec.max_dps.x==700,"failed Acro save leaves live rates alone")
+	expect("Retry" in g.note and "Revert" in g.note,"failed Acro save offers retry or revert")
+	for action in ["back","controller"]:
+		g.action(action)
+		expect(g.page=="fc" and not g.fc.active and g.aircraft.controller=="acro" and g.tuning.dirty and g.tuning.edit[0][1]==71,"failed Acro draft blocks "+action)
+	expect(before!="" and digest(Profiles.FILE)==before and digest(Profiles.FILE+".bak")==backup,"failed Acro save preserves both generations")
+	expect(DirAccess.rename_absolute(temp,temp+".detached")==OK,"unblock temporary hangar write")
+	g.action("t/save")
+	expect(not g.tuning.dirty and g.aircraft.rates[0]==71 and g.spec.max_dps.x==710,"retry applies Acro rate")
+	# Check durability before close() gets another chance to save.
+	var check=Profiles.new()
+	expect(check.restore() and check.active().controller=="acro" and check.active().rates[0]==71,"retry committed Acro rate immediately")
+	expect(tune!="" and digest(image)==tune,"Acro retry preserves Betaflight EEPROM")
+	await close()
+	setup()
+	g.action("fc")
+	expect(g.aircraft.id=="acrorates" and not g.fc.active and g.tuning.edit[0][1]==71 and g.spec.max_dps.x==710,"restart restores Acro rate")
+	g.action("controller")
+	expect(g.fc.active and g.tuning.edit[0][1]==72 and g.fc.srate.x==72 and digest(image)==tune,"restart preserves independent Betaflight tune")
+
+func readonly_rates():
+	g.navigate("home")
+	g.core.controller("close","",0)
+	var p=Profiles.new("user://readonlyrates.json")
+	write(p.file_path,'{"version":2,"unknown":"keep"}')
+	var before=digest(p.file_path)
+	p.restore()
+	g.saves=p
+	g.pilot=p.global_settings
+	g.rebuild()
+	g.action("fc")
+	expect(not p.allow_write and not g.fc.active and g.aircraft.controller=="acro","temporary read-only Acro")
+	g.action("t/rate_01+")
+	g.action("t/save")
+	expect("read only" in g.note and g.tuning.dirty and g.tuning.edit[0][1]==71,"read-only save reports retained draft")
+	expect(g.aircraft.rates[0]==70 and g.spec.max_dps.x==700 and digest(p.file_path)==before,"read-only save leaves rates and future manifest intact")
+	g.action("t/undo")
+	expect(not g.tuning.dirty and g.tuning.edit[0][1]==70,"revert restores temporary Acro rate")
+	g.action("back")
+	expect(g.page=="home" and digest(p.file_path)==before,"can leave temporary Acro after reverting")
 
 func tuned_copy():
 	new_aircraft("twobanks")
@@ -397,6 +464,8 @@ func exercise():
 	damaged()
 	followup()
 	missing()
+	await acro_rates()
+	readonly_rates()
 	expect(g.core.firmware_state().port==0,"no listener")
 	await close()
 	print("SAVE_RECOVERY ",("PASS " if failed.is_empty() else "FAIL "),passed," passed, ",failed.size()," failed")

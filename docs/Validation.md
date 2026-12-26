@@ -60,6 +60,8 @@ The [headless runner](../tests/flight/replay.gd) uses four regular schedules and
 
 **One sample per frame.** Hold the frame-start stick values until the next frame. The table shows the largest final position difference over the three builds compared with the exact input schedule.
 
+This test isolates the effect of holding a command. In live play [Main.gd](../game/Main.gd) polls the controls and advances the just-elapsed frame with that sample. The [fixture](../tests/flight/replay.gd) projects its sample forward for the scheduled frame. Their phases can differ by a frame, about 33 ms at 30 Hz. A simulated reversal time measures the model's response once the command arrives. Input-to-display latency needs a separate device test.
+
 | Simulated schedule | 5.5 s coast flight | 3 s power flight |
 |---|---:|---:|
 | 30 Hz | 0.491 m | 0.683 m |
@@ -77,6 +79,12 @@ The runner logs each segment's first accepted tick and stick values. Extending t
 **Warm resets.** Each reference process repeated both traces with resets between flights. Both repeated flights matched their first runs at every one of 25,500 additional ticks before text conversion. Final position error was zero for all six repeats.
 
 **Repeatability.** Two full runs, before and after adding the direct input check, produced byte-identical data in all 18 exact frame logs and three reference stick logs. The slowest reset of the controller and craft took 155.153 ms in the earlier pass and 135.984 ms in the final pass. Reset duration varies with host load.
+
+## 0.4.1 release check
+
+The Windows export used host SHA-256 prefix `30844C02EF82F50C`, firmware `20DB87CB98A01B54` and parts data `64A8126E53FE25A4`. Repeating the 33 processes with the exported modules passed 280,500 scheduled ticks, 10,476 exact and 10,476 held-input frame states, plus 25,500 warm reset ticks. The longest reset in this run was 109.591 ms. The same stick input yielded 213 ms to arrest the stock descent, 244 ms with point ballast and 233 ms with the larger pack.
+
+The expanded CSV export includes the three virtual controller setpoints and mechanical RPM at all four motors. The [comparison procedure](Trace-Comparison.md) defines the clock offset, independent evaluation window and handling of missing samples. Sixteen unit tests and two simulator windows spanning 1,052 timestamp pairs exercised the code, including a deliberately delayed signal and a voltage offset. No physical Blackbox recording was used.
 
 ## Historical comparison
 

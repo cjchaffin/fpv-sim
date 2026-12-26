@@ -1,13 +1,13 @@
 # Help build Kiln FPV
 
-Kiln is a five-inch freestyle flight simulator for Windows. Northbank Works is the first flying site. There are no laps or timers to beat. The useful question for a new feature is what the pilot can do, see or feel after it lands.
+Kiln is a five-inch freestyle flight simulator for Windows. [Northbank Works, Tideway Docks, Red Mesa and Meridian Plaza](Locations.md) offer 23 launch points. There are no laps or timers to beat. The useful question for a new feature is what the pilot can do, see or feel after it lands.
 
 ## Pick something to try
 
 | I want to… | Start here | Useful result |
 | --- | --- | --- |
 | Suggest a gap or trick | [Flight idea](https://github.com/cjchaffin/fpv-sim/issues/new?template=idea.md) | Name the approach, obstacle, exit and recovery space. A rough sketch of your own design helps. |
-| Test the sim | [Build guide](Building.md) and [pilot card](../tools/Flight%20card.txt) | Give the build, launch pad, aircraft, input device and shortest way to reproduce the behavior. [Report a bug](https://github.com/cjchaffin/fpv-sim/issues/new?template=bug.md). |
+| Test the sim | [Build guide](Building.md) and [pilot card](../tools/Flight%20card.txt) | Give the build, map, launch pad, aircraft, input device and shortest way to reproduce the behavior. [Report a bug](https://github.com/cjchaffin/fpv-sim/issues/new?template=bug.md). |
 | Design scenery | [First fly-through](Scenery.md) | One original structure with a clear pass and a deliberate collision. Try it with Python alone. |
 | Check handling | [Flight model](Flight.md) and [validation](Validation.md) | A repeatable maneuver and a prediction you can test. Keep estimates separate from measurements. |
 | Improve a component | [Catalog](Catalog.md) | Identify the parameter, units and public source. State which builds change and how. |

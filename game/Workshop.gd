@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Parts=preload("res://catalog/Catalog.gd")
+const Match=preload("res://aircraft/Match.gd")
 var sim
 var name_box
 var compare_index=-1
@@ -57,7 +58,9 @@ func handle_key(event):
 		KEY_ENTER,KEY_KP_ENTER:
 			if sim.spec.compatible:sim.action("launch")
 		KEY_F2:sim.action("rename")
+		KEY_P:sim.action("browse")
 		KEY_C:sim.action("compare")
+		KEY_M:sim.action("match")
 		KEY_A:sim.action("accent")
 		_:return false
 	return true
@@ -129,7 +132,7 @@ func cycle(dir):
 func recompute():
 	other=sim.saves.airframes[compare_index] if compare_index>=0 else sim.saves._stock()
 	if compare_index<0:other.name="Factory K5"
-	other_spec=Parts.spec(other.parts)
+	other_spec=Match.spec(other)
 	measured=[metrics(sim.spec),metrics(other_spec)]
 	selected_specs=[]
 	for slot in Parts.slots():
@@ -146,6 +149,7 @@ func metrics(spec):
 		["All-up weight",spec.grams,"g",0],
 		["Motor demand at hover",100.*motor,"%",2],
 		["Nominal energy",spec.cells*3.7*spec.capacity_mah*.001,"Wh",2],
+		["Starting charge",100.*spec.get("soc",1.),"%",0],
 		["Pack resistance",spec.resistance_ohm*1000.,"mΩ",1],
 		["CG behind motor center",spec.cg.z*1000.,"mm",2],
 		["CG above prop plane",spec.cg.y*1000.,"mm",2],
@@ -206,6 +210,6 @@ func comparison(d):
 			d.label(fmt%m[1]+" "+m[2],col1,base,19,d.WHITE,d.MONO,1,colwidth)
 			d.label(fmt%v+" "+m[2],col2,base,19,d.WHITE,d.MONO,1,colwidth)
 			d.label((("+" if delta>0 else "")+fmt%delta+" "+m[2]) if changed else "—",d.w-73,base,19,d.LIME if changed else d.MUTED,d.MONO,2)
-	d.label("Estimates assume a fresh pack in still air. Hover demand is the motor command before flight-controller mixing.",x,d.h-59,19,d.MUTED,d.BODY,0,width-262)
+	d.label("Hover estimates use each pack’s starting charge and still air. Mixing and motor limits can change the actual command.",x,d.h-59,19,d.MUTED,d.BODY,0,width-262)
 	d.button(d.w-309,d.h-99,243,55,"back","Workbench",true)
 	d.label("←  →   Reference build      /      Tab   Switch view",x,d.h-18,15,d.MUTED,d.MONO)

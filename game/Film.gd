@@ -25,6 +25,11 @@ func capture(sim):
 	if not Setup.new().isolated(sim) or not sim.fc.active or sim.pilot.launches!=0 or sim.saves.airframes.size()!=1:
 		finish(sim,"Use a new isolated pilot folder and a firmware build.")
 		return
+	var indices=["--tower","--dispatch","--stunt","--reach","--harbour","--north","--south"].filter(func(key):return key in sim.args)
+	var wrong_map=(("--reach" in sim.args or "--harbour" in sim.args or "--north" in sim.args or "--south" in sim.args) and sim.World.KEYS[sim.location]!="Estuary") or ("--stunt" in sim.args and sim.location==0)
+	if indices.size()>1 or wrong_map or (sim.location!=0 and ("--tower" in sim.args or "--dispatch" in sim.args)):
+		finish(sim,"Choose a single line available at the selected location.")
+		return
 	var folder=sim.out_dir.path_join("frames")
 	if DirAccess.make_dir_absolute(folder)!=OK:
 		finish(sim,"Pass a fresh output folder.")
@@ -35,7 +40,10 @@ func capture(sim):
 		finish(sim,"Could not write review files.")
 		return
 	csv.store_line("frame,tick_ms,x,y,z,speed_mps,omega_dps,interference,mean_luma,white_ratio,black_ratio,rpm0,rpm1,rpm2,rpm3,peak")
-	var i=2 if "--dispatch" in sim.args else (1 if "--tower" in sim.args else 0)
+	var i=2 if "--dispatch" in sim.args or "--reach" in sim.args else (1 if "--tower" in sim.args or "--stunt" in sim.args else 0)
+	if "--harbour" in sim.args:i=3
+	if "--north" in sim.args:i=4
+	if "--south" in sim.args:i=5
 	if "--ultra" in sim.args:sim.pilot.quality=2
 	sim.pilot.limit=0
 	sim.apply_display()
@@ -47,14 +55,30 @@ func capture(sim):
 	sim.demo.clean="--clean-view" in sim.args
 	sim.pilot.osd="--no-osd" not in sim.args
 	sim.glyphs.visible=sim.pilot.osd
-	sim.pilot.video_fx="--clear-link" not in sim.args
+	# Match a normal demonstration. Make the obstruction preview opt-in.
+	sim.pilot.video_fx="--signal-fx" in sim.args and "--clear-link" not in sim.args
+	# Paired motion review uses the same stock camera pose and physics.
+	# A display override never changes the airframe or the demo EEPROM.
+	var sensors=["--sensor-hd","--sensor-sd"].filter(func(k):return k in sim.args)
+	if sensors.size()>1:
+		finish(sim,"Choose one sensor for motion review.")
+		return
+	if sensors.size()==1:
+		sim.spec.hd=sensors[0]=="--sensor-hd"
+		sim.pilot.osd=false
+		sim.glyphs.hide()
+		sim.deck.hide()
+		sim.pilot.video_fx=true
+		sim.feed.forced_loss=0.
+		print("FILM_SENSOR ",sensors[0]," sky ",sim.light_setting())
 	sim.pilot_view()
 	sim.render_flight(0.,0,0)
 	sim.deck.queue_redraw()
 	for n in 12:await sim.get_tree().process_frame
 	var total=roundi(sim.demo.run.DURATION_MS*FPS*.001)
 	if "--sample-film" in sim.args:total=mini(total,90)
-	print("FILM_START ",sim.demo.NAMES[i]," frames ",total," fps ",FPS," mix ",AUDIO," quality ",sim.pilot.quality)
+	var title=sim.demo.NAMES[i] if sim.location==0 else sim.demo.run.title
+	print("FILM_START ",title," frames ",total," fps ",FPS," mix ",AUDIO," quality ",sim.pilot.quality)
 	for n in total:
 		await sim.get_tree().process_frame
 		await RenderingServer.frame_post_draw

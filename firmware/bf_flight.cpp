@@ -19,7 +19,6 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
@@ -31,9 +30,11 @@ void sim_read_telemetry(bf_output *);
 void sim_read_rates(unsigned index, bf_settings *);
 int sim_max_cell_voltage(void);
 void sim_disarm(void);
+void sim_select_level_mode(int mode);
 void sim_reset_tpa_fade(void);
 void sim_reset_takeoff_guard(void);
 void sim_reset_throttle_filter(void);
+void sim_reset_stick_filters(void);
 int sim_layout_size(void);
 void sim_get_layout(void *);
 void sim_put_layout(const void *);
@@ -41,6 +42,19 @@ uint8_t *sim_eeprom(void);
 int sim_eeprom_size(void);
 bool sim_eeprom_valid(void);
 }
+
+#if defined(KILN_EXPERIMENTAL_STATIC_CLEANUP)
+// Experimental final unload only. This exact MinGW package statically links
+// its private libstdc++ with a dynamically allocated exception reserve.
+// The cleanup symbol is specific to this toolchain, not a portable ABI.
+#if !defined(__MINGW64__) || !defined(__SEH__) || defined(__clang__) || \
+    __GNUC__ != 16 || __GNUC_MINOR__ != 2 || __GNUC_PATCHLEVEL__ != 0 || \
+    __MINGW64_VERSION_MAJOR != 14 || __MINGW64_VERSION_MINOR != 0 || \
+    __GLIBCXX__ != 20260807 || _GLIBCXX_RELEASE != 16 || __GXX_ABI_VERSION != 1021
+#error Requalify the private runtime cleanup for this toolchain before enabling it.
+#endif
+namespace __gnu_cxx { void __freeres() noexcept; }
+#endif
 
 namespace {
 namespace fs = std::filesystem;
@@ -57,13 +71,25 @@ struct Controller {
     SimITL::SimState sim{};
     fs::path dir;
     Bytes image;
+    // A recovery must still belong to the same on-disk generation. Never
+    // substitute bytes from a subsequent open or a failed pending save.
+    Bytes committed;
     bool pending = false;
+    bool writeFailed = false;
+    bool firstSave = false;
     std::string error, reason;
 };
-// No thread join in a DLL static destructor under the Windows loader lock.
-// bf_close joins and releases all live services before a normal unload.
+// The C API has a single simulation thread. Avoid a function-local C++
+// initialization guard and never destroy a controller under the loader lock.
+// Only the owner touches the instance. An accidental shutdown from another
+// thread can check the published owner without dereferencing the controller.
+Controller *instance = nullptr;
+std::atomic<DWORD> owner{0};
 Controller &controller() {
-    static auto *instance = new Controller;
+    if (!instance) {
+        instance = new Controller;
+        owner.store(GetCurrentThreadId());
+    }
     return *instance;
 }
 int fail(int code, const char *why) {
@@ -77,23 +103,54 @@ void reportTo(char *out, uint32_t n, const std::string &text) {
     std::memcpy(out, text.data(), count);
     out[count] = 0;
 }
+// Keep Windows paths wide all the way to the exact, fixed-size read.
+// Narrow path conversions and standard streams can hold per-thread resources
+// until the simulation thread exits, well beyond the lifetime of this DLL.
 bool readBytes(const fs::path &file, Bytes &out, size_t n) {
-    std::ifstream in(file, std::ios::binary | std::ios::ate);
-    if (!in || in.tellg() != std::streamoff(n)) return false;
+    if (n > MAXDWORD) return false;
     out.resize(n);
-    in.seekg(0);
-    return bool(in.read(reinterpret_cast<char *>(out.data()), std::streamsize(n)));
-}
-bool saveBytes(const fs::path &file, const Bytes &b) {
-    const auto next = file.wstring() + L".new";
-    HANDLE h = CreateFileW(next.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+    HANDLE h = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    DWORD got = 0;
+    const bool ok = GetFileSizeEx(h, &size) && size.QuadPart == static_cast<LONGLONG>(n) &&
+                    ReadFile(h, out.data(), static_cast<DWORD>(n), &got, nullptr) && got == n;
+    CloseHandle(h);
+    return ok;
+}
+bool saveBytes(const fs::path &file, const Bytes &b, bool replace = true,
+               const Bytes *expected = nullptr) {
+    const auto next = file.wstring() + L".new";
+    // A leftover staging file might be the only recoverable copy.
+    // Create a new file exclusively, and act only on that open handle.
+    const auto destination = file.wstring();
+    const size_t nameBytes = destination.size() * sizeof(wchar_t);
+    std::vector<unsigned char> storage(sizeof(FILE_RENAME_INFO) + nameBytes, 0);
+    auto *rename = reinterpret_cast<FILE_RENAME_INFO *>(storage.data());
+    rename->ReplaceIfExists = replace;
+    rename->FileNameLength = static_cast<DWORD>(nameBytes);
+    std::memcpy(rename->FileName, destination.data(), nameBytes);
+    Bytes observed;
+    if (expected) observed.resize(expected->size());
+    HANDLE h = CreateFileW(next.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD n = 0;
     const bool wrote = WriteFile(h, b.data(), DWORD(b.size()), &n, nullptr) &&
                        n == b.size() && FlushFileBuffers(h);
+    // Keep the hangar lock for the entire session. Recheck after flushing,
+    // including on every retry following a blocked close or layout change.
+    const bool matches = !expected || (readBytes(file, observed, expected->size()) &&
+                                       observed == *expected);
+    const bool moved = wrote && matches &&
+        SetFileInformationByHandle(h, FileRenameInfo, rename, static_cast<DWORD>(storage.size()));
+    if (!moved) {
+        FILE_DISPOSITION_INFO discard{TRUE};
+        SetFileInformationByHandle(h, FileDispositionInfo, &discard, sizeof(discard));
+    }
     CloseHandle(h);
-    return wrote && MoveFileExW(next.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    return moved;
 }
 bool validImage(const Bytes &image) {
     if (image.size() != size_t(sim_eeprom_size())) return false;
@@ -117,9 +174,16 @@ bool validImage(const Bytes &image) {
 int flush() {
     auto &c = controller();
     if (!c.pending) return BF_OK;
-    if (!validImage(c.image) || (!c.demo && !saveBytes(c.dir / "controller.eeprom", c.image)))
+    c.writeFailed = false;
+    if (!validImage(c.image))
+        return fail(BF_IO, "Invalid virtual controller image. Previous file preserved.");
+    if (!c.demo && !saveBytes(c.dir / L"controller.eeprom", c.image, !c.firstSave,
+                              c.firstSave ? nullptr : &c.committed)) {
+        c.writeFailed = true;
         return fail(BF_IO, "Could not commit the virtual controller image. Previous file preserved.");
-    c.pending = false;
+    }
+    if (!c.demo) c.committed = c.image;
+    c.pending = c.firstSave = false;
     return BF_OK;
 }
 bool runCli(const std::string &script) {
@@ -157,7 +221,7 @@ std::string defaultLayout(bool hd) {
     return s;
 }
 fs::path layoutPath(bool hd) {
-    return controller().dir / (hd ? "hd.osd" : "analog.osd");
+    return controller().dir / (hd ? L"hd.osd" : L"analog.osd");
 }
 bool switchLayout(bool hd, bool fresh) {
     bf_settings current{};
@@ -166,15 +230,20 @@ bool switchLayout(bool hd, bool fresh) {
     Bytes positions(sim_layout_size());
     bool found = false;
     if (!fresh) {
-        sim_get_layout(positions.data());
-        if (!saveBytes(layoutPath(current.hd != 0), positions)) {
-            controller().error = "Could not save previous OSD layout.";
-            return false;
-        }
+        // Validate the incoming bank before changing its partner.
         const auto file = layoutPath(hd);
         found = fs::exists(file);
         if (found && !readBytes(file, positions, sim_layout_size())) {
             controller().error = "Stored OSD layout is damaged. Left unchanged.";
+            return false;
+        }
+        Bytes outgoing(positions.size()), prior;
+        sim_get_layout(outgoing.data());
+        const auto previous = layoutPath(current.hd != 0);
+        const bool exists = fs::exists(previous);
+        if ((exists && !readBytes(previous, prior, outgoing.size())) ||
+            !saveBytes(previous, outgoing, exists, exists ? &prior : nullptr)) {
+            controller().error = "Could not save previous OSD layout.";
             return false;
         }
     }
@@ -257,6 +326,11 @@ void settle() {
     // count above the cold value, changing rounding during long replays.
     for (; k < 64; ++k) simulate(rest);
     sim_reset_throttle_filter();
+    // An in-process reboot can carry the previous stick movement into the
+    // feedforward average. Re-prime only after the old samples have drained,
+    // leaving the last 400 ms of the existing boot interval at neutral.
+    for (; k < 4000; ++k) simulate(rest);
+    sim_reset_stick_filters();
     for (; k < 10000 && (k < 4400 || bfb_settling()); ++k) simulate(rest);
     for (; k % 4; ++k) simulate(rest);
     if (bfb_is_armed()) sim_disarm();
@@ -316,6 +390,8 @@ int bf_open(const char *profile, int hd) try {
     auto &c = controller();
     c.error.clear();
     if (!profile || !*profile || (hd != 0 && hd != 1)) return fail(BF_INVALID, "Profile path or layout invalid.");
+    if (!c.active && c.pending)
+        return fail(BF_IO, "The previous virtual controller still has unsaved settings.");
     const bool demo = std::strcmp(profile, ":demo:") == 0;
     if (c.active && (bfb_is_armed() || c.listener)) return fail(BF_BUSY, "Disarm and close Configurator before switching.");
     if (demo && c.active && c.pending) return fail(BF_BUSY, "Close the current controller before a demo.");
@@ -324,11 +400,18 @@ int bf_open(const char *profile, int hd) try {
     bool fresh = true;
     Bytes image(sim_eeprom_size(), 0);
     if (!demo) {
-        dir = fs::u8path(profile);
+        // Reject malformed UTF-8 before creating a directory or opening any file.
+        const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, profile, -1, nullptr, 0);
+        if (count <= 1) return fail(BF_INVALID, "Invalid profile encoding.");
+        std::wstring wide(size_t(count), L'\0');
+        if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, profile, -1, wide.data(), count) != count)
+            return fail(BF_INVALID, "Invalid profile encoding.");
+        wide.pop_back();
+        dir = fs::path(std::move(wide));
         if (!dir.is_absolute() || dir.native().rfind(L"\\\\", 0) == 0)
             return fail(BF_INVALID, "A local absolute profile directory is required.");
         fs::create_directories(dir);
-        const auto file = dir / "controller.eeprom";
+        const auto file = dir / L"controller.eeprom";
         fresh = !fs::exists(file);
         if (!fresh && (!readBytes(file, image, sim_eeprom_size()) || !validImage(image)))
             return fail(BF_IO, "Virtual controller file is invalid. It has not been overwritten.");
@@ -337,8 +420,10 @@ int bf_open(const char *profile, int hd) try {
     c.active = false;
     c.demo = demo;
     c.dir = std::move(dir);
+    c.committed = fresh ? Bytes{} : image;
     c.image = std::move(image);
-    c.pending = false;
+    c.firstSave = fresh;
+    c.pending = c.writeFailed = false;
     bfb_ws_set_enabled(0);
     hw::resetRcData();
     hw::init();
@@ -361,8 +446,15 @@ int bf_open(const char *profile, int hd) try {
 } catch (...) { return fail(BF_IO, "Could not open virtual controller profile."); }
 
 void bf_close() {
+    const auto id = owner.load();
+    if (id && id != GetCurrentThreadId()) return;
     auto &c = controller();
-    if (!c.active) return;
+    if (!c.active) {
+        // The same owner may retry only a previously failed write to the
+        // original locked profile. Never commit an incomplete setup.
+        if (c.writeFailed) flush();
+        return;
+    }
     stopListener();
     sim_disarm();
     flush();
@@ -371,6 +463,39 @@ void bf_close() {
         c.image.clear();
         c.pending = c.demo = false;
     }
+}
+
+int bf_can_reload() {
+#if defined(KILN_EXPERIMENTAL_STATIC_CLEANUP)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+int bf_shutdown() {
+    const auto id = owner.load();
+    if (id && id != GetCurrentThreadId()) return BF_BUSY;
+    if (instance) {
+        if (instance->active || instance->listener || instance->sockets || instance->servicing.load())
+            return BF_BUSY;
+        // bf_close has no return value. Preserve an uncommitted image even
+        // when the last atomic write failed during the first open.
+        if (instance->pending) return BF_IO;
+        delete instance;
+        instance = nullptr;
+    }
+#if defined(KILN_EXPERIMENTAL_STATIC_CLEANUP)
+    // The sole owner is about to release this image. Never run from a DLL
+    // destructor, an ordinary close, or with any library callbacks in flight.
+    static bool released = false;
+    if (!released) {
+        released = true;
+        __gnu_cxx::__freeres();
+    }
+#endif
+    owner.store(0);
+    return BF_OK;
 }
 
 int bf_reset() {
@@ -401,6 +526,25 @@ int bf_step(const bf_input *in, bf_output *out) {
     if (c.pending && flush() != BF_OK) { *out = {}; return BF_IO; }
     return BF_OK;
 }
+
+int bf_step_mode(const bf_input *in, bf_output *out, int mode) {
+    if (out) *out = {};
+    if (!in || !out || (in->arm != 0 && in->arm != 1) ||
+        mode < BF_MODE_ACRO || mode > BF_MODE_HORIZON)
+        return fail(BF_INVALID, "Expected virtual flight inputs and Acro, Angle or Horizon.");
+    const auto &c = controller();
+    if (!c.active) return fail(BF_OFFLINE, "No open virtual controller.");
+    if (c.demo || c.listener) return fail(BF_BUSY, "Virtual switch unavailable during demo or Configurator.");
+    if (!in->arm) return bf_step(in, out);
+    // Serialize with the rest of the simulation API. A regular step must
+    // never inherit this request, including on a failed persistence check.
+    struct Scope {
+        explicit Scope(int selected) { sim_select_level_mode(selected); }
+        ~Scope() { sim_select_level_mode(-1); }
+    } selected(mode);
+    return bf_step(in, out);
+}
+
 int bf_get_settings(bf_settings *out) {
     if (!out) return fail(BF_INVALID, "Missing settings destination.");
     *out = {};
@@ -494,7 +638,7 @@ int bf_apply(const char *text, char *report, uint32_t capacity) try {
     const auto result = ok && validImage(c.image) ? flush() : BF_REJECTED;
     if (result != BF_OK) {
         c.image = prior;
-        c.pending = false;
+        c.pending = c.writeFailed = false;
         if (c.error.empty()) c.error = "Virtual controller rejected the settings.";
         reportTo(report, capacity, "Import rolled back. " + c.error);
         bfb_reboot();

@@ -216,6 +216,38 @@ func other_locations(sim):
 				return
 			var tick=sim.state.tick
 			expect(sim.demo.run.PAD==route.PAD and sim.Delay.title(sim.demo,sim.demo.run)==route.title,key+" correct line")
+			expect(tick==sim.Delay.CATCHES.get(route.PAD,-1),key+" authored replay moment")
+			if route.PAD=="Estuary/foundry":
+				expect(tick==21553 and sim.inspection.distance(35)>.48,"Quay circuit first turn")
+			if route.PAD=="Estuary/loft":
+				expect(tick==10900 and sim.inspection.angle(35)>10. and sim.inspection.distance(35)>.9,"Fan sprint reversal")
+			if route.PAD=="Estuary/beacon":
+				expect(tick==50400 and sim.state.p.z>430. and absf(sim.inspection.angle(35)-10.845)<.02 and absf(sim.inspection.distance(35)-.54437)<.002,"Beacon reach south turn")
+			if route.PAD=="Estuary/drydock":
+				expect(tick==76500 and sim.state.p.z< -900. and absf(sim.inspection.angle(35)-10.802)<.02 and absf(sim.inspection.distance(35)-.536)<.002,"Harbour run pier turn")
+			if route.PAD=="Estuary/airfield":
+				expect(tick==157300 and sim.state.p.z< -1900. and absf(sim.inspection.angle(35)-10.466)<.02 and absf(sim.inspection.distance(35)-.41963)<.002,"North passage turnaround")
+			if route.PAD=="Estuary/gardens":
+				expect(tick==158400 and sim.state.p.z>1900. and absf(sim.inspection.angle(35)-7.594)<.02 and absf(sim.inspection.distance(35)-.290)<.002,"South passage turnaround")
+			if route.PAD=="Violet/prism":
+				expect(tick==8900,"Prism pass at the avenue crossing")
+			if route.PAD=="Violet/spire":
+				expect(tick==10260 and sim.inspection.angle(35)>10. and sim.inspection.distance(35)>.9,"Violet catch in motion")
+				print("DELAY_NEON ",tick," ms 35 ms ",sim.inspection.distance(35)," m ",sim.inspection.angle(35)," deg")
+				var observer=sim.camera.global_transform
+				for sample in [[15,.42,5.0],[55,1.57,17.9]]:
+					var ms=sample[0]
+					sim.inspection.press("age/"+str(ms))
+					var count=0
+					for part in sim.inspection.models[1].get_children():
+						if part is MultiMeshInstance3D:
+							count+=1
+							expect(part.multimesh.mesh!=null and part.multimesh.instance_count==8 and part.material_override!=null,"valid pose outline")
+					expect(count==7,"outline all seven populated meshes on the stock quad")
+					expect(sim.inspection.age==ms and sim.state.tick==tick and sim.camera.global_transform.is_equal_approx(observer),"same Neon chute observer at %d ms"%ms)
+					expect(absf(sim.inspection.distance(ms)-sample[1])<.006 and absf(sim.inspection.angle(ms)-sample[2])<.06,"Neon chute measurements at %d ms"%ms)
+					await shot(sim,"Violet-catch-"+str(ms))
+				sim.inspection.press("age/35")
 			expect(sim.demo.paused and tick>120 and tick<route.DURATION_MS and sim.state.contacts==0 and sim.state.drops==0,key+" stopped in flight")
 			expect(sim.inspection.age==35 and sim.state.camera_lag==0 and sim.state.control_lag==0,key+" undelayed recording")
 			await shot(sim,key+"-"+str(sim.demo.index))
@@ -235,10 +267,26 @@ func other_locations(sim):
 	sim.select_location(0)
 	sim.navigate("delay")
 
+func finish(sim):
+	sim.set_process(false)
+	sim.set_process_input(false)
+	# Returning from inspection may already have cleared sim.playback.
+	# The stream stays alive until the mixer also retires older voices.
+	var stream_id=sim.player.stream.get_instance_id() if sim.player.stream else 0
+	sim._stop_sound()
+	sim.player.stream=null
+	if stream_id:
+		var deadline=Time.get_ticks_msec()+500
+		while is_instance_id_valid(stream_id) and Time.get_ticks_msec()<deadline:
+			await sim.get_tree().process_frame
+		expect(not is_instance_id_valid(stream_id),"released latency mixer queue")
+	print("KILN_DELAY ",checks," checks ",("PASS" if failures.is_empty() else "FAIL"))
+	end(sim)
+
 func run(sim):
 	if not sim.fc.active or sim.saves.airframes.size()!=1:
 		expect(false,"new isolated firmware profile required")
-		end(sim)
+		await finish(sim)
 		return
 	sim.set_process(false)
 	expect(not sim.pilot.latency and sim.spec.camera_lag==0 and sim.spec.control_lag==0,"opt in")
@@ -330,7 +378,7 @@ func run(sim):
 		hit(sim,"delay/watch/"+cue[0])
 		if not sim.inspection:
 			expect(false,"stock preview opened")
-			end(sim)
+			await finish(sim)
 			return
 		var view=sim.inspection
 		var tick=sim.state.tick
@@ -380,5 +428,4 @@ func run(sim):
 	await other_locations(sim)
 	await replay(sim)
 	await free_flight(sim)
-	print("KILN_DELAY ",checks," checks ",("PASS" if failures.is_empty() else "FAIL"))
-	end(sim)
+	await finish(sim)

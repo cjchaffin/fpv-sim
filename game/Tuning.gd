@@ -20,15 +20,28 @@ set unsupported_example = 1
 save
 """
 const PER_PAGE=12
+const TABS=["setup","receiver","rates","pid","modes","motors","osd","battery","import","app"]
+const Presets=preload("res://aircraft/Presets.gd")
+var setup_view=preload("res://aircraft/SetupView.gd").new()
+var gains=preload("res://aircraft/GainEditor.gd").new()
+var modes=preload("res://aircraft/ModesView.gd").new()
+var motors=preload("res://aircraft/MotorView.gd").new()
+var layout=preload("res://aircraft/OsdEditor.gd").new()
+var power=preload("res://aircraft/PowerView.gd").new()
+var saved_rate=-1
+var saved_pid=-1
+var aircraft_id=""
 var sim
 var tab="rates"
 var family=3
 var edit=[]
 var dirty=false
-var warn=350
-var volts=2081
-var draft_xy=Vector2i.ZERO
-var preview_rect=Rect2()
+var preview_rect:Rect2:
+	get:return layout.preview_rect
+var draft_xy:Vector2i:
+	get:return layout.draft_xy
+var warn:int:
+	get:return power.warn
 var texture
 var pack_voltage=0.
 var since_draw=0.
@@ -58,26 +71,27 @@ func snapshot():
 	edit=[]
 	for i in 3:
 		edit.append([fc.rc_rate[i],fc.srate[i],fc.expo[i]] if fc.active else [a.center[i],a.rates[i],a.expo[i]])
-	if fc.active:
-		warn=fc.warn
-		volts=fc.vbat_pos
-		draft_xy=Vector2i((volts&31)|((volts>>5)&32),(volts>>5)&31)
-	else:
-		warn=0
-		volts=0
-		draft_xy=Vector2i.ZERO
+	aircraft_id=a.id
+	saved_rate=fc.get("rate_profile",-1) if fc.active else -1
+	saved_pid=fc.get("pid_profile",-1) if fc.active else -1
+	gains.snapshot(fc)
+	power.snapshot(fc,a)
+	layout.snapshot(fc,sim.spec.get("hd",true))
+	motors.snapshot(fc,a)
+	modes.snapshot(fc,a)
 	dirty=false
 	since_draw=1.
 
 func _clear_controller_view():
 	discard()
 	sim.deck.targets.clear()
-	preview_rect=Rect2()
+	layout.release()
 	texture=null
 	pack_voltage=0.
 	last_error=""
 
 func enter():
+	setup_view.close()
 	_clear_controller_view()
 	tab="rates"
 	snapshot()
@@ -90,6 +104,9 @@ func stop_link():
 		snapshot()
 
 func leave():
+	setup_view.close()
+	layout.release()
+	motors.close()
 	stop_link()
 	discard()
 	texture=null
@@ -105,6 +122,9 @@ func discard():
 	waiting=false
 
 func poll(dt):
+	if tab=="setup":setup_view.step(dt)
+	if tab in ["receiver","modes"] and sim.active_window:
+		sim.rx=sim.core.receiver("","",0)
 	if app and sim.fc.port>0:app.poll()
 	if not sim.fc.active:return
 	sim.core.tick(clampf(dt,.0,.1),Vector4.ZERO,false,true)
@@ -130,15 +150,19 @@ func can_leave() -> bool:
 	return true
 
 func change_tab(next) -> bool:
+	if next not in TABS or (not sim.fc.active and next!="rates"):return false
 	if next!=tab:
 		if not can_leave():return false
+		setup_view.close()
+		motors.close()
 		sim.deck.targets.clear()
-		preview_rect=Rect2()
+		layout.release()
 		stop_link()
 		discard()
 		snapshot()
 		last_error=""
 		tab=next
+		if tab=="setup":setup_view.open(sim)
 	return true
 
 func start_link():
@@ -286,44 +310,146 @@ func tune_script():
 			if edit[i][j]!=old:lines.append("set %s = %d"%[key,edit[i][j]])
 	return "\n".join(lines)
 
-func save():
-	if not dirty or sim.fc.port:return
+func _save_error(controller_saved=false):
+	# Keep recovery instructions on the page after the short notice fades.
+	if not sim.saves.allow_write:last_error=sim.saves.warning
+	if controller_saved:sim.notify("Controller saved. Could not update the hangar.")
+	elif sim.saves.allow_write:sim.notify("Could not save settings. Retry Save or choose Revert.")
+	else:sim.notify("Hangar is read only. Revert to leave.")
+
+func change_profile(pid:bool,delta:int):
+	if not sim.fc.active or sim.fc.port or tab not in ["rates","pid"]:return
+	if not can_leave():return
+	if not sim.saves.allow_write:
+		_save_error()
+		return
+	var key="pid_profile" if pid else "rate_profile"
+	var command="profile" if pid else "rateprofile"
+	var index=posmod(int(sim.fc[key])+delta,4)
+	var result=sim.core.controller("apply","%s %d"%[command,index],0)
+	if not result.ok or not result.active:
+		sim.notify(result.status)
+		return
+	sim.fc=result
+	snapshot()
+	if result[key]!=index:
+		last_error="The controller changed profiles unexpectedly. Check the active profile."
+		return
+	sim.note=""
 	last_error=""
+
+func _script() -> String:
+	match tab:
+		"rates":return tune_script()
+		"pid":return gains.script()
+		"osd":return layout.script()
+		"motors":return motors.script()
+		"battery":return power.script()
+	return ""
+
+func _verified(fc) -> bool:
+	if not fc.active or fc.pid_profile!=saved_pid or fc.rate_profile!=saved_rate:return false
+	match tab:
+		"rates":
+			for i in 3:
+				if edit[i]!=[fc.rc_rate[i],fc.srate[i],fc.expo[i]]:return false
+			return true
+		"pid":return gains.matches(fc)
+		"osd":return layout.matches(fc)
+		"battery":return power.matches(fc)
+		"motors":return motors.matches(fc)
+		"modes":return modes.available
+	return false
+
+func save():
+	if sim.page!="fc" or not dirty or sim.fc.port or aircraft_id!=sim.aircraft.id:return
+	last_error=""
+	if not sim.saves.allow_write:
+		_save_error()
+		return
 	if sim.fc.active:
-		var script=tune_script() if tab=="rates" else "set osd_vbat_pos = %d\nset vbat_warning_cell_voltage = %d"%[volts,warn]
-		if script!="":
+		if tab not in ["rates","pid","motors","modes","osd","battery"]:return
+		if sim.fc.pid_profile!=saved_pid or sim.fc.rate_profile!=saved_rate:
+			last_error="The active profile changed. Revert before editing."
+			return
+		var script=_script()
+		if not script.is_empty():
 			var result=sim.core.controller("apply",script,0)
-			if not result.ok:
+			if not result.ok or not result.active:
 				sim.notify(result.status)
 				return
 			sim.fc=result
+		if not _verified(sim.fc):
+			last_error="The virtual controller did not confirm the requested values. Revert to inspect."
+			return
+		# Firmware writes and the hangar manifest are separate transactions.
+		# Never publish a new pack or output limit after a failed hangar write.
+		var changed={}
+		if tab=="battery" and power.pack_dirty:changed.match_data=power.match_data.duplicate()
+		if tab=="motors" and sim.aircraft.motor_limit!=motors.limit:changed.motor_limit=motors.limit
+		if tab=="modes":changed.mode_ranges=modes.ranges.duplicate()
+		var old={}
+		for key in changed:
+			old[key]=sim.aircraft[key]
+			sim.aircraft[key]=changed[key]
+		if not sim.saves.store():
+			for key in old:sim.aircraft[key]=old[key]
+			_save_error(not script.is_empty())
+			return
+		if not changed.is_empty():sim.rebuild()
 	else:
+		if tab!="rates":return
+		# Local rates and the aircraft live in the same JSON. Keep both
+		# the old live rates and the draft available until it is durable.
+		var old_center=sim.aircraft.center.duplicate()
+		var old_rates=sim.aircraft.rates.duplicate()
+		var old_expo=sim.aircraft.expo.duplicate()
 		for i in 3:
 			sim.aircraft.center[i]=edit[i][0]
 			sim.aircraft.rates[i]=edit[i][1]
 			sim.aircraft.expo[i]=edit[i][2]
+		if not sim.saves.store():
+			sim.aircraft.center=old_center
+			sim.aircraft.rates=old_rates
+			sim.aircraft.expo=old_expo
+			_save_error()
+			return
 		sim.rebuild()
 	snapshot()
 	sim.notify("Saved to "+sim.aircraft.name+".")
 
 func canvas():
-	return Vector2i(53,20) if sim.spec.hd else Vector2i(30,16)
+	return layout.canvas(sim.spec.hd)
 
-func move_voltage(pos):
-	if tab!="osd" or not sim.fc.active or not preview_rect.has_point(pos):return
-	var relative=(pos-preview_rect.position)/preview_rect.size
-	var dims=canvas()
-	draft_xy=Vector2i(relative*Vector2(dims)).clampi(0,100)
-	draft_xy.x=mini(draft_xy.x,dims.x-7)
-	draft_xy.y=mini(draft_xy.y,dims.y-1)
-	volts=(volts&0xf800)|2048|(draft_xy.x&31)|((draft_xy.x&32)<<5)|(draft_xy.y<<5)
-	dirty=true
+func move_voltage(pos,first=false):
+	if tab=="osd" and sim.fc.active and layout.move(pos,first):dirty=layout.dirty
 
 func press(id):
-	if id in ["rates","osd","import","app"]:
+	if id in TABS:
 		change_tab(id)
 		return
-	if id.begins_with("rate_"):
+	if id=="rx/setup" and tab in ["receiver","modes"] and can_leave():
+		sim.open_menu("radio")
+		return
+	if id.begins_with("profile/"):
+		if id in ["profile/pid+","profile/pid-","profile/rates+","profile/rates-"]:
+			change_profile(id.begins_with("profile/pid"),1 if id.ends_with("+") else -1)
+		return
+	if tab=="setup" and id.begins_with("setup/"):
+		setup_view.press(id.trim_prefix("setup/"))
+		return
+	if tab=="import" and id.begins_with("preset/"):
+		var preset=id.trim_prefix("preset/")
+		var text=Presets.script(preset,sim.fc)
+		if text!="":preview(text,Presets.title(preset))
+		return
+	if sim.fc.active and not sim.fc.port:
+		var control={"pid":["gain/",gains],"motors":["motor/",motors],"battery":["power/",power],"osd":["layout/",layout],"modes":["mode/",modes]}.get(tab)
+		if control and id.begins_with(control[0]):
+			control[1].press(id.trim_prefix(control[0]))
+			dirty=control[1].dirty
+			return
+	if tab=="rates" and family in [0,3] and id.length()==8 and id.begins_with("rate_") and id[5] in ["0","1","2"] and id[6] in ["0","1","2"] and id[7] in ["+","-"]:
 		var i=id[5].to_int()
 		var j=id[6].to_int()
 		var limits=[200,200,100] if family==3 else [255,100,100]
@@ -334,7 +460,10 @@ func press(id):
 		return
 	match id:
 		"save":save()
-		"undo":snapshot()
+		"undo":
+			last_error=""
+			snapshot()
+			sim.note=""
 		"plug":start_link()
 		"launch":sim.deck.glass.open_window(sim)
 		"discard":
@@ -350,12 +479,8 @@ func press(id):
 			report_index=clampi(report_index+(-1 if id=="prev" else 1),0,maxi(0,ceili(float(report.size())/PER_PAGE)-1))
 		"importcopy":apply_copy()
 		"volts":
-			volts^=2048
-			dirty=true
-		"pos":move_voltage(sim.deck.pointer)
-		"warn-","warn+":
-			warn=clampi(warn+(-1 if id.ends_with("-") else 1),maxi(100,sim.fc.critical),500)
-			dirty=true
+			if tab=="osd" and layout.press("volts"):dirty=layout.dirty
+		"pos":move_voltage(sim.deck.pointer,true)
 		"clean":
 			if sim.page!="fc" or sim.fc.port or (app and not app.url.is_empty()):return
 			_copy_controller(true)

@@ -38,6 +38,7 @@ def build(site, seed):
     _headers(site)
     _return(site)
     _routes(site)
+    _grid_paint(site, Random(seed ^ 0xA7C))
 
 
 def radius(h):
@@ -277,6 +278,51 @@ def _fill(s,rng):
         for dz in [-14,-2.8,8.4,14]:
             span=24.89 if abs(dz)>10 else 27.53
             s.beam((x+sign*5.52,9.67,z+dz),(x+sign*span,9.67,z+dz),.41,.45,"green",CREAM)
+
+
+def _grid_paint(s,rng):
+    """Worn safety paint on the upper flanges around the missing fill bays."""
+    x,z=TOWER
+
+    def band(a,b,top,width,bars,hand):
+        dx,dz=b[0]-a[0],b[1]-a[1]
+        length=hypot(dx,dz)
+        dx,dz=dx/length,dz/length
+        # Leave a narrow rim of oxidised steel. Each diagonal shares its
+        # boundary with the adjacent yellow panel, even where paint has worn.
+        half=width*.5-.008
+        yellow=rng.choice(("ffe082","ffda68","f9ce59","f5cc6a"))
+        cuts=[(0.,0)]
+        for i in range(bars):
+            t=(i+.5)*length/bars
+            cuts.extend(((t-.14,hand),(t+.14,hand)))
+        cuts.append((length,0))
+        for i,(t,slope) in enumerate(cuts):
+            edge=[]
+            for side in (-1,1):
+                wear=rng.uniform(.018,.046) if rng.random()<.14 else 0.
+                across=side*(half-wear)
+                along=t+slope*across
+                edge.append((a[0]+dx*along-dz*across,top+.004,a[1]+dz*along+dx*across))
+            if i:
+                s.face((last[0],last[1],edge[1],edge[0]),"paint",yellow if i%2 else INK,False)
+            last=edge
+
+    for side in (-1,1):
+        # Turn the line out one bay at the central break. Leave the concrete
+        # post caps exposed between sections of the 220 mm steel beams.
+        for j in range(-4,5):
+            lip=x+side*(5.5 if abs(j)>=2 else 11.)
+            mid=z+j*5.6
+            band((lip,mid-2.56),(lip,mid+2.56),9.465,.22,4,side)
+        band((x+side*5.74,z-8.4),(x+side*10.76,z-8.4),9.465,.22,4,side)
+        # The higher cross members carry the opposite return and a projecting
+        # end over the break. Mark their real extent, leaving the slot empty.
+        for dz in (-14.,-2.8,8.4,14.):
+            long=abs(dz)<10.
+            tip=x+side*5.55
+            end=x+side*(10.98 if long else 7.45)
+            band((tip,z+dz),(end,z+dz),9.895,.41,4 if long else 2,side)
 
 
 def _bridge(s,x0,x1,z,h,depth,bays,color):

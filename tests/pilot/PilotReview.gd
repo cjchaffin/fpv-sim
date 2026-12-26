@@ -4,7 +4,13 @@ extends SceneTree
 # The host never enters the scene tree or starts a game.
 class Host extends "res://Main.gd":
 	var launched=false
+	func apply_display():
+		pass
+
 	func navigate(next):
+		if page in ["map","parts"] or next in ["map","parts"]:
+			super.navigate(next)
+			return
 		if page=="rename":workshop.exit_name()
 		page=next
 		deck.targets.clear()
@@ -18,6 +24,10 @@ class Host extends "res://Main.gd":
 	func preview_view():
 		pass
 
+	func _start_sound():
+		# A replay can be resumed from the fixture, without an audio player.
+		pass
+
 class Stand extends SubViewport:
 	var yaw=0.
 	var pitch=0.
@@ -27,25 +37,37 @@ class Stand extends SubViewport:
 class View extends "res://Deck.gd":
 	var text=[]
 	var bounds=[]
+	var overflows=[]
 	var last_tile=Rect2()
 	var notice=Rect2()
+	var fps_tile=Rect2()
+	var acro_tile=Rect2()
+	var stick_tiles=[]
 	var draws=0
 
 	func _draw():
 		text.clear()
 		bounds.clear()
+		overflows.clear()
 		last_tile=Rect2()
 		notice=Rect2()
+		fps_tile=Rect2()
+		acro_tile=Rect2()
+		stick_tiles.clear()
 		draws+=1
 		super._draw()
 
 	func tile(x,y,wi,he,c=DARK):
 		last_tile=Rect2(x,y,wi,he)
+		if sim.page in ["flight","demo"] and wi==98 and he==98:stick_tiles.append(last_tile)
 		super.tile(x,y,wi,he,c)
 
 	func label(value,x,y,px=21,color=WHITE,font=BODY,align=0,limit=0.):
 		var width=super.label(value,x,y,px,color,font,align,limit)
+		if limit>0 and width>limit+1:overflows.append("%s (%d > %d)"%[value,width,limit])
 		if sim.note!="" and value==sim.note:notice=last_tile
+		if str(value).ends_with(" FPS"):fps_tile=last_tile
+		if value=="ACRO":acro_tile=last_tile
 		text.append(str(value))
 		bounds.append(Rect2(x-width*align*.5,y-px*.74,width,px*.90))
 		return width
@@ -65,10 +87,18 @@ class View extends "res://Deck.gd":
 			if target[1]==id:return target[0]
 		return Rect2()
 
+	# A part name can also occur in the stepper and detail panel. Check the
+	# instance inside the actual hit target, using the production font width.
+	func label_in(value,rect):
+		for i in text.size():
+			if text[i]==value and rect.encloses(bounds[i]):return bounds[i]
+		return Rect2()
+
 var sim=Host.new()
 var deck=View.new()
 var checks=0
 var failed=0
+var menus=preload("res://MenuCheck.gd").new()
 const SIZES=[Vector2(1600,900),Vector2(2100,900),Vector2(1600,1000),Vector2(1600,1200)]
 
 func expect(ok,message):
@@ -88,6 +118,8 @@ func draw_page(page):
 	await process_frame
 	expect(deck.draws>count and not deck.text.is_empty(),"Draw "+page)
 	var screen=Rect2(Vector2.ZERO,deck.size).grow(1.)
+	for line_text in deck.overflows:
+		expect(false,"%s overflow %s"%[page,line_text])
 	for i in deck.bounds.size():
 		var box=deck.bounds[i]
 		expect(screen.encloses(box),"%s off-screen %s"%[page,deck.text[i]])
@@ -177,18 +209,18 @@ func test_camera():
 	for show_parts in [false,true]:
 		sim.workshop.show_parts=show_parts
 		await draw_page("compare")
-		expect(deck.has_phrase("25° tilt") and deck.has_phrase("Estimates assume"),"Comparison notice and footer")
+		expect(deck.has_phrase("25° tilt") and deck.has_phrase("Hover estimates use each pack") and deck.has_phrase("motor limits"),"Comparison notice and footer")
 	sim.note=""
 
 func test_controller():
 	sim.fc={"available":true,"active":true,"port":0,"props_out":false,"pid_profile":0,"rate_profile":0,
-		"limit":Vector3i(1998,1998,1998),"critical":330}
+		"limit":Vector3i(1998,1998,1998),"critical":330,"warn":350,"vbat_pos":2081,"clients":0,
+		"type":3,"rc_rate":Vector3i(14,14,12),"srate":Vector3i(70,70,56),"expo":Vector3i(25,25,20)}
 	sim.core.fc=sim.fc
 	var t=sim.tuning
 	t.sim=sim
 	t.tab="rates"
-	t.mode_label="Actual"
-	t.edit=[[14,70,25],[14,70,25],[12,56,20]]
+	t.snapshot()
 	await draw_page("fc")
 	expect(deck.has_phrase("Roll + Pitch"),"Coincident axes")
 	sim.fc.limit.y=600
@@ -201,6 +233,7 @@ func test_controller():
 	t.tab="osd"
 	for hd in [false,true]:
 		sim.spec.hd=hd
+		t.layout.snapshot(sim.fc,hd)
 		sim.core.voltage=23.71 if hd else 24.86
 		t.poll(.1)
 		await draw_page("fc")
@@ -208,36 +241,6 @@ func test_controller():
 		t.move_voltage(t.preview_rect.end-Vector2.ONE)
 		await draw_page("fc")
 		expect(deck.has_phrase("Column 47    /    Row 20" if hd else "Column 24    /    Row 16"),"Last OSD position")
-
-func test_map():
-	sim.site={"meta":{"pads":[["apron","Turbine apron",0,.072,66,0],["boilers","Boiler row",-45.9,.072,72,0],
-		["silos","Silo approach",26.85,.072,36,17],["inside","Turbine hall",0,.174,21,0],
-		["field","Test field",0,.072,154,0],["roof","Roof deck",8.75,16.307,11.5,-75],
-		["rail","West siding",-176,.072,81,0],["east","East mill",144,.072,40,0],
-		["cooling","Cooling tower",-44,.072,-99,0],["switchyard","Switchyard",-124,.072,101.5,180],
-		["dispatch","Dispatch hall",158,.072,178,0]]}}
-	sim.map.attach(sim)
-	sim.map.view=SubViewport.new()
-	sim.map.chart=SubViewport.new()
-	for i in sim.site.meta.pads.size():
-		sim.pad_index=i
-		sim.aircraft.fov=[75,118,150][i%3]
-		await draw_page("map")
-		expect(deck.has_phrase("SCOUT VIEW  %02d"%(i+1)),"Scout view")
-		expect(deck.has_phrase("FPV  25° tilt / %d° FOV"%sim.aircraft.fov),"Actual FPV angles")
-		var current=sim.map.marker_pos(sim.site.meta.pads[i])
-		var hits=[]
-		for entry in deck.targets:
-			if entry[0].has_point(current):hits.append(entry[1])
-		expect(hits==["pin/"+str(i)],"Selectable pin %d"%i)
-	sim.aircraft.fov=118
-	sim.pad_index=0
-	sim.map.view.free()
-	sim.map.chart.free()
-	await draw_page("home")
-	expect(deck.has_action("launch") and deck.has_action("map"),"Hangar entry points")
-	await draw_page("pause")
-	expect(deck.has_action("resume") and deck.has_action("reset"),"Pause actions")
 
 func test():
 	var folder=OS.get_environment("KILN_MENU_WORK").replace("\\","/").to_lower()
@@ -248,6 +251,19 @@ func test():
 		return
 	sim.pilot=sim.saves.global_settings
 	sim.deck=deck
+	sim.glyphs={"visible":false}
+	sim.site=sim.World.new()
+	sim.add_child(sim.site)
+	sim.camera=Camera3D.new()
+	sim.add_child(sim.camera)
+	sim.demo.attach(sim)
+	sim.map.attach(sim)
+	# The area camera needs a viewport in the tree for look_at(). The test
+	# host stays outside the tree so Main never starts the game.
+	var panorama=SubViewport.new()
+	root.add_child(panorama)
+	sim.map.landscape=Camera3D.new()
+	panorama.add_child(sim.map.landscape)
 	sim.studio=Stand.new()
 	sim.shade=ColorRect.new()
 	sim.shade.material=ShaderMaterial.new()
@@ -258,14 +274,21 @@ func test():
 	root.add_child(deck)
 	sim.workshop.attach(sim)
 	test_keys()
+	menus.audio(self)
 	for dimensions in SIZES:
 		deck.size=dimensions
 		await test_controls()
 		await test_camera()
 		await test_controller()
-		await test_map()
+		await menus.controller(self)
+		await preload("res://MapCheck.gd").new().run(self)
+		await preload("res://PracticeCheck.gd").new().run(self)
+		await menus.controller_labels(self)
+		await menus.prompts(self)
+	await menus.import_report(self)
 	print("Pilot pages ",checks)
 	await preload("res://WorkshopCheck.gd").new().run(self)
+	panorama.free()
 	sim.studio.free()
 	sim.shade.free()
 	sim.free()

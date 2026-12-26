@@ -7,6 +7,11 @@ var voltage=24.86
 var fc={}
 var fail_next_open=false
 var created=0
+var maps={}
+var failed_location=-1
+
+func interrupt():
+	pass
 
 func telemetry():
 	return {"volts":voltage,"hover":.21}
@@ -46,6 +51,9 @@ func osd_delta(_width,_height,_first):
 
 func configure(_spec):
 	pass
+
+func reset_pad(p,yaw):
+	reset(p,yaw)
 
 func reset(_p,_yaw):
 	pass

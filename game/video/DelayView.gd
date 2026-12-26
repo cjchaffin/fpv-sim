@@ -110,6 +110,21 @@ func angle(ms):
 	var q=samples[0].basis.get_rotation_quaternion().inverse()*samples[ms].basis.get_rotation_quaternion()
 	return rad_to_deg(2.*atan2(Vector3(q.x,q.y,q.z).length(),absf(q.w)))
 
+func contour(part,ink):
+	# Sample the silhouette in eight directions, even on thin rotors
+	# and flat-faced packs where a shell along the normals has gaps.
+	var copies=MultiMesh.new()
+	copies.transform_format=MultiMesh.TRANSFORM_3D
+	copies.mesh=part.mesh
+	copies.instance_count=8
+	for n in 8:copies.set_instance_transform(n,Transform3D.IDENTITY)
+	var edge=MultiMeshInstance3D.new()
+	edge.multimesh=copies
+	edge.material_override=ink
+	edge.transform=part.transform
+	edge.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return edge
+
 func model(i):
 	if i<models.size():return models[i]
 	var quad=Quad.new() if i==0 else Node3D.new()
@@ -130,14 +145,20 @@ func model(i):
 		tint.emission_enabled=true
 		tint.emission=THEN if i==1 else Color("c3ccc7")
 		tint.emission_energy_multiplier=.42
-		if i>1:tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		var outline
+		if i==1:
+			tint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			outline=ShaderMaterial.new()
+			outline.shader=preload("res://video/Contour.gdshader")
+		else:tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 		# All ghosts share the actual build's mesh resources.
 		for part in models[0].get_children():
-			if not part is MeshInstance3D:continue
+			if not part is MeshInstance3D or not part.mesh:continue
 			var mesh=part.duplicate(0)
 			mesh.material_override=tint
 			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			quad.add_child(mesh)
+			if i==1:quad.add_child(contour(part,outline))
 	models.append(quad)
 	return quad
 
@@ -215,7 +236,9 @@ func trail(d):
 		var color=NOW if i==0 else THEN
 		var above=(path[0].y<=path[age].y)==(i==0)
 		var y=clampf(point.y+(-1 if above else 1)*pin_height,165,d.h-160)
+		d.draw_line(point,Vector2(point.x,y),PANEL,3.5,true)
 		d.draw_line(point,Vector2(point.x,y),color,1.5,true)
+		d.draw_circle(point,6.5,PANEL)
 		d.draw_circle(point,5.,color)
 		d.surface(Rect2(point.x-74,y-19,148,38),PANEL,10)
 		d.label("NOW" if i==0 else "−%d ms"%i,point.x,y+6,19,color,d.MONO,1)

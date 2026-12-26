@@ -12,6 +12,7 @@ static func session(sim):
 	for target in sim.deck.targets:
 		if target[1]=="t/launch":
 			var click=InputEventMouseButton.new()
+			click.set_meta("kiln_fixture",true)
 			click.button_index=MOUSE_BUTTON_LEFT
 			click.position=target[0].get_center()
 			click.pressed=true

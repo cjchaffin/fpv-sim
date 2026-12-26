@@ -20,22 +20,24 @@ func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible=false
 
-func reset(sim):
-	time=0.
+# At a retry the pilot stays at launch while the aircraft moves back in time.
+func reset(sim,retry=false):
+	time=sim.flight_clock if retry else 0.
 	next_sample=0.
 	loss=0.
 	target=0.
 	interruptions=0
 	last_key=Vector4.ZERO
-	eye=sim.state.p+Vector3.UP*1.58
+	if not retry:eye=sim.state.p+Vector3.UP*1.58
+	_sync_effects(sim)
 
-func project(sim):
+func project(sim,recorded:Dictionary={}):
 	var dimensions=Vector2(get_viewport().get_visible_rect().size)
 	if dimensions.x<=0. or dimensions.y<=0.:return
-	var hd=sim.spec.hd
+	var hd=recorded.get("hd",sim.spec.hd)
 	var g=sim.pilot
-	var fov=sim.aircraft.fov
-	var key=Vector4(dimensions.x,dimensions.y,fov,int(hd)+2*int(g.lens)+4*int(g.video_fx))
+	var fov=recorded.get("fov",sim.aircraft.fov)
+	var key=Vector4(dimensions.x,dimensions.y,fov,int(hd)+2*int(g.lens)+4*int(g.video_fx)+8*int(not recorded.is_empty()))
 	if key==last_key and visible:return
 	last_key=key
 	var output_aspect=dimensions.x/dimensions.y
@@ -49,7 +51,7 @@ func project(sim):
 	sim.camera.fov=clampf(rad_to_deg(2.*atan(tan(deg_to_rad(float(fov))*.5)*overscan/coverage.x)),1.,178.8)
 	optics.set_shader_parameter("hd",hd)
 	optics.set_shader_parameter("lens",g.lens)
-	optics.set_shader_parameter("signal",g.video_fx)
+	optics.set_shader_parameter("signal",g.video_fx and recorded.is_empty())
 	optics.set_shader_parameter("aspect",sensor_aspect)
 	optics.set_shader_parameter("coverage",coverage)
 	optics.set_shader_parameter("distortion",k)
@@ -85,6 +87,9 @@ func update_link(sim,dt):
 		target=clampf(.73*fade+.123*obstruction+multi,0.,1.)
 	loss=lerpf(loss,target,1.-exp(-minf(.1,dt)*13.))
 	if forced_loss>=0. and sim.auto_mode:loss=forced_loss
+	_sync_effects(sim)
+
+func _sync_effects(sim):
 	optics.set_shader_parameter("frame_id",floorf(fmod(time,360.)*(60. if sim.spec.hd else 50.)))
 	optics.set_shader_parameter("interference",loss)
-	if not sim.spec.hd:analog_glyphs.set_shader_parameter("loss",loss)
+	analog_glyphs.set_shader_parameter("loss",loss)
