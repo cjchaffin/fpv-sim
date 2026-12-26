@@ -36,6 +36,9 @@ func from_hangar():
 	# The saved pad can belong to a different map on each cold start.
 	# Build the list without opening either map viewport.
 	sim.map.refresh_routes()
+	if sim.map.routes.is_empty():
+		sim.notify("No guided flights on "+sim.World.NAMES[sim.location]+" yet.")
+		return
 	var pad=sim.site.meta.pads[sim.pad_index][0]
 	var selected=0
 	for i in sim.map.routes.size():

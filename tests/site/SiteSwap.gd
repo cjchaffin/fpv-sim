@@ -90,7 +90,12 @@ func _initialize():
 		printerr("SWAP FAIL Estuary not registered")
 		quit(3)
 		return
-	for index in [0,1,3,2,city,estuary,0]:
+	var hearth=Site.KEYS.find("Hearth")
+	if hearth<0:
+		printerr("SWAP FAIL Hearth not registered")
+		quit(3)
+		return
+	for index in [0,1,3,2,city,estuary,hearth,0]:
 		var real_site=Site.new()
 		var loaded=real_site.build(core,false,index)
 		expect(loaded,Site.KEYS[index]+" verified")

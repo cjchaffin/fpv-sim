@@ -58,8 +58,12 @@ func refresh_routes():
 		routes=Flights.RUNS
 	else:
 		var key=sim.World.KEYS[sim.location]
-		routes=[Circuit.new() if key=="Estuary" else Approach.new(key),SECOND_ROUTES[key].new()]
-		if key=="Estuary":routes.append_array([Reach.new(),Harbour.new(),North.new(),South.new()])
+		if key=="Estuary":
+			routes=[Circuit.new(),SECOND_ROUTES[key].new(),Reach.new(),Harbour.new(),North.new(),South.new()]
+		elif Approach.LINES.has(key) and SECOND_ROUTES.has(key):
+			routes=[Approach.new(key),SECOND_ROUTES[key].new()]
+		else:
+			routes=[]
 
 func open():
 	refresh_routes()

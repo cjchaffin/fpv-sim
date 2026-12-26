@@ -226,7 +226,7 @@ func test(sim):
 	var setup=Setup.new()
 	var saved=sim.saves.active().duplicate(true)
 	if "--restore-map" in sim.args:
-		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==11 and sim.pilot.pad=="Estuary/highland","restored last map and pad")
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3 and sim.pilot.pad=="Hearth/rear_porch","restored last map and pad")
 		check(sim.site.meta.pads[sim.pad_index][0]==sim.pilot.pad,"restored ID")
 		await Inspect.grab(sim,sim.out_dir,"resume")
 		check(sim.studio.cam.position.length()>.4,"restored hangar camera")
@@ -251,7 +251,8 @@ func test(sim):
 			await frame(sim)
 			if not check(sim.location==index and sim.site.location==index,key+" selected"):break
 			check(sim.site.failures.is_empty() and sim.site.meta.pads.size()==(12 if key=="Estuary" else 4),key+" collision")
-			check(target(sim,"play/0").has_area() and target(sim,"play/1").has_area() and target(sim,"play/2").has_area()==(key=="Estuary"),key+" demo rows")
+			var has_guides=not sim.map.routes.is_empty()
+			check(target(sim,"play/0").has_area()==has_guides and target(sim,"play/1").has_area()==has_guides and target(sim,"play/2").has_area()==(key=="Estuary"),key+" demo rows")
 			check(target(sim,"play/3").has_area()==(key=="Estuary"),key+" fourth guide")
 			for extra in [4,5]:
 				check(target(sim,"play/"+str(extra)).has_area()==(key=="Estuary"),key+" passage "+str(extra))
@@ -263,8 +264,12 @@ func test(sim):
 				check(sim.page=="map" and sim.demo.closed,key+" no harbour shortcut")
 				Driver.press(KEY_3)
 				check(sim.page=="map" and sim.demo.closed,key+" unavailable shortcut")
-			if not await watch(sim,key,0,saved):break
-			if not await watch(sim,key,1,saved):break
+			if not has_guides:
+				for code in [KEY_1,KEY_2]:
+					Driver.press(code)
+					check(sim.page=="map" and sim.demo.closed,key+" no guide shortcut")
+			if has_guides and not await watch(sim,key,0,saved):break
+			if has_guides and not await watch(sim,key,1,saved):break
 			if key=="Estuary" and not await watch(sim,key,2,saved):break
 			if key=="Estuary" and not await watch(sim,key,3,saved):break
 			if key=="Estuary" and not await watch(sim,key,4,saved):break
@@ -302,13 +307,17 @@ func test(sim):
 				if i==0:
 					await Inspect.grab(sim,sim.out_dir,key+"-home")
 					check(sim.studio.cam.position.length()>.4,key+" hangar camera")
-				if not await guided_start(sim,i==1):break
+				if has_guides:
+					if not await guided_start(sim,i==1):break
+				else:
+					Driver.press(KEY_M)
+					await frame(sim)
 			check(sim.saves.active()==saved,key+" aircraft intact")
 		Driver.press(KEY_TAB)
 		await frame(sim)
 		check(sim.location==0 and sim.site.failures.is_empty() and target(sim,"play/0").has_area(),"back to Northbank")
 		sim.action("location/"+str(sim.World.KEYS.size()-1))
-		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==11 and sim.pilot.pad=="Estuary/highland","revisit last pad")
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3 and sim.pilot.pad=="Hearth/rear_porch","revisit last pad")
 		check(sim.saves.store(),"save")
 	sim._stop_sound()
 	sim.core.controller("close","",0)

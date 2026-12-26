@@ -255,9 +255,10 @@ func other_locations(sim):
 		var buttons=[]
 		for target in sim.deck.targets:
 			if target[1].begins_with("delay/watch/"):buttons.append(target[1])
-		expect(buttons.size()==routes.size() and not routes.is_empty(),key+" exact button count")
+		expect(buttons.size()==routes.size() and (key=="Hearth" or not routes.is_empty()),key+" exact button count")
 		sim.action("delay/watch/dispatch")
 		expect(sim.page=="delay" and not sim.inspection,key+" stale button ignored")
+		if routes.is_empty():continue
 		for route in routes:
 			var id="delay/watch/"+route.PAD
 			expect(id in buttons,key+" button "+route.title)

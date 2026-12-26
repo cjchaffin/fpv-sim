@@ -461,7 +461,8 @@ func delay_routes(suite,key):
 			suite.expect(name in deck.text and button.has_area()==enabled,"Delay example "+name)
 			if enabled:suite.expect(deck.label_in(name,button).has_area(),"Full delay button label "+name)
 		var stale="Violet/prism" if key=="Northbank" else "dispatch"
-		sim.action("delay/watch/"+(stale if enabled else routes[0].PAD))
+		var disabled_target=routes[0].PAD if not routes.is_empty() else stale
+		sim.action("delay/watch/"+(stale if enabled else disabled_target))
 		suite.expect(sim.page=="delay" and sim.inspection==null and sim.note=="","Reject stale or disabled delay example "+key)
 	sim.fc.available=available
 	suite.key(KEY_ESCAPE)
