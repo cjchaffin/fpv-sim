@@ -186,8 +186,9 @@ func home():
 	line(374,row+131,374,row+141,INK,2.5)
 	line(374,row+141,353,row+141,INK,2.5)
 	chevron(357,row+141,-1,INK,6)
-	button(89,row+190,210,52,"watch","Watch a line   ·   G",false,not sim.fc.available)
-	button(309,row+190,211,52,"practice","Practice DVR   ·   J")
+	button(89,row+190,138,52,"watch","Watch · G",false,not sim.fc.available)
+	button(235,row+190,139,52,"practice","DVR · J")
+	button(382,row+190,138,52,"race","Race · K")
 	var mx=68.
 	line(64,flybot,w-64,flybot)
 	for i in 4:
@@ -438,8 +439,8 @@ func pause():
 	var name_of_pad="SPOT %02d"%sim.practice.spot_slot if sim.practice.spot_slot else sim.site.meta.pads[sim.pad_index][1].to_upper()
 	marker(x,h*.5-228,"FREE FLIGHT     /     "+name_of_pad)
 	label("Paused",x-4,h*.5-143,76,WHITE,HEAD)
-	for i in 6:
-		button(x,h*.5-105+58*i,428,49,["resume","practice","reset","delay/inspect","radio","home"][i],["Resume    /    Esc","Flight DVR    /    J","Reset    /    R","Inspect delay    /    L","Radio setup","Return to hangar"][i],i==0,i==0 and sim.practice.failed)
+	for i in 7:
+		button(x,h*.5-126+53*i,428,45,["resume","race","practice","reset","delay/inspect","radio","home"][i],["Resume    /    Esc","Race / Track    /    K","Flight DVR    /    J","Reset    /    R","Inspect delay    /    L","Radio setup","Return to hangar"][i],i==0,i==0 and sim.practice.failed)
 	label("Reset to fly again." if sim.practice.failed else "Opening radio setup resets the flight.",w*.5,h*.5+267,18,MUTED,BODY,1)
 
 func flight():
@@ -484,6 +485,7 @@ func flight():
 	if sim.page=="demo":
 		sim.demo.hud(self)
 		return
+	if sim.page=="flight":sim.race.draw_hud(self)
 	if sim.practice.reference and sim.practice.ghost:
 		var ghost=sim.practice.ghost
 		var status="Next launch" if sim.practice._ghost_pending else ghost.status
@@ -539,6 +541,10 @@ func _draw():
 	spring=glass.update(self)
 	if sim.practice.panel!="":
 		sim.practice.draw(self)
+		_update_pointer()
+		return
+	if sim.race.panel!="":
+		sim.race.draw(self)
 		_update_pointer()
 		return
 	if sim.page not in ["flight","demo","pause","rename"]:header()
