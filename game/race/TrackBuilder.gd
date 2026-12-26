@@ -154,9 +154,10 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 	var max_spacing := float(options.get("max_spacing", default_max))
 	var drops: Array = options.get("live_drops", [])
 
-	# Filter to moving airborne spline points and compute arc length.
+	# Filter to moving airborne spline points and compute 3D and horizontal arc lengths.
 	var pts: Array[Dictionary] = []
 	var arc := 0.0
+	var h_arc := 0.0
 	for s in raw_samples:
 		if not s is Dictionary or not s.has("p"):
 			continue
@@ -167,16 +168,19 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 		if v.length() < MIN_SPEED and pts.is_empty():
 			continue
 		if not pts.is_empty():
-			var d: float = p.distance_to(pts[pts.size() - 1].p)
+			var prev_p: Vector3 = pts[pts.size() - 1].p
+			var d: float = p.distance_to(prev_p)
 			if d < 0.35:
 				continue
 			arc += d
+			h_arc += Vector2(p.x - prev_p.x, p.z - prev_p.z).length()
 		pts.append({
 			"tick": int(s.get("tick", pts.size() * SAMPLE_STEP_MS)),
 			"p": p,
 			"v": v,
 			"q": s.get("q", Quaternion.IDENTITY),
 			"arc": arc,
+			"h_arc": h_arc,
 		})
 
 	var candidates: Array[Dictionary] = []
@@ -198,9 +202,11 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 	if pts.size() >= 3:
 		# Compute smoothed tangent, horizontal curvature, and vertical pitch at each spline sample.
 		var curvatures := PackedFloat32Array()
+		var turn_signs := PackedFloat32Array()
 		var pitches := PackedFloat32Array()
 		var dirs: Array[Vector3] = []
 		curvatures.resize(pts.size())
+		turn_signs.resize(pts.size())
 		pitches.resize(pts.size())
 		for i in pts.size():
 			var i0 := maxi(0, i - 2)
@@ -212,15 +218,18 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 		for i in pts.size():
 			if i < 2 or i >= pts.size() - 2:
 				curvatures[i] = 0.0
+				turn_signs[i] = 0.0
 				continue
 			var h_prev := Vector2(dirs[i - 2].x, -dirs[i - 2].z)
 			var h_next := Vector2(dirs[i + 2].x, -dirs[i + 2].z)
-			var ds := maxf(pts[i + 2].arc - pts[i - 2].arc, 0.5)
-			if h_prev.length() > 0.15 and h_next.length() > 0.15:
-				var ang := absf(h_prev.normalized().angle_to(h_next.normalized()))
-				curvatures[i] = ang / ds
+			var ds_h := float(pts[i + 2].h_arc) - float(pts[i - 2].h_arc)
+			if h_prev.length() > 0.15 and h_next.length() > 0.15 and ds_h >= 0.4:
+				var signed_ang := h_prev.normalized().angle_to(h_next.normalized())
+				curvatures[i] = absf(signed_ang) / ds_h
+				turn_signs[i] = 1.0 if signed_ang >= 0.0 else -1.0
 			else:
 				curvatures[i] = 0.0
+				turn_signs[i] = 0.0
 
 		# 2. Start / Finish gate near start of spline (after ~8m of movement).
 		var start_idx := 0
@@ -230,28 +239,67 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 				break
 		candidates.append(_candidate_at(pts, dirs, pitches, start_idx, 90, "standard", "start"))
 
-		# 3. Turn apexes (local curvature maxima).
+		# 3. Turn apexes (group contiguous same-direction curved runs; pick curvature-weighted apex).
 		var site_limit := World.limit(loc) - 2.0
-		for i in range(2, pts.size() - 2):
-			var k := curvatures[i]
-			if k >= APEX_CURVATURE and k >= curvatures[i - 1] and k >= curvatures[i + 1]:
-				var gtype := "flag" if k >= SHARP_CURVATURE else "standard"
-				if gtype == "flag":
-					candidates.append(_flag_apex_candidate_at(pts, dirs, i, 70, site_limit))
-				else:
-					candidates.append(_candidate_at(pts, dirs, pitches, i, 70, gtype, "apex"))
+		var ti := 2
+		while ti < pts.size() - 2:
+			if curvatures[ti] < APEX_CURVATURE:
+				ti += 1
+				continue
+			var run_sign: float = turn_signs[ti]
+			var run_start := ti
+			var run_end := ti
+			var peak_k: float = curvatures[ti]
+			while run_end + 1 < pts.size() - 2 and curvatures[run_end + 1] >= APEX_CURVATURE and turn_signs[run_end + 1] == run_sign:
+				run_end += 1
+				if curvatures[run_end] > peak_k:
+					peak_k = curvatures[run_end]
+			var is_sharp := peak_k >= SHARP_CURVATURE
+			var apex_start := run_start
+			var apex_end := run_end
+			if is_sharp:
+				while apex_start < run_end and curvatures[apex_start] < SHARP_CURVATURE:
+					apex_start += 1
+				while apex_end > apex_start and curvatures[apex_end] < SHARP_CURVATURE:
+					apex_end -= 1
+			var apex_idx := _turn_apex_index(pts, curvatures, apex_start, apex_end)
+			if is_sharp:
+				candidates.append(_flag_apex_candidate_at(pts, dirs, apex_idx, 75, site_limit))
+			else:
+				candidates.append(_candidate_at(pts, dirs, pitches, apex_idx, 70, "standard", "apex"))
+			ti = run_end + 1
 
 		# 4. Altitude transitions (steep dives or vertical climbs).
-		for i in range(2, pts.size() - 2):
-			var pitch := pitches[i]
-			if pitch <= -DIVE_PITCH_DEG and pitch <= pitches[i - 1] and pitch <= pitches[i + 1]:
-				candidates.append(_candidate_at(pts, dirs, pitches, i, 80, "dive", "dive"))
-			else:
-				var i_prev := maxi(0, i - 4)
-				var i_next := mini(pts.size() - 1, i + 4)
-				var dy: float = float(pts[i_next].p.y) - float(pts[i_prev].p.y)
-				if absf(dy) >= ALT_TRANSITION_M and absf(pitch) >= 16.0:
-					candidates.append(_candidate_at(pts, dirs, pitches, i, 65, "standard", "altitude"))
+		var di := 2
+		while di < pts.size() - 2:
+			if pitches[di] <= -DIVE_PITCH_DEG:
+				var dive_start := di
+				var dive_end := di
+				var min_pitch: float = pitches[di]
+				while dive_end + 1 < pts.size() - 2 and pitches[dive_end + 1] <= -DIVE_PITCH_DEG:
+					dive_end += 1
+					if pitches[dive_end] < min_pitch:
+						min_pitch = pitches[dive_end]
+				var steep_indices: Array[int] = []
+				var descending_steep: Array[int] = []
+				for j in range(dive_start, dive_end + 1):
+					if pitches[j] <= min_pitch + 1.5:
+						steep_indices.append(j)
+						var y_prev: float = float(pts[maxi(0, j - 1)].p.y)
+						var y_next: float = float(pts[mini(pts.size() - 1, j + 1)].p.y)
+						if y_next < y_prev - 0.05:
+							descending_steep.append(j)
+				var pick_pool: Array[int] = descending_steep if not descending_steep.is_empty() else steep_indices
+				var dive_idx: int = pick_pool[pick_pool.size() >> 1] if not pick_pool.is_empty() else ((dive_start + dive_end) >> 1)
+				candidates.append(_candidate_at(pts, dirs, pitches, dive_idx, 80, "dive", "dive"))
+				di = dive_end + 1
+				continue
+			var i_prev := maxi(0, di - 4)
+			var i_next := mini(pts.size() - 1, di + 4)
+			var dy: float = float(pts[i_next].p.y) - float(pts[i_prev].p.y)
+			if absf(dy) >= ALT_TRANSITION_M and absf(pitches[di]) >= 16.0:
+				candidates.append(_candidate_at(pts, dirs, pitches, di, 65, "standard", "altitude"))
+			di += 1
 
 		# 5. Select non-overlapping prioritized candidates first.
 		candidates.sort_custom(func(a, b): return a.priority > b.priority)
@@ -323,6 +371,30 @@ static func generate_from_samples(raw_samples: Array, options := {}):
 	return Course.from_dict(payload, false)
 
 
+static func _turn_apex_index(pts: Array[Dictionary], curvatures: PackedFloat32Array, start_idx: int, end_idx: int) -> int:
+	if start_idx >= end_idx:
+		return start_idx
+	var weights := PackedFloat32Array()
+	weights.resize(end_idx - start_idx + 1)
+	var total_w := 0.0
+	for j in range(start_idx, end_idx + 1):
+		var h0 := float(pts[maxi(0, j - 1)].h_arc)
+		var h1 := float(pts[mini(pts.size() - 1, j + 1)].h_arc)
+		var step_h := maxf(0.5 * (h1 - h0), 0.1)
+		var w := float(curvatures[j]) * step_h
+		weights[j - start_idx] = w
+		total_w += w
+	if total_w <= 1e-6:
+		return (start_idx + end_idx) >> 1
+	var half := total_w * 0.5
+	var acc := 0.0
+	for j in range(start_idx, end_idx + 1):
+		acc += weights[j - start_idx]
+		if acc >= half:
+			return j
+	return (start_idx + end_idx) >> 1
+
+
 static func _flag_apex_candidate_at(pts: Array[Dictionary], dirs: Array[Vector3], idx: int, priority: int, site_limit: float) -> Dictionary:
 	var p: Vector3 = pts[idx].p
 	var pos := Vector3(p.x, maxf(p.y, MIN_CLEARANCE_Y), p.z)
@@ -339,7 +411,7 @@ static func _flag_apex_candidate_at(pts: Array[Dictionary], dirs: Array[Vector3]
 		var bis := in_h + out_h
 		if bis.length_squared() > 0.04:
 			yaw = _yaw_from_vec(bis.normalized())
-		if inward.length_squared() > 0.01:
+		if inward.length_squared() > 1e-4:
 			inward = inward.normalized()
 			pos += inward * FLAG_APEX_OFFSET
 			pos = Vector3(clampf(pos.x, -site_limit, site_limit), pos.y, clampf(pos.z, -site_limit, site_limit))
