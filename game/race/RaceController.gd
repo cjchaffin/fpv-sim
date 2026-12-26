@@ -230,6 +230,18 @@ func draw_hud(deck) -> void:
 
 
 func input(event: InputEvent) -> void:
+	# Main routes every event here while the race panel is open, so mouse
+	# motion and clicks must reach the deck the same way Practice does.
+	if event is InputEventMouseMotion:
+		if sim and sim.deck:
+			sim.deck.pointer = event.position
+		return
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT and sim and sim.deck:
+			sim.deck.pointer = event.position
+			if event.pressed:
+				sim.deck.activate(event.position)
+		return
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if event.keycode == KEY_ESCAPE or event.keycode == KEY_K:
