@@ -156,6 +156,12 @@ func _load(data):
 		g.input="keys"
 		warning="Radio calibration too large. Using keyboard."
 	g.wind=clampi(g.wind,0,3)
+	for pair in [["wind_dir",8],["wind_gust",3],["chase",3]]:
+		var key:String=pair[0]
+		var raw=data.options.get(key,0)
+		var val:int=clampi(int(raw),0,int(pair[1])) if typeof(raw) in [TYPE_INT,TYPE_FLOAT] and is_finite(raw) else 0
+		if val!=0:g[key]=val
+		else:g.erase(key)
 	g.video_ms=clampi(g.video_ms,0,120)
 	g.input_ms=clampi(g.input_ms,0,120)
 	g.volume=clampi(g.volume,0,100)
@@ -270,7 +276,8 @@ func store():
 	global_settings.active=active().id
 	var options=global_settings.duplicate()
 	# Preserve the last distinct backup when opening an unchanged older save.
-	if options.daylight==0:options.erase("daylight")
+	for key in ["daylight","wind_dir","wind_gust","chase"]:
+		if int(options.get(key,0))==0:options.erase(key)
 	var body=JSON.stringify({"version":1,"airframes":_saved_airframes(),"options":options},"\t")
 	if body.to_utf8_buffer().size()>MAX_HANGAR_BYTES:
 		warning="Hangar too large. Previous save retained."

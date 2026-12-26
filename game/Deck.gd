@@ -347,7 +347,11 @@ func options():
 	var a=sim.aircraft
 	var rows=[
 		["Camera tilt","tilt","%d°"%a.tilt],["Horizontal FOV","fov","%d°"%a.fov],
-		["Motor volume","volume","%d %%"%g.volume],["Wind","wind",["Still","2 m/s","5 m/s","9 m/s"][g.wind]],
+		["Motor volume","volume","%d %%"%g.volume],
+		["Wind","wind",sim.WindConfig.preset_label(int(g.get("wind",0)))],
+		["Wind heading","wind_dir",sim.WindConfig.dir_label(int(g.get("wind_dir",0)),sim.location)],
+		["Turbulence","wind_gust",sim.WindConfig.gust_label(int(g.get("wind_gust",0)),int(g.get("wind",0)))],
+		["Chase targets","chase",sim.ChasePaths.speed_label(int(g.get("chase",0)))],
 		["Daylight","daylight",sim.Day.LABELS[g.daylight]],
 		["Graphics","quality",["Low","High","Ultra"][g.quality]],["Frame limit","cap",str(g.limit) if g.limit else "Unlimited"]]
 	var left=65.
@@ -355,9 +359,9 @@ func options():
 	var wide=right-152
 	for i in rows.size():
 		var row=rows[i]
-		var y=278+69*i
-		line(left,y+31,left+wide,y+31)
-		label(row[0],left,y+8,23)
+		var y=246+50*i
+		line(left,y+24,left+wide,y+24)
+		label(row[0],left,y+7,21)
 		stepper(left+wide-303,y,303,row[1],row[2])
 	for i in 8:
 		var key=["format","lens","video_fx","latency","osd","sticks","fps","fullscreen"][i]
@@ -485,6 +489,16 @@ func flight():
 		var ghost_y=picture_top+158 if g.osd else 94.
 		tile(43,ghost_y,276,36,Color("0a1113cf"))
 		label("GHOST   /   "+status,58,ghost_y+24,17,Color("86eced"),MONO,0,247)
+	if int(g.get("chase",0))>0 and sim.chase_world:
+		var craft_fwd:Vector3=Basis(s.get("q",Quaternion.IDENTITY))*Vector3.FORWARD
+		var ct:Dictionary=sim.chase_world.nearest_target(s.get("p",Vector3.ZERO),craft_fwd)
+		if bool(ct.get("active",false)):
+			var picture_top_c:float=.5*maxf(0.,h-w*(9./16. if sim.spec.hd else .75))
+			var chase_y:float=picture_top_c+(202. if sim.practice.reference and sim.practice.ghost else (158. if g.osd else 94.))
+			var brg:float=float(ct["bearing_deg"])
+			var arrow_txt:String="^" if absf(brg)<30. else (">" if brg>0. else "<")
+			tile(43,chase_y,320,36,Color("0a1113cf"))
+			label("CHASE %s  %.0f m  %s"%[arrow_txt,float(ct["distance"]),str(ct["name"])],58,chase_y+24,16,Color("ffb935"),MONO,0,290)
 	if sim.modes_enabled():
 		var position=sim.aux_position
 		var observed=["Acro","Angle","Horizon","Assist"][int(s.get("modes",0))&3]
