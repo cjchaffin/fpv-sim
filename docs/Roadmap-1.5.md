@@ -7,7 +7,7 @@ This roadmap builds on the verified **1.0.0** baseline while preserving Kiln's c
 
 ---
 
-## Release 1.5 — Fleet, Race Modes, Dynamic World & Multiplayer Prep
+## Release 1.5.0 — Fleet, Race Modes, Dynamic World & Multiplayer Prep · Shipped
 
 ### 1. Multi-Class Open-Prop Fleet
 Built on the existing `Flight::Config` SI plant and `PartsData.gd` catalog (leaving the 5" K5 Freestyle baseline unchanged):
@@ -45,15 +45,28 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
 
 ---
 
-## Release 2.0 — Live Multiplayer
-- Live lobbies built directly on the 1.5 remote-drone renderer and snapshot schema.
-- Synchronized race starts, live split/lap leaderboards, and tandem freestyle sessions.
-- Optional lobby rules (class lock, wind sync, course sync).
+## Release 1.5.1 — Flight, Race & UX Polish · In Progress
+
+- **Solid Race Gates:** Physical collision hitboxes on race gate posts, crossbars and flag poles.
+- **Clearer Race Cues:** Directional entry cues on gates, sharp-turn next-gate cues, cleared-gate dimming with a start/finish lap reset, inside-apex flags, and removal of the double split-S gate.
+- **Wind on the Maps Screen:** Wind, wind heading and turbulence controls move to the Maps screen.
+- **No-Drain Battery Testing:** An optional Settings toggle for battery testing without drain, with live voltage sag. Real battery drain stays on by default.
+- **Workbench & Radio Setup:** A unified Workbench Aircraft and Presets menu, Betaflight-style Radio Setup AUX switch mapping, and a class-by-class build and connector realism pass.
+- **Community 3D Live Flight-Tracer:** Integration of the community flight-tracer contribution ([Issue #4](https://github.com/cjchaffin/fpv-sim/issues/4)).
 
 ---
 
-## Release 2.5 — Whoops & Indoor Flight
-- **65 mm / 75 mm Ducted Whoops** with 1S/2S sag modeling and matched micro Betaflight PIDs.
+## Release 2.0 — Live Multiplayer · Planned
+- Live lobbies built directly on the 1.5 remote-drone renderer and snapshot schema.
+- Synchronized race starts, live split/lap leaderboards, and tandem freestyle sessions.
+- Optional lobby rules (class lock, wind sync, course sync).
+- **Class-Based Modular Parts Catalog:** Mix-and-match parts within each physical class.
+- **iOS Port:** The post-1.5 iOS port (below) reuses the Wi-Fi UDP radio input backend.
+
+---
+
+## Release 2.5 — Whoops & Indoor Flight · Planned
+- **65 mm / 75 mm Ducted Whoops** with 1S/2S sag modeling and matched micro Betaflight PIDs. A community contribution is in progress.
 - **Two Small Physics Additions to `Flight::Config` & `Collision.hpp`:**
   - Ducted horizontal drag and ground/ceiling-suction aero terms.
   - Per-craft collision bounce restitution and turtle-mode / non-fatal wall-contact behavior.
@@ -61,7 +74,7 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
 
 ---
 
-## Release 3.0 — Moving Chase Targets
+## Release 3.0 — Moving Chase Targets · Planned
 - **Road-Aware Moving Chase Targets:** Moving vehicles to chase (cars on street maps, boats on water maps) that follow real roads, lanes, and waterways.
 - **Collision-Aware Vehicle Pathfinding:** Per-map routes with ground snapping and obstacle clearance, so chase vehicles stay on drivable surfaces and never pass through buildings or walls.
 - Deferred from 1.5: the early spline-loop prototype ignored roads and clipped through walls, and proper road-aware, collision-aware pathfinding needs a dedicated design pass.
