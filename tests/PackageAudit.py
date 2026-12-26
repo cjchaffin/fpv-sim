@@ -263,7 +263,7 @@ def read_pack(path, inputs=None):
     return metadata
 
 
-EXTRA_SITES = {name + suffix: magic for name in ("Tideway", "Mesa", "Meridian", "Violet", "Estuary")
+EXTRA_SITES = {name + suffix: magic for name in ("Tideway", "Mesa", "Meridian", "Violet", "Estuary", "Hearth")
                for suffix, magic in ((".site", b"KFP3"), ("-light.site", b"KL02"))}
 
 
