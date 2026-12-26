@@ -29,12 +29,12 @@ func attach(host):
 	sim=host
 
 func begin(i):
-	if not closed or sim.page!="map" or i<0 or i>=RUNS.size():return
+	if not closed or sim.page!="map" or i<0 or i>=sim.map.routes.size():return
 	if not sim.fc.available:
 		sim.notify("This demonstration needs the virtual Betaflight controller.")
 		return
 	index=i
-	run=RUNS[index]
+	run=sim.map.routes[index]
 	pad_id=-1
 	for j in sim.site.meta.pads.size():
 		if sim.site.meta.pads[j][0]==run.PAD:pad_id=j
@@ -55,6 +55,10 @@ func begin(i):
 	sim.pilot.sticks=true
 	sim.pilot.osd=true
 	sim.pilot.latency=false
+	# The launch pad can be behind a tower during a guided dive. Keep
+	# the line readable unless the viewer asks to see the simulated link.
+	# This is the temporary playback copy, never the pilot's saved setup.
+	sim.pilot.video_fx=false
 	sim.radio_active=false
 	sim.note=""
 	closed=false
@@ -160,6 +164,9 @@ func input(e):
 		KEY_SPACE:play_pause()
 		KEY_ENTER,KEY_KP_ENTER:leave(true)
 		KEY_I:sim.pilot.sticks=not sim.pilot.sticks
+		KEY_B:
+			sim.pilot.video_fx=not sim.pilot.video_fx
+			sim.feed.project(sim)
 		KEY_H:
 			sim.pilot.osd=not sim.pilot.osd
 			sim.glyphs.visible=sim.pilot.osd
@@ -173,19 +180,20 @@ func hud(d):
 	var x=cx-width*.5
 	var y=d.h-126
 	var hint=""
-	for cue in CALLOUTS[index]:
+	for cue in (CALLOUTS[index] if sim.location==0 else run.cues):
 		if cue[0]<=tick:hint=cue[1]
 	var status="½ SPEED" if slow else "1× REPLAY"
-	var keys="Space  Pause      Tab  Speed      R  Restart      V  Hide guide      Esc  Map"
+	var link_key="B  Clear feed" if sim.pilot.video_fx else "B  Signal FX"
+	var keys="Space  Pause    Tab  Speed    R  Restart    V  Hide guide    "+link_key+"    Esc  Map"
 	if paused:
 		status="PAUSED"
-		keys="Space  Resume      R  Restart      Enter  Fly from pad      Esc  Map"
+		keys="Space  Resume    R  Restart    Enter  Fly from pad    "+link_key+"    Esc  Map"
 	if frozen:
 		status="ENDED" if problem=="" else "STOPPED"
 		hint="Enter to start at pad %02d with your build"%(pad_id+1) if problem=="" else problem
 		keys="Space  Replay      R  Restart      Esc  Map"
 	d.tile(x,y,width,101,Color("0c1314dc"))
-	d.marker(x+20,y+29,NAMES[index].to_upper()+"    /    STOCK K5")
+	d.marker(x+20,y+29,(NAMES[index] if sim.location==0 else run.title).to_upper()+"    /    STOCK K5")
 	d.label(hint,x+20,y+66,26,d.WHITE,d.BOLD,0,width-235)
 	d.label("%4.1f  /  %4.1f s"%[tick*.001,run.DURATION_MS*.001],x+width-21,y+31,17,d.LIME,d.MONO,2)
 	d.label(status+"   ·   %d km/h"%roundi(sim.state.v.length()*3.6),x+width-21,y+63,16,d.MUTED,d.MONO,2)

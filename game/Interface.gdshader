@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform int mode = 0;
 uniform bool show_tabs = true;
+uniform bool location_view = false;
 uniform sampler2D live : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D sunset : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec2 logical_size = vec2(1600.,900.);
@@ -17,6 +18,12 @@ float rounded(vec2 p, vec2 half_size, float radius) {
 
 vec3 scene(vec2 uv, float lod) {
     if (mode == 2) return textureLod(live,uv,lod).rgb;
+    // Carry the selected landscape into the hangar. Dim it behind the
+    // frosted panels so white sky and sunlit glass never wash out the type.
+    if (location_view) {
+        vec3 color = textureLod(live, (uv-.5)/zoom+.5, lod+.75).rgb;
+        return color * (mode == 0 ? .66 : .45);
+    }
     float ratio = logical_size.x / logical_size.y * 9.0 / 16.0;
     vec2 crop = min(vec2(1.),vec2(ratio,1./ratio));
     return textureLod(sunset,(uv-.5)*crop/zoom+.5,lod).rgb;

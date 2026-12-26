@@ -18,9 +18,9 @@ The [catalog](Catalog.md) derives airframe properties from immutable part IDs. T
 
 ## How the map teaches a line
 
-Every pad is accessible at the start. Three demonstrations replay time-stamped stick inputs through a fresh stock controller, with the same contact geometry as free flight. This allows pilots to watch the commands and try the line on their own aircraft without changing its saved tune. Returning to the pad disarmed keeps control transfer predictable, even on a radio with a bound switch. A launch scout shows the approach from above the deck. Flight uses the chosen camera angle.
+Every pad is accessible at the start. Nine demonstrations replay time-stamped stick inputs through a fresh stock controller, with the same contact geometry as free flight. This allows pilots to watch the commands and try the line on their own aircraft without changing its saved tune. Returning to the pad disarmed keeps control transfer predictable, even on a radio with a bound switch. A launch scout shows the approach from above the deck. Flight uses the chosen camera angle.
 
-The first site remains resident. Seeded scenery, hand-placed structures, light visibility data and swept clearance tests are generated together. Far hills provide context outside the current flight volume. Expansion needs its own measurements at district joins. Avoid streaming the first 500 m solely to anticipate that future work.
+Each 500 m site stays resident during flight. Seeded scenery, hand-placed structures, light visibility data and swept clearance tests are generated together. Far hills provide context outside the current flight volume. A map selection loads a candidate scene and collision tree while the previous area stays available. This costs temporary memory during the switch and lets the pilot keep flying if the new map fails validation. A connected region will need separate measurements at district joins.
 
 ## What gets saved
 

@@ -47,6 +47,11 @@ static func models(root,site,cam):
 static func grab(root,folder,tag):
 	for i in 6:
 		await root.get_tree().process_frame
+	# The headless map fixture exercises the same drawing callbacks and hit
+	# regions. No image can be read from the dummy display driver.
+	if DisplayServer.get_name()=="headless":
+		RenderingServer.force_draw(false)
+		return
 	# A menu can have a half-second spring transition. Capture its resting
 	# layout regardless of desktop refresh, keeping flight telemetry live.
 	if root.deck and root.page not in ["flight","demo","boot"]:

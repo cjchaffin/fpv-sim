@@ -7,6 +7,11 @@ var voltage=24.86
 var fc={}
 var fail_next_open=false
 var created=0
+var maps={}
+var failed_location=-1
+
+func interrupt():
+	pass
 
 func telemetry():
 	return {"volts":voltage,"hover":.21}

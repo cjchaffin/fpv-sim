@@ -286,11 +286,18 @@ func tune_script():
 			if edit[i][j]!=old:lines.append("set %s = %d"%[key,edit[i][j]])
 	return "\n".join(lines)
 
+func _save_error(controller_saved=false):
+	# Keep recovery instructions on the page after the short notice fades.
+	if not sim.saves.allow_write:last_error=sim.saves.warning
+	if controller_saved:sim.notify("Controller saved. Could not update the hangar.")
+	elif sim.saves.allow_write:sim.notify("Could not save rates. Retry Save or choose Revert.")
+	else:sim.notify("Hangar is read only. Revert to leave.")
+
 func save():
 	if not dirty or sim.fc.port:return
 	last_error=""
 	if not sim.saves.allow_write:
-		sim.notify("Hangar is read only. Revert to leave.")
+		_save_error()
 		return
 	if sim.fc.active:
 		var script=tune_script() if tab=="rates" else "set osd_vbat_pos = %d\nset vbat_warning_cell_voltage = %d"%[volts,warn]
@@ -304,7 +311,7 @@ func save():
 		# notification accurate if writing the hangar metadata fails.
 		if not sim.saves.store():
 			snapshot()
-			sim.notify("Controller saved. Could not update the hangar.")
+			_save_error(true)
 			return
 	else:
 		# Local rates and the aircraft live in the same JSON. Keep both
@@ -320,7 +327,7 @@ func save():
 			sim.aircraft.center=old_center
 			sim.aircraft.rates=old_rates
 			sim.aircraft.expo=old_expo
-			sim.notify("Could not save rates. Retry Save or choose Revert.")
+			_save_error()
 			return
 		sim.rebuild()
 	snapshot()

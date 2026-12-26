@@ -16,7 +16,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SWITCHES = ('--tour', '--drive', '--settings-write', '--film', '--video',
+SWITCHES = ('--test-maps', '--tour', '--drive', '--settings-write', '--film', '--video',
             '--benchmark', '--test-lines')
 DENIED = 'KILN_QA_PROFILE_REQUIRED'
 

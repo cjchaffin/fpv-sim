@@ -1,6 +1,51 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.4.1
+## Current playable · Kiln FPV 0.4.3
+
+[Flight locations](../docs/Locations.md) · [Nine-flight report](../docs/Nine-Flights.md) · [Build from source](../docs/Building.md) · [Dashboard](Open%20Dashboard.cmd)
+
+**Local installation only** · [Run Win64](Play/0.4.3/Kiln.exe) · [Pilot card](Play/0.4.3/Flight%20card.txt) · [Checksums](Play/0.4.3/Checksums.sha256)
+
+### 2026-12-26 06:13 UTC · Kiln 0.4.3 installed and verified
+
+**Nine flights on four maps.** Try M → Meridian Plaza → 2 for Crown dive. B toggles signal breakup for that replay and Enter places the selected aircraft on West crown, disarmed. Keep one copy open at a time. All five earlier versions remain available locally.
+
+- The staged game `kiln-043-d` passed 166 map checks and three restart checks headless and at 1440 × 1080, 1920 × 1080 and 2520 × 1080 with Vulkan. The [visual review](../docs/PilotReview.md) confirmed ring and propeller clearance. All 142 Northbank checks, 41 write, 65 reload and 12 video assertions and the scripted drive passed. The installed copy passed the package and dependency audits, virtual controller smoke, 166 map and three restart checks. Reset took 38.485 ms. The PCK hash starts with `d02a070bf66d8d08`.
+- The [timing report](../docs/Nine-Flights.md) records a 99.202 ms hitch and 29 buffer skips on the first Northbank pass. Across the complete repeat, all nine flights averaged 165 fps at 1080p High with no skips, drops or clamped time. [Independent solver replay](../docs/Route-Contacts.md) found no post-launch contact over 166,950 simulated ticks. No live pilot data or physical hardware was used.
+- The version checklist and dashboard passed 14 offline checks. Both public reporting checks remain verified. [PR 3](https://github.com/cjchaffin/fpv-sim/pull/3) covers Northbank. The [PR 5](https://github.com/cjchaffin/fpv-sim/pull/5) specialist is separately testing replay selection and custom delay retention. The latency lab is outside this package. Next, review the four-map source separately and start 0.5 with repeatable aircraft and radio tests. Real flight comparisons await matched data.
+
+## Earlier playable · Kiln FPV 0.4.2-maps
+
+[Flight locations](../docs/Locations.md) · [Build from source](../docs/Building.md) · [Dashboard](Open%20Dashboard.cmd)
+
+**Local installation only** · [Run Win64](Play/0.4.2-maps/Kiln.exe) · [Pilot card](Play/0.4.2-maps/Flight%20card.txt) · [Checksums](Play/0.4.2-maps/Checksums.sha256)
+
+### 2026-12-26 06:01 UTC · Nine-flight verification and guided playback
+
+**0.4.2-maps remains installed.** The nine-flight candidate `kiln-043-c` passed the controller smoke, dependency scan, 113-input and 30-file export audit, 133 Northbank checks and 154 map checks plus three after restart. The map checks passed headless and in Vulkan at 1440×1080, 1920×1080 and 2520×1080. A long isolated user path produced a shader cache error on restart. Short test user names passed a clean rerun. See [contact results](../docs/Route-Contacts.md) and [pilot review](../docs/PilotReview.md).
+
+- At 1080p High, the nine lines averaged 165 fps each. No frame of the 26,585 measured intervals exceeded 9.088 ms. The native solver reproduced all nine endpoints within 0.04 mm with no post-launch contacts. No pilot data, hardware or stream from a real aircraft was used.
+- The simulated signal broke up over the rings on Crown dive. In the next candidate, guides start with a clear link and **B** toggles breakup for the replay. Free flight retains its own setting. We moved the ultrawide aircraft preview clear of the divider. The menu fixture passed 47,692 checks. Repeat the package audit, rendered flights and benchmarks on `kiln-043-d` before promotion.
+- The Roadmap tab passed 14 offline dashboard tests. Both remote reporting tests remain verified. [PR 3](https://github.com/cjchaffin/fpv-sim/pull/3) covers Northbank only. [PR 5](https://github.com/cjchaffin/fpv-sim/pull/5) targets the earlier three-flight game. A static review found route mismatches, conflicting menu changes and fixture changes needed for the four-map code. Neither review has been merged. Keep the map release separate.
+
+### 2026-12-26 05:43 UTC · Version roadmap and nine routes
+
+**0.4.2-maps remains the installed build.** The six original stages are complete. The [version roadmap](../docs/Roadmap.md) tracks further work in order, beginning with 0.4.3. The team dashboard now has data for all eight milestones. A dedicated view is in development. Two public reporting checks remain verified. The public Northbank branch at `aaa809b` rebuilt successfully from an anonymous checkout and a verified dependency cache. The source review for the four-map update is separate.
+
+- Candidate `kiln-043-a` passed four packaged site loads. Tests then exposed a missing material, a stale saved pad and an obstruction near a rotor. Candidate `kiln-043-b` added stricter resource and launch checks, including an asymmetric 22.5° heading. All 161 switch assertions and 97 independent profile checks passed. All 23 pads passed static checks. The radio fixture needed to restore its synthetic pilot after the startup order changed. It passed 373 checks, plus 124 offline controller checks, 413 recovery notice and 391 upgrade checks.
+- The new lines are Vesper loop, Window loop and Crown dive. All 25 advanced gates passed. At five schedules, 26,009 sampled positions matched the 1 ms reference. The first raw contact audit found only launch support in 166,950 simulated ticks across all nine flights. A first-frame check in a separate display stub ran before the hangar camera update. The normal six-frame check passed. The headless game import passed 154 map checks and three after restart.
+- Next, verify the new `kiln-043-c` export including headless menu testing, repeat contact checks, inspect the rendered routes and verify performance with the game closed. Complete the dashboard and source reviews. Retain all previous installations. Once 0.4.3 is ready, begin 0.5 flight realism and radio refinement. Measurements from an actual aircraft and transmitter are still pending.
+
+### 2026-12-26 05:22 UTC · Four flight locations
+
+The local Windows package `maps-042-c` adds Tideway Docks, Red Mesa and Meridian Plaza. Each is a separate 500 m square. **M** opens Maps, **Tab** changes location and **1** runs a demonstration. Northbank still has all three original lines. Keep older copies closed. The prior four packages remain intact.
+
+- The frozen game pack starts with SHA-256 `43071f9b5ba99b3b`. The map team reported 297 probes, 23 pads, 101 location checks, three restart checks and 133 original route checks. Lead verification from the delivered directory matched 32 files and 197 packed resources. The strict Windows dependency scan and firmware smoke test passed. Repeated the 101 location and three restart checks in Vulkan at 1920 × 1080, including 12 new launches and resets. An independent replay of the three new approaches found no airborne contacts over 44,500 ticks.
+- A keyboard hint overlaps the coordinates on the three new maps in some layouts. **M** still returns to the hangar. The focus notice can persist briefly after a quick resume. Source changes after the frozen build address both issues and clarify read-only recovery. Verify these in a later package. Water remains a solid contact surface.
+- Reviewed Northbank source `aaa809b` is on [PR 3](https://github.com/cjchaffin/fpv-sim/pull/3), with a matching local branch and successful signed-out clone. Public main remains at `1f2a560`. The two reporting tests are unchanged. Rebuild the signed-out copy and keep the map update separate from the Northbank review.
+- Next, test location changes that encounter an invalid site or a failed save. Verify each additional freestyle line on the actual controller model before adding it to the map. Recheck both controller modes, menu clearance, map transitions, storage and all six current recordings on the next Win64 export. No pilot profiles or real aircraft were used.
+
+## Earlier playable · Kiln FPV 0.4.1
 
 [Build from source](../docs/Building.md) · [Flight report](../docs/Release.md) · [Dashboard](Open%20Dashboard.cmd)
 
@@ -83,7 +128,7 @@ Stages 0–4 delivered on this PC. The first playable remains available below. S
 
 **Agent dashboard · 2026-12-26 03:26 UTC** — With 0.3.0 current, checked the Windows Agents overview and expanded assignments against local reports and an independent clone posting to private dashboard-live. Simulated offline mode retained the last GitHub snapshot. No simulator changes or flight tests for this feature. The lead passes [reporting instructions](../docs/Team-Reporting.md) to each independent worker. Other computers require authenticated reporting for unpushed work. No private local feed or inbox uploaded.
 
-**Automatic agent reporting · 2026-12-26 03:34 UTC** — Current playable 0.3.0 unchanged. Lead integration action for the next checkpoint is [PR #1](https://github.com/cjchaffin/fpv-sim/pull/1) at 708c340. Matching dashboard sources are present in this checkout. Reconcile those named files before integrating, preserve concurrent simulator work and ensure the startup instructions reach main. Pass [the monitor guide](docs/Team-Reporting.md) to already-running agents, confirm assignments in Agents and follow up directly on missing updates. Older checkouts can use the private dashboard-live helper immediately. Never merge dashboard-live.
+**Automatic agent reporting · 2026-12-26 03:34 UTC** — Current playable 0.3.0 unchanged. Lead integration action for the next checkpoint is [PR #1](https://github.com/cjchaffin/fpv-sim/pull/1) at 708c340. Matching dashboard sources are present in this checkout. Reconcile those named files before integrating, preserve concurrent simulator work and ensure the startup instructions reach main. Pass [the monitor guide](../docs/Team-Reporting.md) to already-running agents, confirm assignments in Agents and follow up directly on missing updates. Older checkouts can use the private dashboard-live helper immediately. Never merge dashboard-live.
 
 Verified a separate clone automatically published one assigned documentation edit to the private feed. A subsequent Tested report superseded that monitor. The local scope test counted a tests edit and excluded a simultaneous docs edit. Five offline checks passed with `python -B tests/test_team.py`. GitHub polling found PR #1. No simulator or hardware runs. No remote monitoring of unpushed edits until that checkout runs the helper.
 

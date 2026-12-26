@@ -1,5 +1,29 @@
 # Pilot visual review
 
+## 0.4.3 map menus · 26 December 2026
+
+In 0.4.2-maps, shortcut text crossed the instrument readout on all 12 added pads at 16:9, 16:10 and 4:3. The revised map reserves the measured readout width. Across 23 pads the minimum gap is 64 logical pixels at those ratios and 564 at 21:9. Both labels remain at size 15. The replay heading has at least 40 pixels between Fly here and the first replay button.
+
+Northbank keeps keys 1–3. Elsewhere, 1 selects the approach and 2 selects Vesper loop at Tideway (pad 03), Window loop at Red Mesa (04) or Crown dive at Meridian (02). The [map checks](../tests/pilot/MapCheck.gd) cover clicks, shortcuts, missing recordings, blocked loads and save retries. The [HUD checks](../tests/pilot/MenuCheck.gd) cover each cue and return pad across all nine lines. These headless checks isolate pilot data and simulate site loads. Native loading, flight and graphics have separate packaged checks.
+
+### 0.4.3 C staged screenshots
+
+Visually checked 65 stills at 1440×1080, 1920×1080 and 2520×1080 and measured the footer in all 36 new pad views. High garden had the smallest gap between the visible “M Back” and “HEIGHT” characters, about 59, 80 and 680 screen pixels respectively. The selected pins, headings and scout views agreed at Vesper stern, Eagle Window and West crown. Northbank showed all 11 pins and three replay keys.
+
+All 18 end screens for the six new routes showed the launch pad listed on the map. The replay guide sits below the picture at 4:3. At 21:9 the stick displays sit in the side bars. The timer, current and controls stayed distinct. These stills verify the displayed prompts only. The input checks are linked above.
+
+- **Crown dive.** At all three widths, simulated HD breakup obscures portions of the rings at 14.65 s and the skybridges on the 21.2 s end screen. The reticle stays readable. Compare the clear gold frame at 6.40 s and Art walk’s ring at 5.80 s. Check the effect in motion before adjusting it.
+- **Double arch.** The 17.3 s end screen faces sandstone at a displayed 83 km/h. Consider a braking cue after the second arch to help pilots who try the route themselves.
+- **Ultrawide home.** In the Tideway and Mesa captures a propeller tip extends 16 pixels below the aircraft details divider. All text remains clear.
+
+### 0.4.3 D staged screenshots
+
+The default Crown dive replay now shows distinct ring edges at 14.65 s and clear skybridges at 21.2 s at 1440×1080, 1920×1080 and 2520×1080. The end prompt still names pad 02. The 1920×1080 Double arch ending still faces the rock wall at 83 km/h, so the braking cue remains a suggestion.
+
+Pixel measurements across 105 active replay frames found six separate shortcut groups. “B Signal FX” was readable between “V Hide guide” and “Esc Map”, with at least 32 pixels on each side at 4:3 and 43 at the wider sizes. All 18 end frames showed the shorter three-group row. This screenshot review did not exercise the shortcut or assess paused playback and the alternate “B Clear feed” label.
+
+The aircraft cleared the divider in all nine home views. At 2520×1080 the yellow propeller tip sat about 82 pixels above the divider at Tideway and 80 at Red Mesa. All 36 map footer measurements matched C.
+
 ## 0.4.1 menu checks · 26 December 2026
 
 The [pilot fixture](../tests/pilot/check.py) passed 28,586 assertions on the candidate scripts at 16:9, 21:9, 16:10 and 4:3. The checks exposed two layout problems at every ratio. The draft warning covered the Flight Controller heading, and the top of ACRO crossed the frame-rate panel in independent mode. The revised warning clears the heading and App button. ACRO now has its own background with 12 logical pixels between the panels when FPS is on.

@@ -11,6 +11,7 @@ import threading
 import subprocess
 import tkinter as tk
 import team
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from tkinter import messagebox
@@ -35,6 +36,34 @@ def playable_version(log):
         return ''
     version = headings[0].removeprefix('## Current playable · Kiln FPV ')
     return version if VERSION.fullmatch(version) else ''
+
+
+def roadmap_versions(board):
+    """Accept milestone labels like 0.5 separately from installable builds."""
+    versions = board.get('versions', [])
+    if not isinstance(versions, list):
+        return None
+    seen = set()
+    for v in versions:
+        if (not isinstance(v, dict) or not all(isinstance(v.get(k), str) and v[k].strip()
+                for k in ('version', 'title', 'state', 'summary')) or v['version'] in seen
+                or v['state'] not in COLORS or not isinstance(v.get('checks'), list)):
+            return None
+        seen.add(v['version'])
+        for check in v['checks']:
+            if (not isinstance(check, list) or len(check) != 2 or
+                    not all(isinstance(s, str) and s.strip() for s in check) or check[0] not in COLORS):
+                return None
+    return versions
+
+
+def current_milestone(versions):
+    """Use the author's ordering. Check results cannot promote a release."""
+    for state in ('Active', 'Tested', 'Next'):
+        for v in versions:
+            if v['state'] == state:
+                return v['version']
+    return versions[-1]['version'] if versions else None
 
 
 def playable_folder(base, version):
@@ -188,6 +217,8 @@ class Desk(tk.Tk):
         self.minsize(900, 540)
         self.configure(bg=BG)
         self.page = 'Agents'
+        self.pinned_version = None
+        self.links = []
         self.show_all = False
         self.cloud = ([], [], 'Connecting to GitHub…' if online else 'Offline', 0)
         self.stop = threading.Event()
@@ -202,6 +233,8 @@ class Desk(tk.Tk):
         self.bind('<Control-n>', lambda e: self.editor())
         self.bind('<Next>', lambda e: self.c.yview_scroll(1, 'pages'))
         self.bind('<Prior>', lambda e: self.c.yview_scroll(-1, 'pages'))
+        self.bind('<Up>', lambda e: self.step_version(-1))
+        self.bind('<Down>', lambda e: self.step_version(1))
         self.watch()
 
     def destroy(self):
@@ -249,6 +282,7 @@ class Desk(tk.Tk):
                     except (ValueError, KeyError, TypeError):
                         self.ideas.append((path.name,'Check the local JSON file.','Unreadable','',''))
                 self.b, self.log = b, log
+                self.versions = roadmap_versions(b)
                 self.version = playable_version(log)
                 self.playable = playable_folder(self.base, self.version)
                 self.stale = latest_heading(log) != b['checkpoint']
@@ -256,7 +290,7 @@ class Desk(tk.Tk):
                 self.draw()
         except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
             self.signature = None
-            self.c.delete('all')
+            self.clear_view()
             self.label(30, 60, 'Retrying project files…  ' + str(exc), 16)
         self.poll = self.after(1000, self.watch)
 
@@ -279,14 +313,25 @@ class Desk(tk.Tk):
         def over(cursor, shade):
             c.configure(cursor=cursor)
             c.itemconfigure(shape, fill=shade)
-        c.tag_bind(tag,'<Enter>',lambda e: over('hand2', hover))
-        c.tag_bind(tag,'<Leave>',lambda e: over('',fill))
-        c.tag_bind(tag,'<Button-1>',lambda e: action())
+        for event, callback in (('<Enter>', lambda e: over('hand2', hover)),
+                                ('<Leave>', lambda e: over('',fill)),
+                                ('<Button-1>', lambda e: action())):
+            self.links.append((tag, event, c.tag_bind(tag, event, callback)))
+
+    def clear_view(self):
+        # Canvas.delete alone retains callbacks and their old data on each refresh.
+        for binding in self.links:
+            self.c.tag_unbind(*binding)
+        self.links.clear()
+        self.c.delete('all')
+        self.c.configure(cursor='')
 
     def switch(self, page):
         self.page = page
         self.c.yview_moveto(0)
         self.draw()
+        if page == 'Roadmap':
+            self.show_selection()
 
     def reveal_build(self, version):
         # A new ledger or a moved release can arrive between draws.
@@ -320,8 +365,7 @@ class Desk(tk.Tk):
         if not self.signature:
             return
         c, b = self.c, self.b
-        c.delete('all')
-        c.configure(cursor='')
+        self.clear_view()
         w = c.winfo_width()-64
         if w < 800:
             return
@@ -350,23 +394,25 @@ class Desk(tk.Tk):
         self.label(w-267,168,'Ledger changed  •  Review board' if self.stale else 'Matches latest ledger entry',
                    13,COLORS['Active'] if self.stale else GREY)
         count = sum(i[2]=='New' for i in self.ideas)
-        for j, tab in enumerate(('Kanban','Gantt','Ideas','Activity','Agents')):
-            x = 32+j*120
+        tabs = ('Kanban','Gantt','Roadmap','Ideas','Activity','Agents')
+        pitch = min(120, (w-140)/len(tabs))
+        for j, tab in enumerate(tabs):
+            x = 32+j*pitch
             active = tab==self.page
-            a = self.box(x,208,110,43,PANEL if active else BG)
-            self.label(x+55,229,tab+(f'  {count}' if j==2 else ''),16,LIME if active else GREY,True,'center')
+            a = self.box(x,208,pitch-10,43,PANEL if active else BG)
+            self.label(x+(pitch-10)/2,229,tab+(f'  {count}' if tab=='Ideas' else ''),16,LIME if active else GREY,True,'center')
             self.link(a,lambda t=tab:self.switch(t))
         a = self.box(w-99,208,131,43,BG)
         self.label(w-32,229,'Build plan  ↗',15,GREY,False,'center')
         self.link(a,lambda:self.detail('Build plan',read(self.base/'Build-Plan.md')))
-        if self.page not in ('Activity','Agents'):
+        if self.page not in ('Activity','Agents','Roadmap'):
             ts,who,what,_ = self.events[0]
             a = self.box(32,263,w,38)
             self.label(46,281,'●  LIVE',13,LIME,True)
             self.label(123,281,stamp(ts)+' UTC',14,GREY)
             self.fit(301,281,f'{who}   /   {what}',w-301)
             self.link(a,lambda:self.switch('Activity'))
-        end = {'Kanban':self.kanban,'Gantt':self.gantt,'Ideas':self.inbox,
+        end = {'Kanban':self.kanban,'Gantt':self.gantt,'Roadmap':self.roadmap,'Ideas':self.inbox,
                'Activity':self.feed,'Agents':self.agents}[self.page](w)
         c.configure(scrollregion=(0,0,w+64,max(end+30,c.winfo_height())))
 
@@ -374,6 +420,100 @@ class Desk(tk.Tk):
         t = self.label(x,y,' '.join(text.split())[:180],15,color)
         while self.c.bbox(t)[2] > x+width:
             self.c.itemconfigure(t,text=self.c.itemcget(t,'text')[:-4]+'…')
+
+    def select_version(self, version):
+        self.pinned_version = None if version == current_milestone(self.versions) else version
+        self.draw()
+        self.show_selection()
+
+    def show_selection(self):
+        # On a short display keep the chosen row and checklist heading in view.
+        bounds = self.c.bbox('selected_release')
+        if bounds:
+            top = self.c.canvasy(0)
+            # Round up because the canvas scrolls in whole increments.
+            step = int(self.c.cget('yscrollincrement'))
+            needed = (bounds[3] + 8 - self.c.winfo_height() + step-1) // step * step
+            target = max(needed, min(top, 256))
+            if top != target:
+                self.c.yview_moveto(target / float(self.c.cget('scrollregion').split()[3]))
+
+    def step_version(self, direction):
+        if self.page == 'Roadmap' and self.versions:
+            keys = [v['version'] for v in self.versions]
+            selected = self.pinned_version or current_milestone(self.versions)
+            self.select_version(keys[max(0, min(len(keys)-1, keys.index(selected)+direction))])
+
+    def wrapped(self, x, y, width, text, size=15, color=WHITE, bold=False):
+        item = self.label(x, y, text, size, color, bold, 'nw')
+        self.c.itemconfigure(item, width=width)
+        return self.c.bbox(item)[3]
+
+    def roadmap(self, w):
+        versions = self.versions
+        if not versions:
+            self.pinned_version = None
+            message = ('Check the version entries in Board.json.' if versions is None else
+                       'This board has no version roadmap yet. See the build ledger for progress.')
+            self.box(32, 269, w, 95)
+            self.label(52, 316, message, 16, GREY)
+            return 364
+
+        counts = Counter(v['state'] for v in versions)
+        current = current_milestone(versions)
+        if self.pinned_version not in {v['version'] for v in versions}:
+            self.pinned_version = None
+        selected = self.pinned_version or current
+        self.box(32, 263, w, 42)
+        self.label(48, 284, '1 version' if len(versions)==1 else f'{len(versions)} versions', 16, WHITE, True)
+        for i, state in enumerate(('Delivered', 'Tested', 'Active', 'Next')):
+            self.label(182+i*110, 284, f'{counts[state]} {state.lower()}', 14, COLORS[state], True)
+        if selected != current:
+            a = self.box(w-155, 268, 178, 32, TILE)
+            self.label(w-66, 284, 'Return to '+current, 14, LIME, True, 'center')
+            self.link(a, lambda: self.select_version(current), LINE)
+        else:
+            self.label(w+15, 284, 'Select a version   ↑  ↓', 14, GREY, False, 'e')
+
+        left = min(490, max(380, round(w*.425)))
+        y = 320
+        for v in versions:
+            key, state, checks = v['version'], v['state'], v['checks']
+            chosen = key == selected
+            color = COLORS[state]
+            a = self.box(32, y, left, 52, TILE if chosen else PANEL)
+            if chosen:
+                self.c.addtag_withtag('selected_release', a)
+                self.c.itemconfigure(a, outline=color, width=2)
+                self.label(left+12, y+25, '→', 17, color, True, 'center')
+                detail = v
+            self.label(48, y+16, key, 15, WHITE, True)
+            self.label(48, y+36, state, 13, color, True)
+            self.fit(151, y+17, v['title'], left-154)
+            step = (left-150) / max(1, len(checks))
+            for i, (status, _) in enumerate(checks):
+                self.box(151+i*step, y+35, step-min(4,step/3), 5, LINE if status=='Next' else COLORS[status], 2)
+            self.link(a, lambda k=key: self.select_version(k), LINE)
+            y += 58
+
+        x, width = 32+left+18, w-left-18
+        state, checks = detail['state'], detail['checks']
+        self.label(x+21, 345, selected, 16, WHITE, True)
+        self.label(x+width-21, 345, state, 15, COLORS[state], True, 'e')
+        end = self.wrapped(x+20, 362, width-40, detail['title'], 23, WHITE, True)
+        end = self.wrapped(x+20, end+8, width-40, detail['summary'], 16, GREY)
+        statuses = Counter(status for status, _ in checks)
+        self.label(x+20, end+30, '1 check' if len(checks)==1 else f'{len(checks)} checks', 15, WHITE, True)
+        self.label(x+width-20, end+30, f"{statuses['Tested']} tested    /    {statuses['Delivered']} delivered",
+                   14, GREY, False, 'e')
+        end += 52
+        for status, text in checks:
+            self.c.create_line(x+20, end, x+width-20, end, fill=LINE)
+            self.label(x+20, end+14, status, 14, COLORS[status], True, 'nw')
+            end = self.wrapped(x+108, end+13, width-128, text) + 14
+        bottom = max(end+9, y-6)
+        self.c.tag_lower(self.box(x, 320, width, bottom-320))
+        return bottom
 
     def toggle_tasks(self):
         self.show_all = not self.show_all

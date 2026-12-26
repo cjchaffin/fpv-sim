@@ -3,7 +3,11 @@ extends Node3D
 const MAIN_FONT=preload("res://fonts/BarlowCondensed-Bold.ttf")
 const SURFACE=preload("res://site/Weather.gdshader")
 const PLANTS=preload("res://site/Foliage.gdshader")
+# Only these packaged names can be selected, including from saved pad IDs.
+const KEYS=["Northbank","Tideway","Mesa","Meridian"]
+const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza"]
 const MATERIALS={
+	"rock":["aerial_grass_rock",4.9,4.6,0.,.94,.17,1.],
 	"brick":["factory_brick",1.88,1.68,.03,.72,.83,.02],
 	"floor":["damaged_concrete_floor_02",5.34,1.16,.0,.65,1.32,.15],
 	"asphalt":["worn_asphalt",4.25,1.9,.0,.71,1.25,.36],
@@ -16,6 +20,10 @@ const MATERIALS={
 	"plate":["metal_plate",1.12,1.45,.47,.8,.61,.55],
 	"red":["rusty_painted_metal",2.7,1.6,.18,.72,.61,.18],
 }
+static func for_pad(id:String) -> int:
+	return maxi(0,KEYS.find(id.get_slice("/",0))) if "/" in id else 0
+
+var location=0
 var meta:Dictionary
 var mats:Dictionary={}
 var sun:DirectionalLight3D
@@ -28,13 +36,46 @@ var sky_field:ImageTexture3D
 var sky_floor:ImageTexture
 var occlusion:ImageTexture
 
+static func _numbers(row:Array,offset:int,count:int) -> bool:
+	for i in range(offset,offset+count):
+		if not (row[i] is float or row[i] is int) or not is_finite(row[i]):return false
+	return true
+
+func _valid_meta(data) -> bool:
+	if not data is Dictionary or not data.get("seed") is float or not is_finite(data.seed):return false
+	for key in ["pads","labels","views","tests"]:
+		if not data.get(key) is Array:return false
+	if data.pads.is_empty() or data.tests.is_empty() or data.views.is_empty():return false
+	var seen={}
+	for pad in data.pads:
+		if not pad is Array or pad.size() not in [6,9,10]:return false
+		if not pad[0] is String or pad[0]=="" or not pad[1] is String or seen.has(pad[0]):return false
+		if location==0:
+			if "/" in pad[0]:return false
+		elif not pad[0].begins_with(KEYS[location]+"/") or pad.size()<9:return false
+		if not _numbers(pad,2,4) or preload("res://site/Boundary.gd").outside(point(pad,2)):return false
+		if pad.size()>6:
+			for i in range(6,9):
+				if not pad[i] is String:return false
+		if pad.size()==10 and not _numbers(pad,9,1):return false
+		seen[pad[0]]=true
+	for probe in data.tests:
+		if not probe is Array or probe.size()!=9 or not probe[0] is String:return false
+		if not _numbers(probe,1,7) or probe[7]<0 or not probe[8] is bool:return false
+	for item in data.views:
+		if not item is Array or item.size()!=8 or not item[0] is String or not _numbers(item,1,7):return false
+	for item in data.labels:
+		if not item is Array or item.size()!=7 or not _numbers(item,0,3) or not _numbers(item,4,2):return false
+		if not item[3] is String or not item[6] is String:return false
+	return true
+
 func read_floor_layer(f:FileAccess,n:int):
 	var source=Image.create_from_data(n,n,false,Image.FORMAT_R8,f.get_buffer(n*n))
 	source.generate_mipmaps()
 	return ImageTexture.create_from_image(source)
 
 func read_lighting():
-	var f=FileAccess.open("res://Northbank-light.site",FileAccess.READ)
+	var f=FileAccess.open("res://%s-light.site"%KEYS[location],FileAccess.READ)
 	if not f or f.get_buffer(4).get_string_from_ascii()!="KL02":return false
 	var n=f.get_32()
 	var count=f.get_32()
@@ -49,6 +90,13 @@ func read_lighting():
 	occlusion=read_floor_layer(f,apron)
 	return true
 
+func _texture(shader:ShaderMaterial,slot:String,path:String) -> bool:
+	if not ResourceLoader.exists(path,"Texture2D"):return false
+	var texture=load(path) as Texture2D
+	if not texture:return false
+	shader.set_shader_parameter(slot,texture)
+	return true
+
 func material(key:String):
 	# Mesh and collision groups stay separate. The overlapping apron, lip
 	# and visual hills all sample the same terrain in world metres.
@@ -61,13 +109,9 @@ func material(key:String):
 		m=ShaderMaterial.new()
 		m.shader=preload("res://site/Ground.gdshader")
 		var file=FileAccess.open("res://Northbank-ground.site",FileAccess.READ)
-		if not file or file.get_buffer(4).get_string_from_ascii()!="KG01":
-			push_error("Rebuild Northbank with the service-road layer.")
-			return StandardMaterial3D.new()
+		if not file or file.get_buffer(4).get_string_from_ascii()!="KG01":return null
 		var n=file.get_32()
-		if n not in [1024,2048,4096] or file.get_length()!=8+4*n*n:
-			push_error("Invalid ground weights.")
-			return StandardMaterial3D.new()
+		if n not in [1024,2048,4096] or file.get_length()!=8+4*n*n:return null
 		var sheet=Image.create_from_data(n,n,false,Image.FORMAT_RGBA8,file.get_buffer(4*n*n))
 		sheet.generate_mipmaps()
 		m.set_shader_parameter("grade",ImageTexture.create_from_image(sheet))
@@ -75,19 +119,23 @@ func material(key:String):
 		var ids=["asphalt","slab","meadow","split","ridge"]
 		for j in names.size():
 			for channel in ["diff","nor_gl"]:
-				m.set_shader_parameter(ids[j]+"_"+channel,load("res://surface/"+names[j]+"_"+channel+"_1k.jpg"))
+				if not _texture(m,ids[j]+"_"+channel,"res://surface/"+names[j]+"_"+channel+"_1k.jpg"):return null
 		m.set_shader_parameter("ridge_arm",preload("res://surface/aerial_grass_rock_arm_1k.jpg"))
 	elif key=="canopy":
 		m=ShaderMaterial.new()
-		m.shader=load("res://site/Canopy.gdshader")
-		m.set_shader_parameter("leaves",load("res://Northbank-canopy.png"))
+		m.shader=preload("res://site/Canopy.gdshader")
+		if not _texture(m,"leaves","res://Northbank-canopy.png"):return null
 	elif key in ["tuft","twig","leaf","ivy"]:
 		var file={"tuft":"grass_medium_01","twig":"pine_tree_01_twig","leaf":"tree_small_02_leaves","ivy":"nettle_plant"}[key]
 		m=ShaderMaterial.new()
 		m.shader=PLANTS
-		m.set_shader_parameter("leaves",load("res://surface/"+file+"_diff_1k.jpg"))
-		m.set_shader_parameter("cutout",load("res://surface/"+file+"_alpha_1k.jpg"))
+		if not _texture(m,"leaves","res://surface/"+file+"_diff_1k.jpg"):return null
+		if not _texture(m,"cutout","res://surface/"+file+"_alpha_1k.jpg"):return null
 		m.set_shader_parameter("light_level",2.3 if key=="tuft" else (1.65 if key=="ivy" else 1.55))
+	elif key=="water":
+		m=ShaderMaterial.new()
+		m.shader=preload("res://site/Water.gdshader")
+		m.set_shader_parameter("ripples",preload("res://surface/metal_plate_nor_gl_1k.jpg"))
 	elif key=="glass":
 		m=ShaderMaterial.new()
 		m.shader=preload("res://site/Glass.gdshader")
@@ -109,9 +157,9 @@ func material(key:String):
 		var file="res://surface/"+a[0]+"_"
 		m=ShaderMaterial.new()
 		m.shader=SURFACE
-		m.set_shader_parameter("patina",load(file+"diff_1k.jpg"))
-		m.set_shader_parameter("relief",load(file+"nor_gl_1k.jpg"))
-		m.set_shader_parameter("packed_arm",load(file+"arm_1k.jpg"))
+		if not _texture(m,"patina",file+"diff_1k.jpg"):return null
+		if not _texture(m,"relief",file+"nor_gl_1k.jpg"):return null
+		if not _texture(m,"packed_arm",file+"arm_1k.jpg"):return null
 		m.set_shader_parameter("erosion",preload("res://surface/concrete_wall_006_diff_1k.jpg"))
 		m.set_shader_parameter("tile",a[1])
 		m.set_shader_parameter("brightness",a[2])
@@ -128,32 +176,50 @@ func material(key:String):
 	mats[key]=m
 	return m
 
-func build(core,render=true):
+func build(core,render=true,index=0):
+	if index<0 or index>=KEYS.size():return false
+	location=index
+	core.begin_site()
+	var valid=_load_site(core,render)
+	# Failed reads, bad pads and failed collision probes must all leave the
+	# active collision tree untouched, even if the deck has already rendered.
+	return core.finish_site(valid and failures.is_empty())
+
+func _geometry_file() -> FileAccess:
+	return FileAccess.open("res://%s.site"%KEYS[location],FileAccess.READ)
+
+func _load_site(core,render:bool) -> bool:
 	var start=Time.get_ticks_msec()
-	var f=FileAccess.open("res://Northbank.site",FileAccess.READ)
-	if not f or f.get_buffer(4).get_string_from_ascii()!="KFP3":
-		push_error("Site file is missing or incompatible.")
-		return false
-	meta=JSON.parse_string(f.get_buffer(f.get_32()).get_string_from_utf8())
-	if render and not read_lighting():
-		push_error("Rebake the static Northbank light field.")
-		return false
-	core.clear_site()
+	var f=_geometry_file()
+	if not f or f.get_length()<12 or f.get_buffer(4).get_string_from_ascii()!="KFP3":return false
+	var length=f.get_32()
+	if length<2 or length>8*1024*1024 or length>f.get_length()-12:return false
+	var decoded=JSON.parse_string(f.get_buffer(length).get_string_from_utf8())
+	if not _valid_meta(decoded):return false
+	meta=decoded
+	if render and not read_lighting():return false
 	batches=f.get_32()
+	if batches<=0 or batches>65536:return false
 	for i in batches:
-		var key=f.get_buffer(f.get_32()).get_string_from_utf8()
+		var size=f.get_32()
+		if size<1 or size>128 or f.get_position()+size+12>f.get_length():return false
+		var key=f.get_buffer(size).get_string_from_utf8()
+		if not MATERIALS.has(key) and key not in ["yard","grass","wild","canopy","tuft","twig","leaf","ivy","water","glass","lamp","bark"]:return false
 		var n=f.get_32()
 		var count=f.get_32()
 		var solid=f.get_32()
+		if n<3 or count<3 or count%3 or solid>count or solid%3:return false
+		if f.get_position()+n*48+count*4>f.get_length():return false
 		var pos=f.get_buffer(n*12).to_vector3_array()
 		var normal=f.get_buffer(n*12).to_vector3_array()
 		var uv=f.get_buffer(n*8).to_vector2_array()
 		var col=f.get_buffer(n*16).to_color_array()
 		var idx=f.get_buffer(count*4).to_int32_array()
-		if solid>0:
-			core.surface(pos,idx,solid)
+		if f.get_error()!=OK or not core.vertex_data(normal,uv,col,n) or not core.surface(pos,idx,solid):return false
 		tri_count+=int(count/3.)
 		if not render:continue
+		var mat=material(key)
+		if not mat:return false
 		var a=[]
 		a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX]=pos
@@ -163,7 +229,7 @@ func build(core,render=true):
 		a[Mesh.ARRAY_INDEX]=idx
 		var mesh=ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-		mesh.surface_set_material(0,material(key))
+		mesh.surface_set_material(0,mat)
 		var inst=MeshInstance3D.new()
 		inst.mesh=mesh
 		if key in ["tuft","lamp","wild"]:
@@ -172,19 +238,20 @@ func build(core,render=true):
 			inst.visibility_range_end=136.
 			inst.visibility_range_end_margin=22.
 		add_child(inst)
+	if f.get_position()!=f.get_length():return false
 	f.close()
 	solids=core.bake()
+	if solids<=0:return false
 	for test in meta.tests:
-		var t=core.sweep(point(test,1),point(test,4),test[7])
+		var t=core.probe_site(point(test,1),point(test,4),test[7])
 		if (t<0)!=test[8]:
 			failures.append(test[0])
 			print("BLOCK ",test[0]," at ",t," ",point(test,1).lerp(point(test,4),t))
 	for pad in meta.pads:
-		var q=point(pad,2)
-		if core.sweep(q,q+Vector3.UP*1.45,.064)>-1:
+		if not _pad_clear(core,pad):
 			failures.append(pad[1])
 			print("PAD BLOCK ",pad[1])
-	if render:
+	if render and failures.is_empty():
 		for data in meta.labels:
 			var signboard=Label3D.new()
 			signboard.font=MAIN_FONT
@@ -200,7 +267,28 @@ func build(core,render=true):
 			signboard.rotation_degrees.y=data[5]
 			add_child(signboard)
 		lighting()
-	print("NORTHBANK ",meta.seed," | ",batches," batches | ",tri_count," faces | ",solids," solid | ",meta.tests.size()," probes + ",meta.pads.size()," pads | ",failures.size()," failed | ",Time.get_ticks_msec()-start," ms")
+	print(KEYS[location].to_upper()," ",meta.seed," | ",batches," batches | ",tri_count," faces | ",solids," solid | ",meta.tests.size()," probes + ",meta.pads.size()," pads | ",failures.size()," failed | ",Time.get_ticks_msec()-start," ms")
+	return true
+
+func _pad_clear(core,pad:Array) -> bool:
+	# Test the body and four prop envelopes from Collision.hpp for a level
+	# lift at the authored yaw. Include all catalogue arm lengths.
+	var origin=point(pad,2)
+	var lift=Vector3.UP*1.45
+	if core.probe_site(origin,origin+Vector3.DOWN*.12,0.)<0:return false
+	var body=origin+Vector3.UP*.008
+	if core.probe_site(body,body+lift,.073)>=0:return false
+	# Flight headings increase to the right. Positive Godot yaw turns left.
+	var yaw=Basis(Vector3.UP,-deg_to_rad(pad[5]))
+	const Parts=preload("res://catalog/Catalog.gd")
+	var radius=0.
+	for prop in Parts.options("prop"):radius=maxf(radius,prop.prop_inches*.0127)
+	for frame in Parts.options("frame"):
+		var arm=frame.wheelbase_m/sqrt(8.)
+		for dx in [-arm,arm]:
+			for dz in [-arm,arm]:
+				var motor=origin+yaw*Vector3(dx,0,dz)
+				if core.probe_site(motor,motor+lift,radius)>=0:return false
 	return true
 
 static func point(a:Array,i:int):
@@ -256,6 +344,22 @@ func lighting():
 	sun.directional_shadow_blend_splits=true
 	sun.light_angular_distance=.42
 	add_child(sun)
+	# Match the directional sun and the panorama as a pair.
+	match KEYS[location]:
+		"Tideway":
+			env.fog_light_color=Color("97b8c1")
+			env.fog_density=.00135
+			sun.light_color=Color("fff0d7")
+			return
+		"Mesa":
+			env.fog_light_color=Color("e2b492")
+			env.fog_density=.00117
+			sun.light_color=Color("ffdbac")
+			return
+		"Meridian":
+			env.fog_density=.00146
+			sun.light_color=Color("ffe7d0")
+			return
 	# Surviving sodium work lights pick out columns on either side of the
 	# aisle. The fixtures themselves are already part of the structure.
 	for z in [-24,-8,0,16,24]:

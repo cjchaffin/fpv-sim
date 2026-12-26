@@ -7,7 +7,7 @@ const Boundary=preload("res://site/Boundary.gd")
 const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.4.1"
+const BUILD="0.4.3"
 const VOLUMES=[0,15,30,45,60,75,90,100]
 const CAPS=[60,90,120,144,165,240,0]
 const WINDS=[0.,2.,5.,9.]
@@ -39,12 +39,16 @@ var state:Dictionary
 var rx={}
 var fc={}
 var sampled={"armed":false,"ready":false,"bound":false,"status":"Center sticks","sticks":Vector4.ZERO}
+var location=0
+var last_pad={}
+var pad_save_warning=""
 var pad_index=0
 var preview_clock=0.
 var arm_edge=false
 var arm_repeated=false
 var armed_once=false
 var lifting=false
+var resume_throttle_hint=false
 var pending_hold=false
 var last_msec=0
 var last_us=0
@@ -72,7 +76,7 @@ func _ready():
 	set_process(false)
 	# Test switches must never drive the pilot's normal hangar. In particular,
 	# the UI tour changes controller modes and the keyboard test changes input.
-	for option in ["--tour","--drive","--app-session","--app-check","--settings-write","--settings-read","--app-read","--test-lines","--benchmark","--film","--video","--shots","--models"]:
+	for option in ["--test-maps","--tour","--drive","--app-session","--app-check","--settings-write","--settings-read","--app-read","--test-lines","--benchmark","--film","--video","--shots","--models"]:
 		if option in args and not preload("res://SetupTest.gd").new().isolated(self):
 			print("KILN_QA_PROFILE_REQUIRED Use tools/run.py with an isolated local test directory.")
 			get_tree().quit(8)
@@ -98,12 +102,48 @@ func _ready():
 	if "--settings-read" in args or "--app-read" in args:
 		preload("res://SetupTest.gd").new().read_back(self)
 		return
+	# An isolated map rehearsal can build the real scene graph with the
+	# headless display driver. Ordinary geometry checks never open a pilot.
+	var map_review="--test-maps" in args
+	var scene_view=not headless or map_review
+	if scene_view and "--shots" not in args and "--models" not in args:
+		saves.restore()
+		pilot=saves.global_settings
+		location=World.for_pad(pilot.pad)
+	if auto_mode and (headless or "--shots" in args or "--film" in args or "--benchmark" in args):
+		var selected=false
+		for arg in args:
+			if not arg.begins_with("--location="):continue
+			location=World.KEYS.find(arg.trim_prefix("--location="))
+			if selected or location<0:
+				print("KILN_INVALID_LOCATION Use one of ",World.KEYS)
+				get_tree().quit(2)
+				return
+			selected=true
+	var site_notice=""
 	site=World.new()
-	add_child(site)
-	if not site.build(core,not headless):
-		get_tree().quit(2)
+	var loaded=site.build(core,scene_view,location)
+	if not loaded and not auto_mode and location!=0:
+		# Keep other locations available even if a saved location cannot
+		# load. Never substitute a different site in an automated check.
+		site_notice=World.NAMES[location]+" unavailable. Opened Northbank Works."
+		site.free()
+		site=World.new()
+		location=0
+		loaded=site.build(core,true,location)
+		if loaded:pilot.pad=site.meta.pads[0][0]
+	if not loaded:
+		site.free()
+		print("KILN_SITE_FAILED ",World.KEYS[location])
+		if auto_mode:
+			get_tree().quit(2)
+		else:
+			var guard=preload("res://HangarNotice.gd").new()
+			add_child(guard)
+			guard.present("Could not load the flight area. Keep Kiln.exe, Kiln.pck and both DLLs together in the original build folder.","MAPS")
 		return
-	if headless:
+	add_child(site)
+	if not scene_view:
 		get_tree().quit(0 if site.failures.is_empty() else 3)
 		return
 	camera=Camera3D.new()
@@ -119,10 +159,13 @@ func _ready():
 		await Inspect.capture(self,site,camera)
 		get_tree().quit(0 if site.failures.is_empty() else 3)
 		return
-	saves.restore()
-	pilot=saves.global_settings
 	for i in site.meta.pads.size():
-		if site.meta.pads[i][0]==pilot.pad:pad_index=i
+		if site.meta.pads[i][0]==pilot.pad:
+			pad_index=i
+			break
+	if pilot.pad!=site.meta.pads[pad_index][0]:
+		pilot.pad=site.meta.pads[pad_index][0]
+		site_notice="Saved pad unavailable. Selected "+site.meta.pads[pad_index][1]+"."
 	studio=Studio.new()
 	add_child(studio)
 	var hud=CanvasLayer.new()
@@ -156,12 +199,15 @@ func _ready():
 	refresh_radio()
 	rebuild()
 	navigate("home")
+	if site_notice!="":notify(site_notice)
 	if saves.warning!="":notify(saves.warning)
 	if not auto_mode and pilot.fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	set_process(true)
 	print("KILN_READY ",BUILD," | ",saves.active().name," | ",spec.grams," g | ",fc.version," | ",OS.get_user_data_dir())
-	if "--tour" in args:
+	if "--test-maps" in args and auto_mode:
+		await preload("res://LocationReview.gd").new().test(self)
+	elif "--tour" in args:
 		await tour()
 	elif "--drive" in args:
 		await preload("res://PilotTest.gd").exercise(self)
@@ -179,6 +225,12 @@ func _ready():
 		await preload("res://Film.gd").new().capture(self)
 
 func refresh_radio():
+	# Export checks and footage use isolated keyboard or scripted sticks.
+	# Keep USB enumeration out of these runs even if a radio is plugged in.
+	if not out_dir.is_empty():
+		rx=core.receiver("","",0)
+		radio_active=false
+		return
 	var handle=DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
 	rx=core.receiver("scan","",handle)
 	if pilot.radio!="":rx=core.receiver("load",pilot.radio,0)
@@ -264,7 +316,7 @@ func commit_copy() -> bool:
 	# The hangar already restored its previous selection on a failed save.
 	core.controller("close","",0)
 	rebuild()
-	copy_error="Could not save the copy. Original preserved."
+	copy_error="Could not save the copy. Original preserved." if saves.allow_write else saves.warning
 	return false
 
 func triple(t):
@@ -283,6 +335,7 @@ func reset_craft():
 	arm_edge=false
 	arm_repeated=false
 	armed_once=false
+	resume_throttle_hint=false
 	pending_hold=false
 	lifting=false
 	keys=Vector4.ZERO
@@ -298,8 +351,15 @@ func reset_craft():
 
 func preview_view():
 	feed.visible=false
+	shade.material.set_shader_parameter("location_view",location!=0)
 	camera.keep_aspect=Camera3D.KEEP_HEIGHT
 	camera.fov=48
+	if location!=0:
+		var view=site.meta.views[0]
+		camera.fov=view[7]
+		camera.position=site.point(view,1)+Vector3.UP*sin(preview_clock*.17)*.38
+		camera.look_at(site.point(view,4))
+		return
 	var p=Vector3(45.+sin(preview_clock*.13)*3.1,12.4+cos(preview_clock*.24)*.66,69.)
 	camera.position=p
 	camera.look_at(Vector3(1.,9.4,7.))
@@ -366,7 +426,7 @@ func navigate(next):
 	# Input can arrive twice between draws. Old hit regions must not
 	# activate options on another page, especially a virtual listener.
 	deck.targets.clear()
-	if was!=next and was in ["compare","rename","options","bench","home","fc"] and next!="radio":note=""
+	if was!=next and (was=="map" or (was in ["compare","rename","options","bench","home","fc","pause","radio"] and next!="radio")):note=""
 	if was=="fc":tuning.leave()
 	if was=="rename":workshop.exit_name()
 	if was=="radio" and next!="radio" and rx.calibrating:update_radio("cancel")
@@ -434,6 +494,8 @@ func launch():
 func pause_flight(message=""):
 	if page!="flight":return
 	pending_hold=state.armed or pending_hold
+	# Retain only the keyboard reminder. Throttle still resets below.
+	if pending_hold and lifting and not radio_active:resume_throttle_hint=true
 	keys=Vector4.ZERO
 	lifting=false
 	navigate("pause")
@@ -454,11 +516,39 @@ func open_menu(where):
 		origin_page="home"
 	navigate(where)
 
+func select_location(index:int):
+	if page!="map" or index==location or index<0 or index>=World.KEYS.size():return
+	# Build against a pending collision tree while the current map stays
+	# usable. World only commits a tree that passed its pad and line tests.
+	var next=World.new()
+	if not next.build(core,true,index):
+		next.free()
+		notify("Could not open "+World.NAMES[index]+". Check the game files.")
+		return
+	note=""
+	last_pad[location]=pad_index
+	deck.targets.clear()
+	site.free()
+	site=next
+	add_child(site)
+	location=index
+	pad_index=last_pad.get(index,0)
+	change_pad(0)
+	apply_display()
+	reset_craft()
+	preview_view()
+	map.open()
+
 func change_pad(delta):
 	pad_index=posmod(pad_index+delta,site.meta.pads.size())
 	pilot.pad=site.meta.pads[pad_index][0]
 	if page=="map":map.aim()
-	saves.store()
+	if not saves.store():
+		pad_save_warning=saves.warning if saves.warning!="" else "Could not save this launch point."
+		notify(pad_save_warning)
+	else:
+		if note==pad_save_warning:note=""
+		pad_save_warning=""
 
 func _keyboard(dt):
 	var v=Vector4.ZERO
@@ -509,7 +599,7 @@ func render_flight(dt,bench,bench2):
 	flight_clock+=dt
 	if page=="flight" and Boundary.outside(state.p):
 		reset_craft()
-		notify("Outside Northbank. Returned to launch.")
+		notify("Outside "+World.NAMES[location]+". Returned to launch.")
 	pilot_view()
 	feed.update_link(self,dt)
 	osd_clock+=dt
@@ -620,6 +710,9 @@ func _input(event):
 			KEY_M:
 				if page=="home":open_menu("map")
 				elif page=="map":navigate("home")
+			KEY_TAB:
+				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+					select_location(posmod(location+(-1 if event.shift_pressed else 1),World.KEYS.size()))
 			KEY_1,KEY_2,KEY_3:
 				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					demo.begin(event.keycode-KEY_1)
@@ -665,6 +758,9 @@ func select_part(id,part_id):
 
 func action(id:String):
 	var dir=-1 if id.ends_with("-") else 1
+	if id.begins_with("location/"):
+		select_location(id.substr(9).to_int())
+		return
 	if id.begins_with("pin/"):
 		if page=="map":map.here(id.substr(4).to_int())
 		return

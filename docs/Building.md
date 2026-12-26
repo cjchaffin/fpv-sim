@@ -12,7 +12,7 @@ Use a trusted checkout and a short, unsynced, absolute path on a local drive. On
 
 ## Build and check
 
-Set `$env:KILN_SCRATCH` for this session to the absolute local scratch root. Choose a new build folder each time. Keep source and dependencies on separate paths. No Git branch change is required.
+Set `$env:KILN_SCRATCH` for this session to the absolute local scratch root. Use the designated scratch folder when one is assigned. On a separate contributor PC without a designated root, set `$env:KILN_SCRATCH = Join-Path $env:LOCALAPPDATA 'KilnScratch'` in PowerShell. Choose a new build folder each time. Keep source and dependencies on separate paths. No Git branch change is required.
 
 ```powershell
 $src = (Get-Location).Path
@@ -25,13 +25,17 @@ $exe = Join-Path $work 'stage\proof01\Kiln.exe'
 python -B "$src\tools\run.py" $work smoke --exe $exe --headless --clean-path --user smokeuser -- --checks --require-bf
 if ($LASTEXITCODE) { throw 'Exported smoke test failed' }
 Get-Content -LiteralPath "$work\smoke\session.log"
+foreach ($key in 'Northbank','Tideway','Mesa','Meridian') {
+    python -B "$src\tools\run.py" $work "site-$key" --exe $exe --headless --clean-path --user smokeuser -- "--location=$key"
+    if ($LASTEXITCODE) { throw "Location check failed for $key" }
+}
 ```
 
-The smoke check runs the staged executable with a fresh user profile and a Windows-only search path. Look for `KILN_CHECK PASS` and controller evidence in the log. This check does not exercise a radio, graphics driver, browser or network listener. Retain the entire staged folder together, including the PCK, two DLLs, App archive and licenses. Publishing and copying to a versioned Play folder are separate lead tasks.
+The controller smoke check runs the staged executable on a test plane with a fresh user profile and a Windows-only search path. Look for `KILN_CHECK PASS` and controller evidence in the log. The four separate site checks load the collision geometry, launch envelopes and route probes. Each should print the requested map name and `0 failed`. None of these checks exercise a radio, graphics driver, browser or network listener. Retain the entire staged folder together, including the PCK, two DLLs, App archive and licenses. For rendered tests see [flight locations](Locations.md).
 
 The first command runs [bootstrap.py](../tools/bootstrap.py). It verifies the two Godot archives, extracts the console and editor executables, creates the portable `_sc_` marker, and selects the Windows debug and release x64 templates plus `version.txt`. It checks out pinned Git commits and installs a verified SCons wheel into `work\pylibs` with pip's `--target` option. It invokes [Build-Firmware.ps1](../firmware/Build-Firmware.ps1) for the controller DLL and matching MSVC import library. The controller's patches apply inside scratch. [companion.py](../tools/companion.py) checks the App revision and license, runs `npm ci --ignore-scripts` then the upstream build, and writes the static ZIP with its original license. See [Companion](Companion.md) for its scope and limitations.
 
-The second command builds the Godot bindings and native host and generates Northbank. For each named export it creates a fresh project under `work\out`, imports the game headlessly and records SHA-256 values of the inputs and the staged files alongside the project. Development imports in `sim-bf` remain available to the test fixtures. The App digest is embedded at build time. Rebuild the host and export again if replacing the App archive. Always rebuild the native host against the matching controller import library after controller changes. Use a new candidate ID on every attempt.
+The second command builds the Godot bindings and native host, generates all four locations and bakes a light volume for each one. For each named export it creates a fresh project under `work\out`, imports the game headlessly and records SHA-256 values of the inputs and the staged files alongside the project. Development imports in `sim-bf` remain available to the test fixtures. The App digest is embedded at build time. Rebuild the host and export again if replacing the App archive. Always rebuild the native host against the matching controller import library after controller changes. Use a new candidate ID on every attempt.
 
 The first download includes about 1.35 GB of export templates. On Windows with system curl the helper fetches bounded HTTPS ranges and retries stalled connections. If interrupted, wait for the old command to finish, choose a new empty work folder and pass the previous `work` path to `--cache` without `--offline`. This can reuse complete ranges. Only archives matching the pinned SHA-256 are extracted. If the bytes fail verification, start from a fresh folder without that cache.
 
@@ -67,6 +71,10 @@ python -B "$src\tools\bootstrap.py" $work --cache $cache --offline --firmware ca
 ```
 
 For a fallback-only build, bootstrap with `--firmware skip --app skip`, omit `--firmware` from the host command and omit `--require-bf` from the smoke check. This variant cannot validate the real controller.
+
+## Reproducing 0.4.1
+
+On 26 December 2026 UTC, a signed-out clone of [the Northbank review commit](https://github.com/cjchaffin/fpv-sim/tree/aaa809be8d06e3c48a897865c89bdca7ee6073d8) built in a fresh work folder using the verified dependency cache, `--offline --jobs 3` and the normal export. The controller and site checks passed with a Windows-only search path. The Windows dependency and package audits passed. All four generated Northbank files were byte-identical to the original build. Both controller modes reproduced the flight readings. The checkout remained clean. This verifies the cached build on one PC. A new machine still needs the listed Windows tools.
 
 ## Reproducing 0.4.0
 

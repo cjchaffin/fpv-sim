@@ -256,6 +256,10 @@ def read_pack(path):
     return metadata
 
 
+EXTRA_SITES = {name + suffix: magic for name in ("Tideway", "Mesa", "Meridian")
+               for suffix, magic in ((".site", b"KFP3"), ("-light.site", b"KL02"))}
+
+
 def check_pack(path, game):
     pack = read_pack(path)
     require(pack.get("Northbank.site", b"")[:4] == b"KFP3", "Missing or invalid Northbank")
@@ -264,6 +268,9 @@ def check_pack(path, game):
     else:
         expected = {"project.binary", ".godot/extension_list.cfg", ".godot/global_script_class_cache.cfg",
                     ".godot/uid_cache.bin", "Northbank.site", "Northbank-ground.site", "Northbank-light.site"}
+        for name, magic in EXTRA_SITES.items():
+            require(pack.get(name, b"").startswith(magic), f"Missing or invalid map data {name}")
+        expected.update(EXTRA_SITES)
         for name in set(game) | {"Northbank-canopy.png"}:
             if name.endswith(".gd"):
                 expected.update((name + "c", name + ".remap"))
@@ -303,7 +310,7 @@ def check_record(path, files, game):
     require(isinstance(inputs, dict) and isinstance(outputs, dict), "Incomplete export record")
     generated = {"Northbank.site", "Northbank-light.site", "Northbank-ground.site",
                  "Northbank-canopy.png", "export_presets.cfg", "bin/kiln.dll", "bin/bf_flight.dll"}
-    same(inputs, set(game) | generated, "Build inputs")
+    same(inputs, set(game) | generated | set(EXTRA_SITES), "Build inputs")
     same(outputs, set(files) - {CARD, SUMS}, "Build outputs")
     project = path.with_suffix("")
     plain(project, True)

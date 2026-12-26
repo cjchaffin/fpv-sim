@@ -1,14 +1,32 @@
 """Run the pilot menu checks with Godot 4.8 in an isolated local work directory."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+
+
+def map_metadata():
+    # Exercise the shipped names, approach cues and instrument values without
+    # loading a native site. Keep only the pads and panorama in the fixture.
+    sys.path.insert(0, str(ROOT / "tools/site"))
+    try:
+        from locations import LOCATIONS, make_site
+
+        maps = {}
+        for key in LOCATIONS:
+            site = make_site(key, 198604)
+            maps[key] = {"pads": site.pads, "views": site.views[:1]}
+        return maps
+    finally:
+        sys.path.pop(0)
 
 
 def prepare(work):
@@ -27,10 +45,16 @@ def prepare(work):
             files.add(source / path)
     for item in files:
         dest = game / item.relative_to(source)
+        if item == source / "site/World.gd":
+            # In this copy alone, replace the native site build with a small
+            # subclass. Keep World constants, coordinates and pad routing.
+            dest = game / "site/WorldSource.gd"
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(item, dest)
     for script in HERE.glob("*.gd"):
-        shutil.copyfile(script, game / script.name)
+        dest = game / ("site/World.gd" if script.name == "FixtureWorld.gd" else script.name)
+        shutil.copyfile(script, dest)
+    (game / "map-fixture.json").write_text(json.dumps(map_metadata()), encoding="utf8")
     return game
 
 

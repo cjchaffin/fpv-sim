@@ -55,7 +55,7 @@ def review(folder):
     return summary
 
 
-def encode(ffmpeg, work, names, dest):
+def encode(ffmpeg, work, names, dest, title="Northbank Works"):
     require(ffmpeg.is_file() and not dest.exists(), "Pass an FFmpeg executable and unused name")
     inputs, filters, labels, reviews = [], [], [], []
     for i, name in enumerate(names):
@@ -70,7 +70,8 @@ def encode(ffmpeg, work, names, dest):
         labels.append(f"[v{i}][a{i}]")
     filters.append("".join(labels)+f"concat=n={len(names)}:v=1:a=1[vout][aout]")
     dest.mkdir()
-    movie = dest/"Northbank.mp4"
+    movie = dest/{"Northbank Works":"Northbank.mp4", "Freestyle":"Freestyle.mp4",
+                  "First passes":"Approaches.mp4"}[title]
     base = [ffmpeg, "-nostdin","-hide_banner","-loglevel","error","-xerror","-n"]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     env = dict(os.environ,TEMP=str(work),TMP=str(work))
@@ -81,7 +82,7 @@ def encode(ffmpeg, work, names, dest):
          "-fps_mode","cfr","-c:v","libx264","-threads","5","-preset","fast","-crf","16",
          "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709",
          "-c:a","aac","-b:a","192k","-movflags","+faststart",
-         "-metadata","title=Kiln FPV | Northbank Works",movie])
+         "-metadata",f"title=Kiln FPV | {title}",movie])
     expected = sum(r["frames"] for r in reviews)
     progress = run(["-i",movie,"-map","0:v","-progress","pipe:1","-f","null","-"],
                    capture_output=True,text=True).stdout
@@ -100,8 +101,9 @@ if __name__ == "__main__":
     parser.add_argument("tags",nargs="+")
     parser.add_argument("--ffmpeg",required=True,type=Path)
     parser.add_argument("--output",required=True,help="New local review folder under work")
+    parser.add_argument("--title",default="Northbank Works",choices=("Northbank Works","Freestyle","First passes"))
     args=parser.parse_args()
     path=args.work.resolve()
     require(args.work.is_absolute() and path.name=="work" and not path.is_relative_to(ROOT), "Absolute scratch work required")
     require(all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*",s) for s in [args.output,*args.tags]), "Expected simple names")
-    encode(args.ffmpeg.resolve(),path,args.tags,path/args.output)
+    encode(args.ffmpeg.resolve(),path,args.tags,path/args.output,args.title)

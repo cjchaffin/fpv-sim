@@ -10,7 +10,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = ('Northbank.site','Northbank-canopy.png','Northbank-ground.site','Northbank-light.site')
+LOCATIONS = ('Northbank', 'Tideway', 'Mesa', 'Meridian')
+SITE = ('Northbank-canopy.png', 'Northbank-ground.site') + tuple(
+    name + suffix for name in LOCATIONS for suffix in ('.site', '-light.site'))
 GAME_TYPES = {'.gd','.gdshader','.gdextension','.godot','.tscn','.tres','.res','.ttf',
               '.jpg','.hdr','.png','.svg','.glb','.webp','.ogg','.wav','.json','.csv'}
 
@@ -132,7 +134,8 @@ def bake_light(work):
         command = f'@call "{msvc()}" >nul || exit /b 1\n@cl /nologo /EHsc /O2 /std:c++17 /MT /W4 /utf-8 "{source}" /Fe:sky.exe\n'
         (work/'sky.cmd').write_text(command,encoding='utf8')
         run(['cmd.exe','/D','/C','sky.cmd'],work/'sky-build.log',work)
-    print(run([tool,'Northbank.site','Northbank-light.site'],work/'sky.log',work).strip())
+    for name in LOCATIONS:
+        print(run([tool,name+'.site',name+'-light.site'],work/(name+'-sky.log'),work).strip())
 
 def sync(src,dst):
     for file in src.rglob('*'):
@@ -174,6 +177,7 @@ def main():
     if options.world or options.export:
         run([sys.executable,'-B',ROOT/'tools/site/generate.py',work/'Northbank.site'],work/'site.log')
         print((work/'site.log').read_text()[-600:])
+        print(run([sys.executable,'-B',ROOT/'tools/site/locations.py',work],work/'locations.log').strip())
         bake_light(work)
     for asset in SITE:
         if (work/asset).is_file():

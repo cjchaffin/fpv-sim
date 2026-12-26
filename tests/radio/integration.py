@@ -34,10 +34,13 @@ def prepare_game(work, scratch, game):
     shutil.copy2(HERE / "Integration.gd", game)
     edit(game / "project.godot", ('custom_user_dir_name="KilnFPV"',
                                   'custom_user_dir_name="RadioQAFixture"', 1))
-    # Headless startup normally stops after checking the site. Continue into
-    # the pilot screens with placeholder lighting and no render meshes.
+    # Headless startup normally skips user data and stops after checking
+    # the site. Restore the fixture pilot before selecting the map, then
+    # continue into the menus with placeholder lighting and no meshes.
     edit(game / "Main.gd",
-         ("if headless:", "if false:", 1),
+         ('if scene_view and "--shots" not in args and "--models" not in args:',
+          'if "--shots" not in args and "--models" not in args:', 1),
+         ("if not scene_view:", "if false:", 1),
          ("\tapply_display()\n\trefresh_radio()",
           "\tsite.sun=DirectionalLight3D.new()\n\tadd_child(site.sun)\n"
           "\tsite.env=Environment.new()\n\tapply_display()\n\trefresh_radio()", 1))

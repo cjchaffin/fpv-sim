@@ -111,4 +111,4 @@ class Site:
                 for a in (batch.p,batch.n,batch.uv,batch.colors,batch.solid,batch.decor):
                     a.tofile(out)
                 nt+=ni//3;nv+=n;nc+=len(batch.solid)//3
-        print(f'Northbank {seed} | {len(self.chunks)} batches, {nv} vertices, {nt} faces, {nc} collision, {len(self.tests)} probes, {path.stat().st_size} bytes')
+        print(f'{path.stem} {seed} | {len(self.chunks)} batches, {nv} vertices, {nt} faces, {nc} collision, {len(self.tests)} probes, {path.stat().st_size} bytes')

@@ -86,9 +86,14 @@ func test(sim):
 			return
 		require(sim.fc.port==0 and sim.fc.srate.x==70 and sim.spec.grams==670 and sim.spec.hd,"isolated stock controller")
 		require(sim.pilot.latency==false and sim.pilot.sticks,"undelayed flight")
+		require(not sim.pilot.video_fx,"guide starts with a clear feed")
 		stop.advance_to(800)
 		Pilot.press(KEY_SPACE)
 		var held=sim.state.tick
+		Pilot.press(KEY_B)
+		require(sim.pilot.video_fx and sim.feed.optics.get_shader_parameter("signal") and sim.state.tick==held,"preview signal without advancing")
+		Pilot.press(KEY_B)
+		require(not sim.pilot.video_fx and not sim.feed.optics.get_shader_parameter("signal") and sim.saves.global_settings==globals,"clear feed without changing pilot preferences")
 		stop.process(.1)
 		require(held==sim.state.tick and stop.paused,"pause")
 		if i==0:
@@ -187,11 +192,12 @@ func benchmark(sim):
 	var measurement={"version":sim.BUILD,"resolution":str(sim.get_viewport().get_texture().get_image().get_size()),
 		"gpu":RenderingServer.get_video_adapter_name(),"quality":["low","high","ultra"][quality],
 		"audio":AudioServer.get_driver_name(),"cpu":OS.get_processor_name(),"limit":Engine.max_fps,
-		"seed":sim.site.meta.seed,"triangles":sim.site.tri_count,"runs":[]}
+		"seed":sim.site.meta.seed,"triangles":sim.site.tri_count,"location":sim.World.KEYS[sim.location],"runs":[]}
 	print("KILN_BENCH ",JSON.stringify(measurement))
 	sim.navigate("map")
 	var state=sim.demo
-	for mode in state.RUNS.size():
+	require(sim.map.routes.size()==(3 if sim.location==0 else 2),"complete location itinerary")
+	for mode in sim.map.routes.size():
 		sim.action("play/"+str(mode))
 		if not require(sim.page=="demo","benchmark launched"):break
 		# Warm first-person resources without writes, clipboard or screenshots.

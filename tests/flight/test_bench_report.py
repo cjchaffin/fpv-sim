@@ -23,6 +23,23 @@ def sample(**changes):
                 limit=0, cpu="private-cpu", gpu="private-gpu", audio="Test", failures=[])
 
 
+def itinerary(location, *routes):
+    data = sample()
+    # Synthetic 100 Hz samples from the first measured frame to the end.
+    ticks = {"apron": 15200, "cooling": 14750, "dispatch": 23200,
+             "Tideway/tide_cranes": 15300, "Tideway/tide_ship": 27000,
+             "Mesa/wash": 17300, "Mesa/chimney": 21100,
+             "Meridian/ribbon": 11900, "Meridian/crown": 21200}
+    template = data["runs"][0]
+    data.update(location=location, version="0.4.3", runs=[])
+    for name in routes:
+        end = ticks.get(name, 1650)
+        count = (end - 650) // 10
+        data["runs"].append(dict(template, route=name, start_tick=650, ticks=end, clamped_us=0,
+                                 frames=count, frame_us=[10000]*count))
+    return data
+
+
 def run_cli(data, *flags):
     paths = ["private-directory-" + str(i) for i in range(len(data))]
     contents = [item if isinstance(item, str) else json.dumps(item) for item in data]
@@ -77,6 +94,145 @@ class Statistics(unittest.TestCase):
         for values in (None, [], True, [False], [0], [-1], [.25], ["2000"], [2**63]):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 bench.summarize(values)
+
+
+class Locations(unittest.TestCase):
+    def test_all_packaged_itineraries_and_cross_map_comparisons(self):
+        expected = {
+            "Northbank": ["apron", "cooling", "dispatch"],
+            "Tideway": ["Tideway/tide_cranes", "Tideway/tide_ship"],
+            "Mesa": ["Mesa/wash", "Mesa/chimney"],
+            "Meridian": ["Meridian/ribbon", "Meridian/crown"],
+        }
+        files = [itinerary(key, *ids) for key, ids in expected.items()]
+        code, out = run_cli(files, "--json", "--strict")
+        self.assertEqual(code, 0)
+        results = json.loads(out)
+        self.assertEqual([r["location"] for r in results], list(expected))
+        for report in results:
+            self.assertEqual(list(report["routes"]), expected[report["location"]])
+            self.assertEqual(report["settings_differ"],
+                             [] if report["location"] == "Northbank" else ["location", "routes"])
+        self.assertNotIn("private", out)
+        code, out = run_cli(files, "--strict")
+        self.assertEqual(code, 0)
+        self.assertIn("| 2 | Tideway/tide_ship | 2635 | 100.0 |", out)
+        self.assertIn("Run 3 / Mesa /", out)
+        self.assertIn("differs from run 1 in location, routes", out)
+        self.assertNotIn("private", out)
+
+    def test_historical_northbank_matches_explicit_location(self):
+        for version in ("0.4.0", "0.4.1", "0.4.2"):
+            current = itinerary("Northbank", "apron", "cooling", "dispatch")
+            current["version"] = version
+            for row in current["runs"]:
+                for key in ("start_tick", "ticks", "clamped_us"):
+                    del row[key]
+            old = current.copy()
+            del old["location"]
+            for inputs in ([old, current], [current, old]):
+                with self.subTest(version=version, explicit_first="location" in inputs[0]):
+                    code, out = run_cli(inputs, "--json", "--strict")
+                    self.assertEqual(code, 0)
+                    first, second = json.loads(out)
+                    self.assertEqual(first["location"], "Northbank")
+                    self.assertEqual(second["settings_differ"], [])
+                    self.assertEqual(first, second)
+
+    def test_route_sets_ignore_order_and_preserve_failed_subset(self):
+        full = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
+        reordered = itinerary("Mesa", "Mesa/chimney", "Mesa/wash")
+        partial = itinerary("Mesa", "Mesa/wash")
+        partial["failures"] = ["private crash details"]
+        code, out = run_cli([full, reordered, partial], "--json")
+        self.assertEqual(code, 1)
+        _, second, third = json.loads(out)
+        self.assertEqual(second["settings_differ"], [])
+        self.assertEqual(third["settings_differ"], ["routes"])
+        self.assertEqual(third["failed_checks"], 1)
+        self.assertNotIn("private", out)
+        duplicate = itinerary("Mesa", "Mesa/wash", "Mesa/wash")
+        self.assertEqual(run_cli([duplicate])[0], 2)
+
+    def test_strict_checks_each_itinerary_independently_of_reference(self):
+        partial = itinerary("Mesa", "Mesa/wash")
+        self.assertEqual(run_cli([partial])[0], 0)
+        for version in ("0.4.3", "0.4.10", "0.5", "1.0.0-preview"):
+            partial["version"] = version
+            code, out = run_cli([partial, partial], "--strict", "--json")
+            self.assertEqual(code, 1)
+            for report in json.loads(out):
+                self.assertIn("incomplete route set", report["warnings"])
+        complete = itinerary("Mesa", "Mesa/chimney", "Mesa/wash")
+        self.assertEqual(run_cli([complete], "--strict")[0], 0)
+        self.assertEqual(run_cli([complete, partial], "--strict")[0], 1)
+
+    def test_strict_requires_version_and_current_location(self):
+        for key in ("location", "version"):
+            data = itinerary("Northbank", "apron", "cooling", "dispatch")
+            del data[key]
+            self.assertEqual(run_cli([data], "--strict")[0], 1)
+
+    def test_strict_requires_replay_counters(self):
+        for key in ("start_tick", "ticks", "clamped_us", "sim_drops", "skips", "contacts", "over100"):
+            with self.subTest(key=key):
+                data = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
+                del data["runs"][1][key]
+                code, out = run_cli([data], "--strict", "--json")
+                self.assertEqual(code, 1)
+                self.assertIn(key, json.loads(out)[0]["routes"]["Mesa/chimney"]["missing"])
+        for key in ("start_tick", "ticks", "clamped_us"):
+            for invalid in (False, -1, 0.5, "0", None):
+                with self.subTest(key=key, value=invalid):
+                    data = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
+                    data["runs"][0][key] = invalid
+                    self.assertEqual(run_cli([data], "--strict")[0], 2)
+
+    def test_strict_requires_expected_route_ticks_and_warmup(self):
+        for key, value in (("ticks", 651), ("ticks", 17299), ("ticks", 17301),
+                           ("ticks", 21100), ("start_tick", 649), ("start_tick", 750),
+                           ("clamped_us", 1), ("contacts", 1), ("sim_drops", 1)):
+            with self.subTest(key=key, value=value):
+                data = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
+                data["runs"][0][key] = value
+                self.assertEqual(run_cli([data], "--strict")[0], 1)
+        valid = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
+        valid["runs"][1]["start_tick"] = 749
+        self.assertEqual(run_cli([valid], "--strict")[0], 0)
+
+    def test_reject_mixed_unscoped_or_unpublished_routes(self):
+        for invalid in (
+                sample(route="Mesa/wash"), sample(route="roof"),
+                itinerary("Northbank", "Northbank/apron"),
+                itinerary("Meridian", "crown"),
+                itinerary("Mesa", "Mesa/wash", "Meridian/crown"),
+                itinerary("Mesa", "Mesa/lookout"), itinerary("Tideway", "Tideway/wash"),
+                itinerary("Tideway", "Tideway/tide_ship", "apron"),
+                itinerary("Tideway", "tideway/tide_cranes")):
+            with self.subTest(data=invalid):
+                code, out = run_cli([invalid])
+                self.assertEqual(code, 2)
+                self.assertIn("route ID for this location", out)
+
+    def test_invalid_names_never_echo_in_output_or_errors(self):
+        for bad in (None, True, 3, [], {}, "", "mesa", "private", "private@example.test",
+                    "Mesa/private", "Mesa/../private", "Mesa/wash/private", "Mesa\\wash",
+                    "C:\\private\\test", "/private", "Mesa/wash ", "Mesa/wash\n",
+                    "Mesa/wash\0private", "Mesa/wash\x85", "Mesa\u202eprivate", "Mesa\t",
+                    "Mesa\n", "Mesa\x1b[31m", "Mesa\uff0fwash", "Mesa/wash|private"):
+            for field in ("location", "route"):
+                invalid = itinerary("Mesa", "Mesa/wash")
+                if field == "location":
+                    invalid["location"] = bad
+                else:
+                    invalid["runs"][0]["route"] = bad
+                with self.subTest(value=bad, field=field):
+                    code, out = run_cli([sample(), invalid], "--json")
+                    self.assertEqual(code, 2)
+                    self.assertIn("benchmark 2 /", out)
+                    self.assertNotIn("private", out)
+                    self.assertNotIn("Mesa", out)
+                    self.assertNotIn("apron", out)
 
 
 class Audit(unittest.TestCase):

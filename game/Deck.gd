@@ -151,14 +151,19 @@ func home():
 	var pad=sim.site.meta.pads[sim.pad_index]
 	var cx=w*.722
 	var size_x=minf(w*.53,938)
-	var cy=h*.568
+	var flybot=h-158
+	# The card grows with width on ultrawide screens. Keep the entire
+	# rotating aircraft above the divider, including the closest prop.
+	var half_height=size_x*440./1360.
+	var cy=minf(h*.568,flybot-8.-half_height)
 	draw_set_transform(Vector2(cx,cy+size_x*.14),0.,Vector2(1.,.18))
 	for i in 15:draw_circle(Vector2.ZERO,size_x*(.21+.012*i),Color("190f0a0c"))
 	draw_set_transform(Vector2.ZERO)
-	preview(cx-size_x*.5,cy-size_x*.3235,size_x)
+	preview(cx-size_x*.5,cy-half_height,size_x)
 	var y=h*.50-224
-	label("Northbank",87,y+47,87,WHITE,HEAD,0,431)
-	label("Works",87,y+125,87,WHITE,HEAD)
+	var title_words=sim.World.NAMES[sim.location].split(" ")
+	label(title_words[0],87,y+47,87,WHITE,HEAD,0,431)
+	label(title_words[1],87,y+125,87,WHITE,HEAD,0,431)
 	var row=y+187
 	label("Launch point",91,row,21,WHITE,BOLD)
 	surface(Rect2(89,row+17,295,54),Color("ffffff17"),17)
@@ -171,7 +176,7 @@ func home():
 	draw_polyline(path,color,1.75,true)
 	line(394,row+32,394,row+52,color,1.4)
 	line(402,row+35,402,row+55,color,1.4)
-	label("Map",422,row+50,21,color,BOLD)
+	label("Maps",420,row+50,20,color,BOLD)
 	label("M",476,row+50,15,color,MONO)
 	draw_set_transform(Vector2.ZERO)
 	button(89,row+101,431,74,"launch","",true)
@@ -179,7 +184,6 @@ func home():
 	line(374,row+131,374,row+141,INK,2.5)
 	line(374,row+141,353,row+141,INK,2.5)
 	chevron(357,row+141,-1,INK,6)
-	var flybot=h-158
 	var mx=68.
 	line(64,flybot,w-64,flybot)
 	for i in 4:
@@ -199,7 +203,7 @@ func home():
 				var info="Open Controller to recover" if offline else ("2025.12  /  SimITL" if sim.fc.active else "Actual Rates")
 				metric(xx,flybot+34,"FLIGHT CONTROLLER",title_text,info,width-14)
 	label("KILN   /   "+sim.BUILD+"     •     DEVELOPMENT BUILD",67,h-24,14,Color("d7c8bc"),MONO)
-	label("M    Launch map & demos       /       ←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
+	label("M    Choose map & launch point       /       ←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
 
 func bench():
 	var a=sim.aircraft
@@ -443,7 +447,8 @@ func flight():
 		label(sub,w*.5,y+72,19,WHITE,BODY,1)
 	elif not sim.radio_active and not sim.lifting:
 		tile(w*.5-183,h-112,366,50,DARK)
-		label("Tap Space to lift off",w*.5,h-79,23,LIME,BOLD,1)
+		var hint="Tap Space for throttle" if sim.resume_throttle_hint else "Tap Space to lift off"
+		label(hint,w*.5,h-79,23,LIME,BOLD,1)
 	if s.impact>2.4:
 		draw_rect(Rect2(0,0,w,h),Color(1.,.4,.13,clampf(s.impact*.02,.12,.55)),false,10.)
 
@@ -470,7 +475,12 @@ func _draw():
 		var y=32 if sim.page=="flight" else h-94
 		var center=w*.5
 		var width=690
-		if sim.page in ["options","help"]:
+		if sim.page=="home":
+			y=h-220
+		elif sim.page=="map":
+			center=sim.map.chart_rect.get_center().x
+			width=minf(560.,sim.map.chart_rect.size.x-20.)
+		elif sim.page in ["options","help"]:
 			y=116
 			center=w-410
 		elif sim.page=="bench":

@@ -4,7 +4,13 @@ extends SceneTree
 # The host never enters the scene tree or starts a game.
 class Host extends "res://Main.gd":
 	var launched=false
+	func apply_display():
+		pass
+
 	func navigate(next):
+		if page=="map" or next=="map":
+			super.navigate(next)
+			return
 		if page=="rename":workshop.exit_name()
 		page=next
 		deck.targets.clear()
@@ -231,38 +237,6 @@ func test_controller():
 		await draw_page("fc")
 		expect(deck.has_phrase("Column 47    /    Row 20" if hd else "Column 24    /    Row 16"),"Last OSD position")
 
-func test_map():
-	sim.site={"meta":{"pads":[["apron","Turbine apron",0,.072,66,0],["boilers","Boiler row",-45.9,.072,72,0],
-		["silos","Silo approach",26.85,.072,36,17],["inside","Turbine hall",0,.174,21,0],
-		["field","Test field",0,.072,154,0],["roof","Roof deck",8.75,16.307,11.5,-75],
-		["rail","West siding",-176,.072,81,0],["east","East mill",144,.072,40,0],
-		["cooling","Cooling tower",-44,.072,-99,0],["switchyard","Switchyard",-124,.072,101.5,180],
-		["dispatch","Dispatch hall",158,.072,178,0]]}}
-	sim.map.attach(sim)
-	sim.map.view=SubViewport.new()
-	sim.map.chart=SubViewport.new()
-	for i in sim.site.meta.pads.size():
-		sim.pad_index=i
-		sim.aircraft.fov=[75,118,150][i%3]
-		await draw_page("map")
-		expect(deck.has_phrase("SCOUT VIEW  %02d"%(i+1)),"Scout view")
-		expect(deck.has_phrase("FPV  25° tilt / %d° FOV"%sim.aircraft.fov),"Actual FPV angles")
-		var current=sim.map.marker_pos(sim.site.meta.pads[i])
-		var hits=[]
-		for entry in deck.targets:
-			if entry[0].has_point(current):hits.append(entry[1])
-		expect(hits==["pin/"+str(i)],"Selectable pin %d"%i)
-		menus.map_rows(self)
-	menus.shortcuts(self)
-	sim.aircraft.fov=118
-	sim.pad_index=0
-	sim.map.view.free()
-	sim.map.chart.free()
-	await draw_page("home")
-	expect(deck.has_action("launch") and deck.has_action("map"),"Hangar entry points")
-	await draw_page("pause")
-	expect(deck.has_action("resume") and deck.has_action("reset"),"Pause actions")
-
 func test():
 	var folder=OS.get_environment("KILN_MENU_WORK").replace("\\","/").to_lower()
 	var profile=OS.get_user_data_dir().replace("\\","/").to_lower()
@@ -272,6 +246,17 @@ func test():
 		return
 	sim.pilot=sim.saves.global_settings
 	sim.deck=deck
+	sim.glyphs={"visible":false}
+	sim.site=sim.World.new()
+	sim.add_child(sim.site)
+	sim.demo.attach(sim)
+	sim.map.attach(sim)
+	# The area camera needs a viewport in the tree for look_at(). The test
+	# host stays outside the tree so Main never starts the game.
+	var panorama=SubViewport.new()
+	root.add_child(panorama)
+	sim.map.landscape=Camera3D.new()
+	panorama.add_child(sim.map.landscape)
 	sim.studio=Stand.new()
 	sim.shade=ColorRect.new()
 	sim.shade.material=ShaderMaterial.new()
@@ -289,12 +274,13 @@ func test():
 		await test_camera()
 		await test_controller()
 		await menus.controller(self)
-		await test_map()
+		await preload("res://MapCheck.gd").new().run(self)
 		await menus.controller_labels(self)
 		await menus.prompts(self)
 	await menus.import_report(self)
 	print("Pilot pages ",checks)
 	await preload("res://WorkshopCheck.gd").new().run(self)
+	panorama.free()
 	sim.studio.free()
 	sim.shade.free()
 	sim.free()

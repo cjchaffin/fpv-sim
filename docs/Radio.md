@@ -15,7 +15,7 @@ Click **Reset calibration** to return to the center step. **Cancel** restores th
 
 After a disconnect, pause, focus change, aircraft reset or device change, repeat the centering and arm sequence. If a selected radio disconnects while paused, **Reset** and **Resume** keep the flight frozen. Reconnect, open **Radio setup** and click **Rescan**, or select **Use keyboard**. Opening setup resets that flight. Kiln remembers one calibration across all aircraft. Calibrating a different device replaces it. Changed slots or a changed transmitter channel layout may require recalibration. Check the live channels before returning to flight.
 
-On the launch map, press **1** for the turbine loop, **2** for the tower dive or **3** for the dispatch roll. Each demonstration uses the stock virtual controller. **Esc** returns to the map. **Enter** launches your own aircraft from that line's pad. The saved binding still applies, so a switch left ON during playback must return to OFF before the aircraft can arm.
+On the Northbank map, press **1** for Turbine loop, **2** for Tower dive or **3** for Dispatch roll. On the [other maps](Locations.md), **1** plays an approach and **2** plays a freestyle line. Each demonstration uses the stock virtual controller. **Esc** returns to the map. **Enter** launches your own aircraft from that line's pad. The saved binding still applies, so a switch left ON during playback must return to OFF before the aircraft can arm.
 
 ### Controller edits
 

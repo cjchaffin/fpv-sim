@@ -50,6 +50,10 @@ The deck is a Godot canvas. It rebuilds click targets during draw and clears sta
 
 [generate.py](../tools/site/generate.py) constructs a district in metres from seed 198604 by default. Place authored structures and flight corridors first, cover details and vegetation last. The scene loads as one resident district. Camera visibility and shadow ranges never unload collision.
 
+[Locations](../tools/site/locations.py) generates Tideway, Mesa and Meridian in the same format. Each area has a separate KFP3 file and light volume. The shared settings keep a launch ID. Unprefixed IDs belong to Northbank. New IDs start with a location key and a slash, for example `Mesa/chimney`. Fixed keys select packaged assets. A saved value never supplies a file path.
+
+When the pilot changes maps, [World.gd](../game/site/World.gd) calls `begin_site` and assembles a separate scene and pending native collision tree. `probe_site` checks the new tree while ordinary sweeps still see the original one. A complete read, positive solid count, valid pads and successful probes let `finish_site` install the pending tree. Only then does the UI replace the old scene. A failed read drops the pending tree. A later failure saving the pad leaves the new map usable for the current session. See [switching tests](../tests/site/switching.py).
+
 | Asset | Producer and reader | Meaning |
 | --- | --- | --- |
 | `Northbank.site` | [Generator](../tools/site/generate.py) → [World.gd](../game/site/World.gd) | KFP3 header, length-prefixed UTF-8 metadata, material batches, position, normal, UV, colour and index arrays. Metadata includes pads, cameras and expected sweep results. |

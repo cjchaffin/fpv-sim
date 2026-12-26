@@ -1,18 +1,112 @@
 {
-  "checkpoint": "2026-12-26 05:15 UTC · Northbank 0.4.1 delivered",
-  "as_of": "26 Dec 2026  •  05:15 UTC",
+  "checkpoint": "2026-12-26 06:13 UTC · Kiln 0.4.3 installed and verified",
+  "as_of": "26 Dec 2026  •  06:13 UTC",
   "paths": {
-    "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt","tools/bootstrap.py","docs/Building.md","tests/PackageAudit.py","docs/Provenance.md","CONTRIBUTING.md","docs/Getting-Started.md","tests/BootstrapTests.py","docs/RuntimeCheck.md","docs/Known-Issues.md","outputs/Dashboard.pyw","tests/test_dashboard_play.py"],
+    "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt","tools/bootstrap.py","docs/Building.md","tests/PackageAudit.py","docs/Provenance.md","CONTRIBUTING.md","docs/Getting-Started.md","tests/BootstrapTests.py","docs/RuntimeCheck.md","docs/Known-Issues.md","outputs/Dashboard.pyw","tests/test_dashboard_play.py","tests/test_dashboard_versions.py","docs/Roadmap.md"],
     "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd","game/FlightDemo.gd","src/Sound.hpp","tests/audio/","tests/AudioTests.cpp","docs/Trace-Comparison.md","docs/Route-Contacts.md"],
     "Radio": ["src/radio/","tests/radio/","docs/Radio.md","game/Deck.gd"],
     "Firmware": ["firmware/","src/Firmware.inc","game/LocalApp.gd","tools/companion.py"],
     "Profiles": ["game/Profiles.gd","game/Tuning","game/SetupTest.gd","src/ProfileLock.hpp","tests/profiles/","game/HangarNotice.gd","tests/HangarProcesses.py"],
-    "World": ["tools/site/","game/site/","src/world/","game/Inspection.gd","game/site/Boundary.gd","docs/Northbank.md"],
+    "World": ["tools/site/","game/site/","src/world/","game/Inspection.gd","game/site/Boundary.gd","docs/Northbank.md","docs/Locations.md","game/LocationReview.gd","game/Map.gd","docs/CrownDive.md","docs/DockRun.md","docs/MesaRun.md"],
     "Video": ["game/video/","src/FlightHistory.hpp","tests/HistoryTests.cpp","game/Afterglow.gd","game/Interface.gdshader","game/Film.gd"],
-    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md"]
+    "QA": ["docs/Validation.md","game/Checks.gd","tests/site/","tools/run.py","game/FlightReview.gd","tests/WorldTests.cpp","tests/pilot/","game/Film.gd","tools/film.py","tests/PackageAudit.py","tests/pilot","tests/site/route_notes.py","tests/TestIsolation.py","tests/RuntimeCheck.py","docs/Release.md","tests/profiles/notice.py","src/Kiln.cpp","docs/Nine-Flights.md","docs/PilotReview.md"]
   },
   "stages": ["Baseline","Flight loop","First playable","Setup & video","Workshop","World & QA"],
   "delivered": 6,
+  "versions": [
+    {
+      "version": "0.4.2-maps",
+      "title": "Four flight locations",
+      "state": "Delivered",
+      "summary": "Four separate 500 m sites with 23 launch points.",
+      "checks": [
+        ["Delivered","Northbank plus Tideway Docks, Red Mesa and Meridian Plaza"],
+        ["Delivered","23 launches with map switching and last pad on restart"],
+        ["Delivered","Windows package and three guided approaches"]
+      ]
+    },
+    {
+      "version": "0.4.3",
+      "title": "Nine flight demonstrations",
+      "state": "Delivered",
+      "summary": "Nine stock flights, clearer guides and safer map switching.",
+      "checks": [
+        ["Delivered","Nine stock flights through virtual Betaflight"],
+        ["Delivered","Body and propeller clearance, failed map and save recovery"],
+        ["Delivered","Readable maps and prompts across four aspect ratios"],
+        ["Delivered","Verify rendering, frame times and the Windows package"]
+      ]
+    },
+    {
+      "version": "0.5",
+      "title": "Flight realism and radio",
+      "state": "Active",
+      "summary": "Refine handling and controls, then compare a matched build with pilot measurements.",
+      "checks": [
+        ["Active","Characterize thrust, drag, voltage sag and recovery maneuvers"],
+        ["Active","Support aircraft-specific data with explicit sources and units"],
+        ["Active","Refine radio response and verify disconnect and rearm"],
+        ["Next","Validate handling with matched real aircraft and transmitter data"]
+      ]
+    },
+    {
+      "version": "0.6",
+      "title": "Graphics and environments",
+      "state": "Next",
+      "summary": "Improve lighting, surface detail and flight visibility across all four sites.",
+      "checks": [
+        ["Next","Review lighting and exposure through fast transitions"],
+        ["Next","Improve materials and add scale cues at flight height"],
+        ["Next","Compare visual quality, frame times and memory on matched lines"]
+      ]
+    },
+    {
+      "version": "0.7",
+      "title": "Aircraft customization",
+      "state": "Next",
+      "summary": "Expand the Workbench with documented parts and meaningful choices.",
+      "checks": [
+        ["Next","Extend component data with provenance and compatibility checks"],
+        ["Next","Reflect changes in the model and handling"],
+        ["Next","Verify saved builds, tuning, upgrades and comparisons"]
+      ]
+    },
+    {
+      "version": "0.8",
+      "title": "Connected open world",
+      "state": "Next",
+      "summary": "Start with 1 × 1 km. Gate every expansion on performance and the density of flyable lines.",
+      "checks": [
+        ["Next","Build and measure a connected 1 × 1 km flight area"],
+        ["Next","Test 2 × 2 km after the first gate passes"],
+        ["Next","Test 4 × 4 km after the second gate passes"],
+        ["Next","Use the evidence to evaluate 8 × 8 km"]
+      ]
+    },
+    {
+      "version": "0.9",
+      "title": "DVR and practice tools",
+      "state": "Next",
+      "summary": "Record a flight and return to the moments and spots worth practicing.",
+      "checks": [
+        ["Next","Local DVR recording and playback"],
+        ["Next","Rewind and repeat a section"],
+        ["Next","Save launch spots and revisit them"],
+        ["Next","Race or compare a previous flight as a ghost"]
+      ]
+    },
+    {
+      "version": "1.0",
+      "title": "Polish and validation",
+      "state": "Next",
+      "summary": "Validate the complete simulator and deliver a stable Windows build.",
+      "checks": [
+        ["Next","Repeat the pilot, handling and radio acceptance checks"],
+        ["Next","Audit performance, content, usability and save recovery"],
+        ["Next","Verify the final package and document remaining limits"]
+      ]
+    }
+  ],
   "tasks": [
     ["Delivered", 3, 5, "Profiles", "Kiln Acro · Actual Rates", "3,003 graph samples matched the formula. Verified both controller labels on Windows."],
     ["Delivered", 3, 3, "Release", "Package 0.3.0", "Verified 28 files plus a 1080p Win64 drive, official App restart and firmware check. Kept 0.2.0."],
@@ -87,15 +181,36 @@
     ["Delivered", 5, 5, "Release", "Find the playable", "The dashboard opens the current local build folder. Eight synthetic tests and five tabs at three Windows sizes passed."],
     ["Delivered", 3, 5, "Radio", "Pilot guide audit", "Clarified calibration, binding, rescan, keyboard throttle, rearm and separate rates. No hardware tests."],
     ["Delivered", 4, 5, "Flight", "Physics acceptance", "Verified raw collision coverage and documented the phase difference between held-input schedules and interactive sampling."],
-    ["Tested", 5, 5, "Flight", "Launch contact audit", "All 1,437 solver passes were launch support. A low-speed rotor control caught a brush below the impact threshold."],
+    ["Delivered", 5, 5, "Flight", "Launch contact audit", "53,150 native ticks on the three stock routes. No hits after takeoff. Light rotor-strike control verified."],
     ["Tested", 0, 5, "Release", "Cross-checkout reporting", "Independent dashboard reports and local integration verified. The dashboard branch stays separate."],
-    ["Active", 5, 5, "Release", "Release 0.4.1", "Prepare the reviewed source and docs for a pull request. Keep the packaged game and recordings local."],
-    ["Tested", 5, 5, "World", "Tideway Docks", "Four starts, six inspection views and 23 collision probes handed off for the separate map candidate."],
-    ["Tested", 5, 5, "World", "Red Mesa", "Four desert starts with natural arches. Map candidate needs combined rendering and packaging checks."],
-    ["Tested", 5, 5, "World", "Meridian Plaza", "Four downtown starts handed off for the separate map candidate."],
-    ["Active", 5, 5, "World", "Flight locations", "Separate 0.4.2-maps candidate in testing. No change to the Northbank release."],
-    ["Tested", 5, 5, "QA", "Resume prompts", "Source after the map candidate. Verified fresh flight, midair rearm, loss of focus and radio handoff. Combined 30,604 synthetic assertions."],
-    ["Active", 5, 5, "QA", "Location menus", "Check launch navigation through the four locations, including tall and wide windows."],
-    ["Next", 4, 5, "Flight", "Physical reference", "Pilot radio travel, throttle catch, calibrated component data and real input latency remain open. No physical device or aircraft tested."]
+    ["Delivered", 5, 5, "Release", "Release 0.4.1", "PR 3 is open with 56 reviewed text files on agent/northbank-041, public main unchanged. Signed-out clone verified."],
+    ["Delivered", 5, 5, "World", "Tideway Docks", "Crane rail, Freight court, Vesper stern and South pier tested on the delivered package. Water is a solid surface."],
+    ["Delivered", 5, 5, "World", "Red Mesa", "Sunset Arch, Ore line, Lookout deck and Eagle Window verified with the stock K5."],
+    ["Delivered", 5, 5, "World", "Meridian Plaza", "Four downtown starts. South parade line passed both the virtual controller and independent native sweep."],
+    ["Delivered", 5, 5, "World", "Flight locations", "Four worlds, 23 pads, six demos. 297 site probes and installed 101-map and three-restart checks passed on 0.4.2-maps."],
+    ["Delivered", 5, 5, "QA", "Resume prompts", "Source after the map candidate. Verified fresh flight, midair rearm, loss of focus and radio handoff. Combined 30,604 synthetic assertions."],
+    ["Delivered", 5, 5, "QA", "Location menus", "Verified the map and guide on 4:3, 16:9 and ultrawide. Pilot fixture passed 47,692 checks including 16:10."],
+    ["Next", 4, 5, "Flight", "Physical reference", "Pilot radio travel, throttle catch, calibrated component data and real input latency remain open. No physical device or aircraft tested."],
+    ["Delivered", 5, 5, "Release", "Package 0.4.2-maps", "32 files, 197 packed resources, strict dependency scan and a repeated launch from all 12 new pads."],
+    ["Delivered", 5, 5, "QA", "Location physics review", "184 two-way sweeps across new locations. 44,500 approach ticks, no airborne contacts. Site switch failure coverage recommended."],
+    ["Delivered", 3, 5, "QA", "Read-only recovery notice", "413 synthetic checks passed. Show recovery guidance after a failed rollback and keep retry available on ordinary write errors."],
+    ["Tested", 5, 5, "QA", "Source audit", "Verified text-only Northbank review. Past package paths labeled local only."],
+    ["Tested", 5, 5, "QA", "Northbank source review", "Save and import review prompted clearer guidance on a rare double-failure recovery."],
+    ["Delivered", 5, 5, "World", "Location integration", "Installed 0.4.3 passed 166 map checks and three more after restart. All 23 pads and nine flights verified."],
+    ["Delivered", 5, 5, "Flight", "Crown dive", "21.2 s. Descend from West crown, roll down the shaft and exit through three rings."],
+    ["Delivered", 5, 5, "Flight", "Dock freestyle", "27 s. Roll along Vesper, loop a crane and turn around the bow mast."],
+    ["Delivered", 5, 5, "Flight", "Mesa freestyle", "21.1 s. Cross the windows twice with a power loop and shaft dive."],
+    ["Delivered", 5, 5, "QA", "Freestyle regression", "25 gates and 26,009 matching motion samples across five simulated frame schedules."],
+    ["Delivered", 5, 5, "QA", "Map recovery review", "161 native switch checks include turned frames, bad resources, failed loads and retries. 97 profile checks."],
+    ["Delivered", 5, 5, "QA", "Map benchmarks", "First pass had a 99.202 ms hitch and 29 skips. Full 1080p High pass reached 165 fps across all nine routes, 10.857 ms worst interval, no audio skips or simulation drops."],
+    ["Delivered", 5, 5, "QA", "Packaged contacts", "All nine signal-free guides cleared launch support, with no other contact in 166,950 ticks. Native replay matched measured positions within 0.04 mm."],
+    ["Tested", 5, 5, "Release", "First contribution review", "The starter gap worked in a clean copy. Added four location checks and placed the team workflow under its own heading."],
+    ["Active", 5, 5, "QA", "Four-map source review", "Review text changes against Northbank, verify the clean snapshot and open a source-only review."],
+    ["Delivered", 5, 5, "Release", "Version roadmap", "Eight versions with live checklist and independent selection. Checked 14 offline cases and three widths."],
+    ["Delivered", 5, 5, "Release", "Package 0.4.3", "Installed 32 files. Verified 203 packed entries and 25 notices, clean-path virtual controller, map recovery and 38.485 ms reset."],
+    ["Tested", 3, 5, "Video", "Latency lab review", "PR 5 needs fixes for location choices and delay retention. Separate branch testing is in progress."],
+    ["Delivered", 3, 5, "Video", "Clear replay picture", "Confirmed the Crown dive sightline at all three widths and verified the B toggle and free-flight preference in the scripted tests."],
+    ["Active", 5, 5, "Release", "Kiln integration and release", "Start the 0.5 flight, aircraft and radio work. Keep all nine recordings on the same stock configuration."],
+    ["Active", 3, 5, "Video", "PR 5 four-location checks", "Independent specialist testing contributor changes on isolated branches. Keep separate from the 0.4.3 release."]
   ]
 }

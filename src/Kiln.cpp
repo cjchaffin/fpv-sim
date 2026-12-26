@@ -3,11 +3,14 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
+#include <optional>
+#include <utility>
 #include "flight/Flight.hpp"
 #include "world/Collision.hpp"
 #include "Sound.hpp"
@@ -30,6 +33,11 @@ class KilnCore final : public RefCounted {
     kiln::ProfileLock profile_lock;
     flight::Model craft;
     kiln::World site;
+    // A location switch builds its own tree. Flight, video-link rays and
+    // ground height continue to see the last verified location until commit.
+    std::optional<kiln::World> pending_site;
+    int pending_count{};
+    kiln::World& build_target(){return pending_site ? *pending_site : site;}
     kiln::Rotors rotors;
     kiln::FlightHistory history;
     fpv::radio::Radio radio;
@@ -50,7 +58,8 @@ class KilnCore final : public RefCounted {
 #define KILN_BIND(name) ClassDB::bind_method(D_METHOD(#name), &KilnCore::name)
 protected:
     static void _bind_methods() {
-        KILN_BIND(surface); KILN_BIND(bake); KILN_BIND(clear_site); KILN_BIND(sweep);
+        KILN_BIND(surface); KILN_BIND(vertex_data); KILN_BIND(bake); KILN_BIND(clear_site); KILN_BIND(sweep);
+        KILN_BIND(begin_site); KILN_BIND(probe_site); KILN_BIND(finish_site);
         KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(tick); KILN_BIND(telemetry);
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
@@ -63,17 +72,48 @@ public:
         #endif
     }
     String lock_profile(String path){return text(profile_lock.acquire(raw_text(path)));}
-    void clear_site(){site.clear();}
-    void surface(const PackedVector3Array& vertices,const PackedInt32Array& index,int n){
+    void clear_site(){pending_site.reset();site.clear();}
+    void begin_site(){pending_site.emplace();pending_count=0;}
+    bool finish_site(bool valid){
+        const bool install=valid && pending_site && pending_count>0;
+        if(install)site=std::move(*pending_site);
+        pending_site.reset();
+        pending_count=0;
+        return install;
+    }
+    bool vertex_data(const PackedVector3Array& normal,const PackedVector2Array& uv,const PackedColorArray& color,int n)const{
+        if(n<=0 || normal.size()!=n || uv.size()!=n || color.size()!=n)return false;
+        const auto* normals=normal.ptr();
+        const auto* coordinates=uv.ptr();
+        const auto* colors=color.ptr();
+        for(int i=0;i<n;++i){
+            if(!normals[i].is_finite() || !coordinates[i].is_finite())return false;
+            const auto& c=colors[i];
+            if(!std::isfinite(c.r) || !std::isfinite(c.g) || !std::isfinite(c.b) || !std::isfinite(c.a))return false;
+        }
+        return true;
+    }
+    bool surface(const PackedVector3Array& vertices,const PackedInt32Array& index,int n){
+        pending_count=0;
         const Vector3* p=vertices.ptr();const int32_t* idx=index.ptr();
         const unsigned int count=static_cast<unsigned int>(vertices.size());
-        if(n<0 || n>index.size())return;
-        for(int k=0;k+2<n;k+=3){
-            if((unsigned)idx[k]<count&&(unsigned)idx[k+1]<count&&(unsigned)idx[k+2]<count)
-                site.add(si(p[idx[k]]),si(p[idx[k+1]]),si(p[idx[k+2]]));
-        }
+        if(n<0 || n>index.size() || n%3 || index.size()%3)return false;
+        // Validate decorative indices as well, before sending data to the GPU.
+        for(unsigned int k=0;k<count;++k)if(!p[k].is_finite())return false;
+        for(int64_t k=0;k<index.size();++k)if(static_cast<unsigned>(idx[k])>=count)return false;
+        auto& dst=build_target();
+        for(int k=0;k<n;k+=3)dst.add(si(p[idx[k]]),si(p[idx[k+1]]),si(p[idx[k+2]]));
+        return true;
     }
-    int bake(){return site.bake();}
+    int bake(){
+        const int count=build_target().bake();
+        if(pending_site)pending_count=count;
+        return count;
+    }
+    double probe_site(Vector3 p,Vector3 q,double r)const{
+        if(!pending_site || !pending_count)return -1.;
+        auto h=pending_site->cast(si(p),si(q),r);return h.valid()?h.t:-1.;
+    }
     double sweep(Vector3 p,Vector3 q,double r) const {
         auto h=site.cast(si(p),si(q),r);return h.valid()?h.t:-1.;
     }

@@ -82,14 +82,14 @@ static flight::Config stock() {
     return c;
 }
 
-static void loadGeometry(kiln::World& world) {
-    std::ifstream in("solids.bin", std::ios::binary);
+static void loadGeometry(kiln::World& world, const std::string& prefix, int triangles) {
+    std::ifstream in(prefix + "solids.bin", std::ios::binary);
     float a[9];
-    world.reserve(425480);
+    world.reserve(triangles);
     while (in.read(reinterpret_cast<char*>(a), sizeof a)) {
         world.add({a[0],a[1],a[2]}, {a[3],a[4],a[5]}, {a[6],a[7],a[8]});
     }
-    require(in.eof() && !in.gcount() && world.bake() == 425480, "collision geometry");
+    require(in.eof() && !in.gcount() && world.bake() == triangles, "collision geometry");
 }
 
 // A glancing contact must be visible even when the host's >1 m/s impact
@@ -165,6 +165,9 @@ static void replay(std::istream& in, const kiln::World& world, const flight::Con
     std::vector<Event> events(count);
     for (auto& e: events) in >> e.start >> e.roll >> e.pitch >> e.yaw >> e.throttle;
     require(!!in && events.front().start==0, "stick events");
+    for (int i=1; i<count; ++i) {
+        require(events[i].start>events[i-1].start && events[i].start<duration, "stick order");
+    }
     Controller fc;
     flight::Model m(c);
     const Vec3 launch{x,float(y+float(c.cg.y)),z};
@@ -190,26 +193,38 @@ static void replay(std::istream& in, const kiln::World& world, const flight::Con
         if (clear < 0 && t>=400 && s.position.y>launch.y+.010) clear=t+1;
     }
     const double error=(s.position-expected).length();
-    std::cout << name << " ticks=" << s.tick << " start=(" << launch.x << ',' << launch.y << ',' << launch.z
+    std::cout << name << " ticks=" << s.tick << " events=" << count << " start=(" << launch.x << ',' << launch.y << ',' << launch.z
               << ") end=(" << s.position.x << ',' << s.position.y << ',' << s.position.z << ") error_mm=" << error*1000
               << "\n  raw=" << observer.raw << " floor=" << observer.supports << " impulse=" << observer.impulses
               << " contact_ticks=" << contactTicks << " first=" << first << " last=" << last << " clear=" << clear
               << " after_clear=" << afterClear << " rim_passes=" << observer.rims
               << " peak_mps=" << observer.peak << " travel_mm=" << maxTravel*1000 << '\n';
-    require(first>0 && first<300 && last>=400 && last<clear && afterClear==0, "unexpected contact timing");
+    require(index+1 == events.size(), "unplayed stick events");
+    require(first>0 && first<300 && last>=400 && last<clear && clear<=duration && afterClear==0,
+            "unexpected contact timing");
     require(observer.floorOnly() && observer.peak<=1 && maxTravel<.001, "contact beyond launch support");
     require(s.tick==std::uint64_t(duration) && error<=.0002 && fc.port()==0, "route endpoint or isolation");
 }
 
-int main() {
+int main(int argc, char** argv) {
     try {
         std::cout << std::setprecision(10);
         const auto c=stock();
         negativeControl(c);
-        kiln::World world;
-        loadGeometry(world);
-        std::ifstream in("routes.txt");
-        for (int i=0; i<3; ++i) replay(in,world,c);
+        require(argc>1, "expected location names from contacts.py");
+        for (int i=1; i<argc; ++i) {
+            const std::string prefix=std::string(argv[i]) + "/";
+            std::ifstream in(prefix + "routes.txt");
+            int triangles{}, routes{};
+            in >> triangles >> routes;
+            require(!!in && triangles>0 && triangles<=1000000 && routes>0 && routes<=32, "site header");
+            std::cout << argv[i] << " triangles=" << triangles << " routes=" << routes << '\n';
+            kiln::World world;
+            loadGeometry(world,prefix,triangles);
+            for (int n=0; n<routes; ++n) replay(in,world,c);
+            in >> std::ws;
+            require(in.eof(), "extra route data");
+        }
         std::cout << "PASS launch support and airborne contact checks\n";
     } catch (const std::exception& error) {
         std::cerr << "FAIL " << error.what() << '\n';

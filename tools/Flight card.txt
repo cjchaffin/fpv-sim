@@ -1,4 +1,4 @@
-KILN FPV     /     NORTHBANK WORKS                            @BUILD@
+KILN FPV     /     FREE FLIGHT                                @BUILD@
 Local Windows x64 build
 
 Start Kiln.exe in this folder. Keep the DLLs, Kiln.pck, Betaflight-App.zip
@@ -25,7 +25,7 @@ Keyboard   W/S pitch, A/D roll, Q/E yaw. Shift reduces sensitivity.
            lifting, releasing the keys restores estimated hover power.
            F disarms.
 View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
-Hangar     Left/right changes pad. M map, B Workbench, R Radio.
+Hangar     Left/right changes pad. M maps, B Workbench, R Radio.
 Limits     Turn back at an edge warning. Crossing resets you at your pad.
 
 RADIO
@@ -49,21 +49,41 @@ click Rescan, or choose Use keyboard. Opening setup resets the flight.
 
 FIND A LINE
 
-Press M from Free flight. Choose one of 11 pins or use the arrows.
-The scout view shows the approach. Enter starts on the ground.
+Press M from Free flight. Click a location or press Tab to change maps.
+Shift+Tab goes back. Pick a pin or use the arrows. Enter starts disarmed
+on the selected pad. Kiln remembers the last location and pad on restart.
+
+Northbank Works   11 pads. Start at Turbine apron for the low crane loop.
+Tideway Docks      4 pads. Fly Crane rail through three orange arches.
+Red Mesa           4 pads. Thread both arches via the railway underpass.
+Meridian Plaza     4 pads. Fly the rings or dive from West crown at 112 m.
+
+Water is solid. R returns to your launch pad after a missed line.
 
 Watch a line plays a stock K5 through the flight controller and physics.
-On the map, press 1, 2 or 3 to watch the matching flight below.
+On Tideway, Red Mesa and Meridian, press 1 for a first pass or 2 for a
+freestyle line. Northbank has three numbered lines.
 Space pauses, resumes or replays a finished line. Tab toggles half speed.
+Guided lines start with a clear feed. B toggles simulated signal breakup
+for this replay. Your signal setting returns when you leave the guide.
 R restarts. V hides the guide during playback. H toggles the OSD and I
 toggles sticks. Esc returns to the map. Enter puts your own aircraft
 on that pad, disarmed, ready for a fresh attempt.
 
+NORTHBANK WORKS
 1  Turbine loop   Pass under the crane, then loop the pipes behind the hall.
 2  Tower dive     Clear the rim and aim between the striped rack edges.
                   Catch the dive before the basin. Level before the trees.
 3  Dispatch roll  Enter D02 low, exit D05 and roll over the loading court.
                   Return through the D03 trailer and brake by the spiral chute.
+
+OTHER FREESTYLE LINES     /     KEY 2 ON EACH MAP
+Tideway    Vesper loop    Roll along the deck, loop the middle crane and
+                          turn back over the bow mast.
+Red Mesa   Window loop    Pass through the rock tower, loop above the rim,
+                          drop down the shaft and catch the lower window.
+Meridian   Crown dive     Roll inside the gold frame, level below the
+                          bridge and thread the three rings.
 
 YOUR AIRCRAFT
 

@@ -15,7 +15,11 @@ The [field guide](Northbank.md) covers every pad. The scout camera helps choose 
 
 ### Learn a line on the sticks
 
-Three optional demonstrations use the real simulation with a temporary stock aircraft. The pilot sees stick positions, timing, speed, firmware display and short cues. Pause to inspect an exit or slow to half speed. Enter puts the pilot's own aircraft on that route's starting pad with a new pack and motors disarmed. A heavier build or a different tune may need an earlier catch.
+Nine optional demonstrations use the real simulation with a temporary stock aircraft. The pilot sees stick positions, timing, speed, firmware display and short cues. Pause to inspect an exit or slow to half speed. Enter puts the pilot's own aircraft on that route's starting pad with a new pack and motors disarmed. A heavier build or a different tune may need an earlier catch.
+
+Guides start with a clear signal so that a wall between the start and the aircraft cannot hide the next gap. Press **B** to see the simulated breakup. Returning to the map or starting a personal flight restores the pilot’s signal preference.
+
+On each of the [three other maps](Locations.md), a northbound first pass teaches a feature before a second line adds a maneuver. Follow the crane portals before looping a jib on the ship. Try the railway underpass before diving the rock chimney. Line up the rings in open space before trying them in the opposite direction after the tower dive. The four areas load separately. A change of map keeps the aircraft, component choices and controls.
 
 ### Recover quickly
 
@@ -49,4 +53,4 @@ The analog view uses a 4∶3 image, bandwidth loss, noise and line distortion. H
 
 ## Direction after Northbank
 
-Keep a navigable edge toward another district. Expand the region incrementally only after profiling memory, collision availability and frame times on both sides of the join. The larger region, ghosts, rewind, timed challenges and custom airframes outside the five-inch class are future decisions. See the [build plan](../outputs/Build-Plan.md) for milestone boundaries.
+The [version roadmap](Roadmap.md) schedules flight realism, visuals and customization before connecting the first 1 × 1 km area. Expand the region incrementally after profiling line density, memory, collision availability and frame times on both sides of a join. DVR, saved spots, rewind and ghosts follow the connected-world work. Timed challenges and custom airframes outside the five-inch class remain future decisions.

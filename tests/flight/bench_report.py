@@ -2,7 +2,9 @@
 
 Run IDs follow argument order. Only summaries are printed. Durations measure
 intervals between process-frame callbacks after warmup. GPU and input latency
-require separate measurements.
+require separate measurements. Older files without a location use Northbank.
+For 0.4.3 and later, --strict also checks the complete map itinerary, the
+warmup boundary, the recorded tick count and the replay clamp counter.
 """
 
 import argparse
@@ -19,6 +21,14 @@ import sys
 PUBLISHED = {"gt8_33": 8330, "gt16_67": 16670, "gt33_33": 33330}
 SAVED = {"over16_67": 16667, "over33_33": 33333, "over50": 50000, "over100": 100000}
 SETTINGS = ("version", "quality", "resolution", "limit", "gpu", "cpu", "audio", "seed", "triangles")
+# The stock tapes run at 1 kHz. Only these pad IDs may appear in a report.
+# Keep partial runs readable for diagnosis, even when a strict audit fails.
+ROUTES = {
+    "Northbank": {"apron": 15200, "cooling": 14750, "dispatch": 23200},
+    "Tideway": {"Tideway/tide_cranes": 15300, "Tideway/tide_ship": 27000},
+    "Mesa": {"Mesa/wash": 17300, "Mesa/chimney": 21100},
+    "Meridian": {"Meridian/ribbon": 11900, "Meridian/crown": 21200},
+}
 
 
 def slowest_second(intervals):
@@ -64,7 +74,7 @@ def counter(row, key):
     return value
 
 
-def audit_row(row, resolution):
+def audit_row(row, resolution, expected_ticks=None):
     metrics = summarize(row.get("frame_us"))
     failures, warnings, missing = [], [], []
     for key in ("frames", "fps", "p50_ms", "p95_ms", "p99_ms", "max_ms", *SAVED):
@@ -86,6 +96,15 @@ def audit_row(row, resolution):
             warnings.append(key)
     for key in ("start_tick", "ticks", "clamped_us"):
         metrics[key] = counter(row, key)
+        if expected_ticks is not None and metrics[key] is None:
+            missing.append(key)
+    if expected_ticks is not None:
+        if metrics["ticks"] is not None and metrics["ticks"] != expected_ticks:
+            warnings.append(f"expected {expected_ticks} ticks")
+        # FlightReview starts sampling on the first frame at or past 650 ms.
+        # FlightDemo advances at most 100 ms per frame, even after a stall.
+        if metrics["start_tick"] is not None and not 650 <= metrics["start_tick"] < 750:
+            warnings.append("start_tick outside warmup boundary")
     if metrics["clamped_us"]:
         warnings.append(f'clamped_us={metrics["clamped_us"]}')
     if metrics["start_tick"] is not None and metrics["ticks"] is not None:
@@ -106,13 +125,23 @@ def audit_row(row, resolution):
     return dict(metrics, mismatch=failures, warnings=warnings, missing=missing)
 
 
+def location(data):
+    # Reports predating the location field ran only at Northbank.
+    name = data.get("location", "Northbank")
+    if not isinstance(name, str) or name not in ROUTES:
+        raise ValueError("unknown benchmark location")
+    return name
+
+
 def heading(data):
     # Never include filenames, arbitrary run labels, raw failure text or device IDs.
-    version = str(data.get("version", ""))
+    version = re.fullmatch(r"([0-9]{1,5}(?:\.[0-9]{1,5}){1,3})(?:-[a-z0-9-]+)?",
+                           str(data.get("version", "")))
     size = re.fullmatch(r"\((\d{1,5}), *(\d{1,5})\)", str(data.get("resolution", "")))
     quality = data.get("quality")
     limit = counter(data, "limit")
-    return {"version": version if re.fullmatch(r"\d+(\.\d+){1,3}", version) else "?",
+    return {"location": location(data),
+            "version": version[1] if version else "?",
             "resolution": "x".join(size.groups()) if size else "?",
             "quality": quality if quality in ("low", "high", "ultra") else "?",
             "cap": limit}
@@ -127,20 +156,29 @@ def audit(data, reference):
     info = heading(data)
     info["failed_checks"] = None if failed is None else len(failed)
     info["settings_differ"] = [k for k in SETTINGS if data.get(k) != reference.get(k)]
+    if info["location"] != location(reference):
+        info["settings_differ"].append("location")
     info["warnings"] = []
     if failed is None:
         info["warnings"].append("check status missing")
     if data.get("audio") in ("Dummy", "", None):
         info["warnings"].append("audio driver dummy or unknown")
+    if info["version"] == "?":
+        info["warnings"].append("unknown benchmark version")
+    current = info["version"] != "?" and tuple(map(int, info["version"].split("."))) >= (0, 4, 3)
+    if current and "location" not in data:
+        info["warnings"].append("location missing")
+    expected = ROUTES[info["location"]]
     info["routes"] = {}
     for row in data["runs"]:
-        if (not isinstance(row, dict) or not isinstance(row.get("route"), str)
-                or not re.fullmatch(r"[a-z0-9_-]{1,32}", row["route"])):
-            raise ValueError("expected a short route ID")
-        name = row["route"]
+        name = row.get("route") if isinstance(row, dict) else None
+        if not isinstance(name, str) or name not in expected:
+            raise ValueError("expected a demo route ID for this location")
         if name in info["routes"]:
             raise ValueError("duplicate route")
-        info["routes"][name] = audit_row(row, data.get("resolution"))
+        info["routes"][name] = audit_row(row, data.get("resolution"), expected[name] if current else None)
+    if current and info["routes"].keys() != expected.keys():
+        info["warnings"].append("incomplete route set")
     if set(info["routes"]) != {r["route"] for r in reference["runs"]}:
         info["settings_differ"].append("routes")
     return info
@@ -155,7 +193,7 @@ def display(reports):
     notes = []
     for number, info in enumerate(reports, 1):
         cap = "uncapped" if info["cap"] == 0 else "cap " + shown(info["cap"])
-        detail = [info["version"], info["resolution"], info["quality"], cap]
+        detail = [info["location"], info["version"], info["resolution"], info["quality"], cap]
         if info["failed_checks"]:
             detail.append(f'{info["failed_checks"]} failed checks')
         detail.extend(info["warnings"])
