@@ -379,11 +379,193 @@ func _test_race_loop_and_pb_ghost() -> void:
 	check(open_fin.finished and sprint.state == RaceLoop.State.FINISHED, "open course finishes on the last gate")
 
 
+
+const RaceController := preload("res://race/RaceController.gd")
+
+
+class MouseWorld:
+	const NAMES := ["Northbank Works", "Tideway Docks", "Red Mesa", "Meridian Plaza", "Violet City", "Estuary Quays"]
+
+
+class MouseDeck extends RefCounted:
+	var pointer := Vector2(-1, -1)
+	var targets: Array = []
+	var w := 1920.0
+	var h := 1080.0
+	var sim
+	var LIME := Color("fff1dd")
+	var WHITE := Color("fffaf6")
+	var MUTED := Color("e4dbd6")
+	var HEAD = null
+	var MONO = null
+	var BOLD = null
+	var BODY = null
+
+	func tile(_x, _y, _wi, _he, _c = Color.BLACK) -> void:
+		pass
+
+	func marker(_x, _y, _text, _color = Color.WHITE) -> void:
+		pass
+
+	func label(_value, _x, _y, _px = 21, _color = Color.WHITE, _font = null, _align = 0, _limit = 0.0) -> void:
+		pass
+
+	func surface(_rect, _c, _radius) -> void:
+		pass
+
+	func hit(x, y, wi, he, id) -> bool:
+		var rect := Rect2(x, y, wi, he)
+		targets.append([rect, id])
+		return rect.has_point(pointer)
+
+	func button(x, y, wi, he, id, _text, _em = false, disabled = false) -> void:
+		if not disabled:
+			hit(x, y, wi, he, id)
+
+	func activate(p: Vector2) -> void:
+		for i in range(targets.size() - 1, -1, -1):
+			if targets[i][0].has_point(p):
+				sim.action(targets[i][1])
+				return
+
+	func queue_redraw() -> void:
+		pass
+
+	func center_of(id: String) -> Vector2:
+		for t in targets:
+			if t[1] == id:
+				return t[0].get_center()
+		return Vector2(-1, -1)
+
+
+class MouseSim extends RefCounted:
+	var deck
+	var page := "home"
+	var location := 0
+	var aircraft := {}
+	var shade := ColorRect.new()
+	var glyphs := TextureRect.new()
+	var World = MouseWorld
+	var launched := false
+	var site = null
+	var practice = null
+	var camera = null
+	var race
+
+	func action(id: String) -> void:
+		if race and race.panel != "":
+			race.press(id)
+
+	func launch() -> void:
+		launched = true
+		page = "flight"
+
+	func pause_flight() -> void:
+		page = "pause"
+
+
+func _mouse_motion(pos: Vector2) -> InputEventMouseMotion:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	return ev
+
+
+func _mouse_button(pos: Vector2, pressed: bool, button := MOUSE_BUTTON_LEFT) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.position = pos
+	ev.pressed = pressed
+	ev.button_index = button
+	return ev
+
+
+func _paint_race(ctrl, deck) -> void:
+	deck.targets.clear()
+	ctrl.draw(deck)
+
+
+func _click_race(ctrl, deck, id: String) -> bool:
+	_paint_race(ctrl, deck)
+	var pos: Vector2 = deck.center_of(id)
+	if pos.x < 0.0:
+		return false
+	ctrl.input(_mouse_motion(pos))
+	ctrl.input(_mouse_button(pos, true))
+	ctrl.input(_mouse_button(pos, false))
+	return true
+
+
+func _test_race_menu_mouse() -> void:
+	var deck := MouseDeck.new()
+	var sim := MouseSim.new()
+	sim.deck = deck
+	deck.sim = sim
+	var ctrl = RaceController.new()
+	ctrl.sim = sim
+	ctrl._sync_default_course()
+	sim.race = ctrl
+	ctrl.panel = "hub"
+	ctrl._sync_default_course()
+	check(ctrl.selected_course != null, "mouse fixture has a selected course")
+
+	_paint_race(ctrl, deck)
+	var start_pos: Vector2 = deck.center_of("race/start")
+	check(start_pos.x >= 0.0, "hub draws race/start hit target")
+	check(deck.center_of("race/edit").x >= 0.0, "hub draws race/edit hit target")
+	check(deck.center_of("race/export").x >= 0.0, "hub draws race/export hit target")
+	check(deck.center_of("race/close").x >= 0.0, "hub draws race/close hit target")
+	check(deck.center_of("race/build_start").x >= 0.0, "hub draws race/build_start hit target")
+
+	var hover := Vector2(start_pos.x + 3.0, start_pos.y + 2.0)
+	ctrl.input(_mouse_motion(hover))
+	check(deck.pointer == hover, "mouse motion forwards to deck.pointer")
+
+	deck.pointer = Vector2(-1, -1)
+	ctrl.input(_mouse_button(start_pos, false))
+	check(deck.pointer == start_pos, "left-button release updates deck.pointer")
+	check(ctrl.panel == "hub" and ctrl.mode == "off", "left-button release does not activate a race button")
+
+	ctrl.input(_mouse_button(start_pos, true, MOUSE_BUTTON_RIGHT))
+	check(ctrl.panel == "hub" and ctrl.mode == "off", "right click does not activate a race button")
+
+	check(_click_race(ctrl, deck, "race/export"), "click race/export hits its target")
+	check(ctrl.message.begins_with("Saved JSON:"), "clicking race/export saves the selected course (" + ctrl.message + ")")
+	check(ctrl.panel == "hub", "export leaves the race hub open")
+
+	check(_click_race(ctrl, deck, "race/edit"), "click race/edit hits its target")
+	check(ctrl.panel == "editor", "clicking race/edit opens Review & Nudge")
+
+	_paint_race(ctrl, deck)
+	check(deck.center_of("race/ed/close").x >= 0.0, "editor draws race/ed/close hit target")
+	check(_click_race(ctrl, deck, "race/ed/close"), "click race/ed/close hits its target")
+	check(ctrl.panel == "hub", "clicking race/ed/close returns to the hub")
+
+	check(_click_race(ctrl, deck, "race/start"), "click race/start hits its target")
+	check(ctrl.mode == "race" and ctrl.panel == "" and sim.launched, "clicking race/start starts the race")
+
+	ctrl.panel = "hub"
+	ctrl.mode = "off"
+	sim.page = "home"
+	sim.launched = false
+	check(_click_race(ctrl, deck, "race/close"), "click race/close hits its target")
+	check(ctrl.panel == "", "clicking race/close closes the race menu")
+
+	var esc := InputEventKey.new()
+	esc.pressed = true
+	esc.keycode = KEY_ESCAPE
+	ctrl.panel = "hub"
+	ctrl.input(esc)
+	check(ctrl.panel == "", "Escape still closes the race menu after the mouse fix")
+
+	sim.shade.free()
+	sim.glyphs.free()
+
+
 func _initialize() -> void:
 	_test_stock_courses()
 	_test_course_json_and_store()
 	_test_fly_to_build_spline()
 	_test_review_and_nudge()
 	_test_race_loop_and_pb_ghost()
+	_test_race_menu_mouse()
 	print("RACE_CHECK checks=%d failed=%d" % [checks, failed])
 	quit(0 if failed == 0 else 1)
