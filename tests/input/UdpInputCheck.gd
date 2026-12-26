@@ -39,6 +39,9 @@ func _init() -> void:
 	_test_malformed_packets()
 	_test_rate_and_failsafe()
 	_test_profiles_roundtrip()
+	_test_beacon_parsing()
+	_test_beacon_mode_filtering_loopback()
+	_test_activation_handshake_loopback()
 	print("UDP_INPUT_CHECK %d/%d %s" % [checks - failures, checks, "PASS" if failures == 0 else "FAIL"])
 	quit(0 if failures == 0 else 1)
 
@@ -312,3 +315,264 @@ func _test_profiles_roundtrip() -> void:
 	for suffix in ["", ".bak", ".new", ".bak.new"]:
 		if FileAccess.file_exists(path + suffix):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+
+
+
+func _beacon_bytes(text: String, trailer: Array = []) -> PackedByteArray:
+	var out: PackedByteArray = text.to_ascii_buffer()
+	for b in trailer:
+		out.append(int(b))
+	return out
+
+
+func _elrs_advert(device_name: String, advert_port: int = 11000, version: int = 1) -> PackedByteArray:
+	var out: PackedByteArray = "ELRS".to_ascii_buffer()
+	out.append(version)
+	out.append(advert_port & 0xFF)
+	out.append((advert_port >> 8) & 0xFF)
+	var nm: PackedByteArray = device_name.to_ascii_buffer()
+	out.append(nm.size())
+	out.append_array(nm)
+	return out
+
+
+class FakeRadio:
+	extends RefCounted
+	var server: TCPServer = TCPServer.new()
+	var port: int = 0
+	var conns: Array = []
+	var buffers: Dictionary = {}
+	var requests: Array = []
+
+	func listen() -> bool:
+		for candidate in range(18080, 18140):
+			if server.listen(candidate, "127.0.0.1") == OK:
+				port = candidate
+				return true
+		return false
+
+	func service() -> void:
+		while server.is_connection_available():
+			conns.append(server.take_connection())
+		var live: Array = []
+		for c in conns:
+			var peer: StreamPeerTCP = c
+			peer.poll()
+			if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+				buffers.erase(peer.get_instance_id())
+				continue
+			live.append(peer)
+			var avail: int = peer.get_available_bytes()
+			if avail > 0:
+				var res: Array = peer.get_data(avail)
+				if int(res[0]) == OK:
+					var key: int = peer.get_instance_id()
+					var buf: PackedByteArray = buffers.get(key, PackedByteArray())
+					buf.append_array(res[1])
+					buffers[key] = buf
+					var text: String = buf.get_string_from_utf8()
+					var head_end: int = text.find("\r\n\r\n")
+					if head_end >= 0:
+						var head: String = text.substr(0, head_end)
+						var body: String = text.substr(head_end + 4)
+						var want: int = 0
+						for line in head.split("\r\n"):
+							if line.to_lower().begins_with("content-length:"):
+								want = int(line.split(":")[1].strip_edges())
+						if body.to_utf8_buffer().size() >= want:
+							requests.append({"head": head, "body": body})
+							var reply: PackedByteArray = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_utf8_buffer()
+							peer.put_data(reply)
+							peer.disconnect_from_host()
+							buffers.erase(key)
+							live.erase(peer)
+		conns = live
+
+	func close() -> void:
+		for c in conns:
+			(c as StreamPeerTCP).disconnect_from_host()
+		conns.clear()
+		server.stop()
+
+
+func _pump(rx: UdpJoystick, radio: FakeRadio, ms: int, now_ms: int) -> void:
+	var deadline: int = Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < deadline:
+		if radio != null:
+			radio.service()
+		rx.poll(now_ms)
+		OS.delay_msec(2)
+	if radio != null:
+		radio.service()
+
+
+func _test_beacon_parsing() -> void:
+	var tbs: Dictionary = UdpJoystick.parse_beacon(_beacon_bytes("VELOCIDRONE"))
+	expect(bool(tbs.get("ok", false)) and str(tbs.get("protocol", "")) == "tbs", "VELOCIDRONE beacon detected as tbs")
+	var tbs_trail: Dictionary = UdpJoystick.parse_beacon(_beacon_bytes("VELOCIDRONE", [0x00, 0x01, 0x02]))
+	expect(bool(tbs_trail.get("ok", false)) and str(tbs_trail.get("protocol", "")) == "tbs", "VELOCIDRONE beacon with trailing bytes detected")
+	var elrs_plain: Dictionary = UdpJoystick.parse_beacon(_beacon_bytes("ELRS"))
+	expect(bool(elrs_plain.get("ok", false)) and str(elrs_plain.get("protocol", "")) == "elrs", "Plain ELRS beacon detected as elrs")
+	var advert: PackedByteArray = _elrs_advert("RM TX16S")
+	var elrs_adv: Dictionary = UdpJoystick.parse_beacon(advert)
+	expect(bool(elrs_adv.get("ok", false)) and str(elrs_adv.get("protocol", "")) == "elrs", "ELRS advertisement (version/port/name) detected as elrs")
+	var adv_empty: Dictionary = UdpJoystick.parse_beacon(_elrs_advert(""))
+	expect(bool(adv_empty.get("ok", false)) and str(adv_empty.get("protocol", "")) == "elrs", "ELRS advertisement with empty name detected")
+
+	# Non-collision with real stick frames
+	var crsf: PackedByteArray = UdpJoystick.encode_crsf_rc_frame([0.0, 0.0, -1.0, 0.0, -1.0, -1.0], 0xC8)
+	expect(not bool(UdpJoystick.parse_beacon(crsf).get("ok", false)), "CRSF 0x16 frame is not a beacon")
+	var hdr: PackedByteArray = UdpJoystick.encode_elrs_packet([0.0, 0.0, -1.0, 0.0, -1.0, -1.0, 0.0, 0.0], UdpJoystick.ELRS_FMT_INT16, true)
+	expect(hdr[0] == 0x45 and hdr[4] == 1, "Headered ELRS channel frame starts with ELRS magic")
+	expect(not bool(UdpJoystick.parse_beacon(hdr).get("ok", false)), "Headered ELRS channel frame is not a beacon")
+	expect(bool(UdpJoystick.parse_packet(hdr, "auto").get("ok", false)), "Headered ELRS channel frame still parses as sticks")
+	var hdr16: PackedByteArray = UdpJoystick.encode_elrs_packet([0.0, 0.0, -1.0, 0.0, -1.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], UdpJoystick.ELRS_FMT_UINT16, true)
+	expect(not bool(UdpJoystick.parse_beacon(hdr16).get("ok", false)), "Headered 16ch ELRS frame is not a beacon")
+	var raw16: PackedByteArray = UdpJoystick.encode_elrs_packet([0.0, 0.0, -1.0, 0.0], UdpJoystick.ELRS_FMT_US, false)
+	expect(not bool(UdpJoystick.parse_beacon(raw16).get("ok", false)), "Raw 8ch frame is not a beacon")
+	expect(not bool(UdpJoystick.parse_beacon(PackedByteArray()).get("ok", false)), "Empty packet is not a beacon")
+	expect(not bool(UdpJoystick.parse_beacon(_beacon_bytes("VELOCIDRON")).get("ok", false)), "Truncated VELOCIDRONE is not a beacon")
+	expect(not bool(UdpJoystick.parse_beacon(_beacon_bytes("velocidrone")).get("ok", false)), "Lowercase velocidrone is not a beacon")
+	# Existing malformed ELRS packets must stay malformed, not become beacons
+	expect(not bool(UdpJoystick.parse_beacon(PackedByteArray([0x45, 0x4C, 0x52, 0x53, 0x00, 0x08])).get("ok", false)), "Truncated ELRS header is not a beacon")
+	expect(not bool(UdpJoystick.parse_beacon(PackedByteArray([0x45, 0x4C, 0x52, 0x53, 0x09, 0x04, 0, 0, 0, 0, 0, 0, 0, 0])).get("ok", false)), "Invalid-format ELRS packet is not a beacon")
+	expect(not bool(UdpJoystick.parse_beacon(_elrs_advert("X", 14550)).get("ok", false)), "ELRS advertisement on wrong port is not a beacon")
+
+	# Mode filtering
+	expect(UdpJoystick.beacon_allowed_in_mode("tbs", "auto") and UdpJoystick.beacon_allowed_in_mode("elrs", "auto"), "auto mode accepts both beacons")
+	expect(not UdpJoystick.beacon_allowed_in_mode("tbs", "elrs"), "elrs mode ignores VELOCIDRONE")
+	expect(UdpJoystick.beacon_allowed_in_mode("elrs", "elrs"), "elrs mode accepts ELRS beacon")
+	expect(not UdpJoystick.beacon_allowed_in_mode("elrs", "tbs"), "tbs mode ignores ELRS beacon")
+	expect(UdpJoystick.beacon_allowed_in_mode("tbs", "tbs"), "tbs mode accepts VELOCIDRONE")
+	expect(not UdpJoystick.beacon_allowed_in_mode("tbs", "off") and not UdpJoystick.beacon_allowed_in_mode("elrs", "off"), "off mode ignores beacons")
+
+	# Activation request formatting
+	var req: Dictionary = UdpJoystick.build_activation_request("192.168.4.1")
+	expect(str(req.get("method", "")) == "POST", "Activation request method POST")
+	expect(str(req.get("host", "")) == "192.168.4.1", "Activation request host is beacon sender IP")
+	expect(int(req.get("port", 0)) == 80, "Activation request defaults to port 80")
+	expect(str(req.get("path", "")) == "/udpcontrol", "Activation request path /udpcontrol")
+	expect(str(req.get("body", "")) == "action=joystick_begin&interval=4000&channels=16", "Activation request body action=joystick_begin&interval=4000&channels=16")
+	var headers: PackedStringArray = req.get("headers", PackedStringArray())
+	expect(headers.size() == 1 and headers[0] == "Content-Type: application/x-www-form-urlencoded", "Activation request Content-Type form-urlencoded")
+	var req2: Dictionary = UdpJoystick.build_activation_request("10.0.0.5", 10000, 8)
+	expect(str(req2.get("body", "")) == "action=joystick_begin&interval=10000&channels=8", "Activation request honors custom interval/channels")
+	expect(str(UdpJoystick.build_release_request("10.0.0.5").get("body", "")) == "action=joystick_end", "Release request body action=joystick_end")
+	expect(UdpJoystick.ACTIVATION_HTTP_PORT == 80, "Default activation port constant is 80")
+	expect(UdpJoystick.new().activation_port == 80, "New UdpJoystick activation_port defaults to 80")
+
+
+func _test_beacon_mode_filtering_loopback() -> void:
+	for m in ["elrs", "tbs", "auto"]:
+		var rx: UdpJoystick = UdpJoystick.new()
+		rx.auto_activate = false
+		expect(rx.start_test_listener(m, 0, "127.0.0.1"), "Beacon filter listener bound (%s)" % m)
+		var tx: PacketPeerUDP = PacketPeerUDP.new()
+		tx.set_dest_address("127.0.0.1", rx.bound_port)
+		_send_and_poll(tx, rx, _beacon_bytes("VELOCIDRONE"), 7000)
+		var tbs_seen: bool = rx.discovered_protocol == "tbs"
+		expect(tbs_seen == (m != "elrs"), "VELOCIDRONE discovery in %s mode == %s" % [m, str(m != "elrs")])
+		rx.discovered_protocol = ""
+		rx.discovered_ip = ""
+		_send_and_poll(tx, rx, _elrs_advert("Boxer"), 7010)
+		var elrs_seen: bool = rx.discovered_protocol == "elrs"
+		expect(elrs_seen == (m != "tbs"), "ELRS discovery in %s mode == %s" % [m, str(m != "tbs")])
+		expect(rx.dropped_packets == 0, "Beacons not counted as dropped in %s mode" % m)
+		expect(rx.packet_count == 0 and not rx.is_active(), "Beacons never count as stick packets (%s)" % m)
+		tx.close()
+		rx.stop()
+
+
+func _test_activation_handshake_loopback() -> void:
+	var radio: FakeRadio = FakeRadio.new()
+	expect(radio.listen(), "Fake radio TCPServer listening on 127.0.0.1")
+	var rx: UdpJoystick = UdpJoystick.new()
+	expect(rx.activation_port == 80, "activation_port default 80 before override")
+	rx.activation_port = radio.port
+	expect(rx.start_test_listener("auto", 0, "127.0.0.1"), "Handshake listener bound")
+	var tx: PacketPeerUDP = PacketPeerUDP.new()
+	tx.set_dest_address("127.0.0.1", rx.bound_port)
+
+	# 1. TBS beacon triggers activation
+	_send_and_poll(tx, rx, _beacon_bytes("VELOCIDRONE"), 10000)
+	expect(rx.discovered_ip == "127.0.0.1" and rx.discovered_protocol == "tbs", "TBS beacon records discovered ip/protocol")
+	expect(rx.activation_attempts == 1, "TBS beacon starts one activation")
+	expect(rx.dropped_packets == 0, "TBS beacon not counted as dropped")
+	expect(rx.status_text() == "Activating TBS · 127.0.0.1", "Status shows Activating TBS · 127.0.0.1 (got '%s')" % rx.status_text())
+	_pump(rx, radio, 1500, 10010)
+	expect(radio.requests.size() == 1, "Fake radio received exactly one POST (got %d)" % radio.requests.size())
+	if radio.requests.size() >= 1:
+		var head: String = str(radio.requests[0]["head"])
+		var body: String = str(radio.requests[0]["body"])
+		expect(head.begins_with("POST /udpcontrol HTTP/1.1"), "Received request line POST /udpcontrol HTTP/1.1")
+		expect(head.to_lower().contains("content-type: application/x-www-form-urlencoded"), "Received Content-Type form-urlencoded")
+		expect(body == "action=joystick_begin&interval=4000&channels=16", "Received body action=joystick_begin&interval=4000&channels=16 (got '%s')" % body)
+	expect(rx.activation_ok_count == 1 and rx.activation_last_status == 200, "Activation response 200 recorded")
+	expect(not rx.activation_in_flight(), "HTTP client closed after response")
+
+	# 2. Second beacon within cooldown does not re-trigger
+	_send_and_poll(tx, rx, _beacon_bytes("VELOCIDRONE"), 12000)
+	_pump(rx, radio, 300, 12010)
+	expect(rx.activation_attempts == 1, "Beacon within 4 s cooldown does not re-trigger")
+	expect(radio.requests.size() == 1, "No extra POST within cooldown")
+	expect(rx.dropped_packets == 0, "Repeated beacon still not dropped")
+
+	# 3. After cooldown, still no sticks: re-activate
+	_send_and_poll(tx, rx, _beacon_bytes("VELOCIDRONE"), 14000)
+	_pump(rx, radio, 1500, 14010)
+	expect(rx.activation_attempts == 2, "Beacon after cooldown re-triggers activation")
+	expect(radio.requests.size() == 2, "Second POST received after cooldown")
+
+	# 4. Stick frames arrive: activation stops
+	var sticks: PackedByteArray = UdpJoystick.encode_crsf_rc_frame([0.2, -0.2, -1.0, 0.0, -1.0, -1.0], 0xC8)
+	expect(_send_and_poll(tx, rx, sticks, 14100), "Stick frame activates link")
+	expect(rx.status_text().begins_with("Connected · TBS"), "Status returns to Connected once sticks flow")
+	_send_and_poll(tx, rx, _beacon_bytes("VELOCIDRONE"), 20000)
+	_send_and_poll(tx, rx, sticks, 20010)
+	_pump(rx, radio, 300, 20020)
+	expect(rx.activation_attempts == 2, "Beacon while stick frames flow does not activate")
+	expect(radio.requests.size() == 2, "No POST while stick frames flow")
+	expect(rx.dropped_packets == 0, "Beacon during streaming not counted as dropped")
+
+	# 5. Stream goes stale (failsafe), beacon re-activates
+	rx.poll(21000)
+	expect(rx.failsafe, "Failsafe after stick silence")
+	_send_and_poll(tx, rx, _elrs_advert("HappyModel"), 25000)
+	expect(rx.discovered_protocol == "elrs", "ELRS advertisement discovered after failsafe")
+	expect(rx.status_text() == "Activating ELRS · 127.0.0.1", "Status shows Activating ELRS · 127.0.0.1 (got '%s')" % rx.status_text())
+	_pump(rx, radio, 1500, 25010)
+	expect(rx.activation_attempts == 3, "Beacon after stream went stale re-activates")
+	expect(radio.requests.size() == 3, "Third POST received after stale stream")
+	expect(rx.dropped_packets == 0, "No beacon counted as dropped across handshake")
+
+	# 6. Headered ELRS stick frame that starts with ELRS is treated as sticks, not a beacon
+	var hdr: PackedByteArray = UdpJoystick.encode_elrs_packet([0.3, 0.0, -1.0, 0.0, -1.0, -1.0, 0.0, 0.0], UdpJoystick.ELRS_FMT_INT16, true)
+	expect(_send_and_poll(tx, rx, hdr, 25100), "Headered ELRS frame accepted as sticks after beacon")
+	expect(rx.detected_protocol == "elrs" and near(rx.sticks.x, 0.3), "Headered ELRS frame decoded as sticks")
+	expect(rx.activation_attempts == 3, "Headered ELRS stick frame does not trigger activation")
+
+	tx.close()
+	rx.stop()
+	expect(rx.discovered_ip == "" and rx.activation_attempts == 0 and not rx.activation_in_flight(), "stop() clears discovery/activation state")
+	radio.close()
+
+	# 7. Unreachable radio: activation failure is ignored, no crash, no block
+	var rx2: UdpJoystick = UdpJoystick.new()
+	var dead: FakeRadio = FakeRadio.new()
+	expect(dead.listen(), "Reserve a closed port for unreachable test")
+	var dead_port: int = dead.port
+	dead.close()
+	rx2.activation_port = dead_port
+	expect(rx2.start_test_listener("auto", 0, "127.0.0.1"), "Unreachable-radio listener bound")
+	var tx2: PacketPeerUDP = PacketPeerUDP.new()
+	tx2.set_dest_address("127.0.0.1", rx2.bound_port)
+	var t0: int = Time.get_ticks_msec()
+	_send_and_poll(tx2, rx2, _beacon_bytes("VELOCIDRONE"), 30000)
+	_pump(rx2, null, 800, 30010)
+	expect(Time.get_ticks_msec() - t0 < 5000, "Unreachable activation does not block")
+	expect(rx2.activation_attempts == 1, "Unreachable radio still counts one attempt")
+	expect(rx2.dropped_packets == 0, "Beacon to unreachable radio not dropped")
+	var st: PackedByteArray = UdpJoystick.encode_elrs_packet([0.0, 0.0, -1.0, 0.0], UdpJoystick.ELRS_FMT_US, false)
+	expect(_send_and_poll(tx2, rx2, st, 30100), "Stick frames still accepted after failed activation")
+	tx2.close()
+	rx2.stop()

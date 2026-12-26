@@ -29,6 +29,21 @@ const CRSF_FRAMETYPE_RC_CHANNELS_PACKED: int = 0x16
 const CRSF_FRAME_LEN: int = 24
 const CRSF_TOTAL_BYTES: int = 26
 
+## Discovery beacons (UDP 11000) and the HTTP /udpcontrol activation handshake.
+## TBS Crossfire / Tango 2 / Tracer beacon with ASCII "VELOCIDRONE"; ELRS 3.4+ beacons with an
+## advertisement that starts with "ELRS" (version, port LE, name length, device name) or plain "ELRS".
+const BEACON_TBS: String = "VELOCIDRONE"
+const BEACON_ELRS: String = "ELRS"
+const ELRS_ADVERT_MIN_BYTES: int = 8
+const ACTIVATION_PATH: String = "/udpcontrol"
+const ACTIVATION_CONTENT_TYPE: String = "Content-Type: application/x-www-form-urlencoded"
+const ACTIVATION_HTTP_PORT: int = 80
+const ACTIVATION_INTERVAL_US: int = 4000
+const ACTIVATION_CHANNELS: int = 16
+const ACTIVATION_THROTTLE_MS: int = 4000
+const ACTIVATION_TIMEOUT_MS: int = 3000
+const ACTIVATION_MAX_STEPS_PER_POLL: int = 4
+
 const ARM_ON_THRESHOLD: float = 0.35
 const ARM_SAFE_THRESHOLD: float = -0.35
 
@@ -52,6 +67,28 @@ var dropped_packets: int = 0
 var bind_error: String = ""
 var last_packet_ms: int = -1
 var channel_count: int = 0
+
+## Discovery / activation state (read-only for callers).
+var discovered_ip: String = ""
+var discovered_protocol: String = ""
+var activation_attempts: int = 0
+var last_activation_ms: int = -1
+var activation_ok_count: int = 0
+var activation_fail_count: int = 0
+var activation_last_status: int = 0
+## TCP port used for POST /udpcontrol (80 on real modules; overridden by loopback tests).
+var activation_port: int = ACTIVATION_HTTP_PORT
+## Set false to disable automatic activation (listening/parsing unaffected).
+var auto_activate: bool = true
+
+var _beacon_pending: bool = false
+var _activation_last_by_ip: Dictionary = {}
+var _http: HTTPClient = null
+var _http_ip: String = ""
+var _http_action: String = ""
+var _http_body: String = ""
+var _http_sent: bool = false
+var _http_started_wall_ms: int = 0
 
 var channels: PackedFloat32Array = PackedFloat32Array()
 var axes: PackedFloat32Array = PackedFloat32Array()
@@ -219,6 +256,87 @@ static func parse_elrs_packet(packet: PackedByteArray, allow_tbs_raw: bool = fal
 	return {"ok": false}
 
 
+static func _starts_with_ascii(packet: PackedByteArray, text: String) -> bool:
+	var raw: PackedByteArray = text.to_ascii_buffer()
+	if packet.size() < raw.size():
+		return false
+	for i in range(raw.size()):
+		if int(packet[i]) != int(raw[i]):
+			return false
+	return true
+
+
+static func _is_valid_headered_elrs(packet: PackedByteArray) -> bool:
+	if not _has_elrs_magic(packet):
+		return false
+	return bool(parse_elrs_packet(packet, false).get("ok", false))
+
+
+static func _is_elrs_advertisement(packet: PackedByteArray) -> bool:
+	# ELRS 3.4+ discovery advertisement:
+	#   "ELRS" | version (1) | port LE (2) | name_len (1) | name
+	if not _starts_with_ascii(packet, BEACON_ELRS) or packet.size() < ELRS_ADVERT_MIN_BYTES:
+		return false
+	var advert_port: int = int(packet[5]) | (int(packet[6]) << 8)
+	if advert_port != DEFAULT_PORT:
+		return false
+	var name_len: int = int(packet[7])
+	return packet.size() == ELRS_ADVERT_MIN_BYTES + name_len
+
+
+## Recognizes TBS ("VELOCIDRONE...") and ELRS ("ELRS" / ELRS advertisement) discovery beacons.
+## Valid CRSF 0x16 frames and valid headered ELRS channel frames are never reported as beacons.
+## Returns {"ok": true, "protocol": "tbs"|"elrs", "beacon": true} or {"ok": false}.
+static func parse_beacon(packet: PackedByteArray) -> Dictionary:
+	if packet.is_empty() or packet.size() > MAX_PACKET_BYTES:
+		return {"ok": false}
+	if bool(parse_crsf_rc_frame(packet).get("ok", false)):
+		return {"ok": false}
+	if _is_valid_headered_elrs(packet):
+		return {"ok": false}
+	if _starts_with_ascii(packet, BEACON_TBS):
+		return {"ok": true, "protocol": "tbs", "beacon": true}
+	if packet.size() == BEACON_ELRS.length() and _starts_with_ascii(packet, BEACON_ELRS):
+		return {"ok": true, "protocol": "elrs", "beacon": true}
+	if _is_elrs_advertisement(packet):
+		return {"ok": true, "protocol": "elrs", "beacon": true}
+	return {"ok": false}
+
+
+static func beacon_allowed_in_mode(protocol: String, active_mode: String) -> bool:
+	var norm_mode: String = normalize_mode(active_mode)
+	if norm_mode == "auto":
+		return protocol == "tbs" or protocol == "elrs"
+	return norm_mode == protocol
+
+
+## Builds the POST http://<ip>/udpcontrol activation request (port 80 by default).
+static func build_activation_request(ip: String, interval_us: int = ACTIVATION_INTERVAL_US, channels: int = ACTIVATION_CHANNELS) -> Dictionary:
+	var count: int = clampi(channels, 4, MAX_CHANNELS)
+	var interval: int = interval_us if interval_us >= 0 else ACTIVATION_INTERVAL_US
+	return {
+		"method": "POST",
+		"host": ip,
+		"port": ACTIVATION_HTTP_PORT,
+		"path": ACTIVATION_PATH,
+		"body": "action=joystick_begin&interval=%d&channels=%d" % [interval, count],
+		"headers": PackedStringArray([ACTIVATION_CONTENT_TYPE]),
+		"content_type": "application/x-www-form-urlencoded",
+	}
+
+
+static func build_release_request(ip: String) -> Dictionary:
+	return {
+		"method": "POST",
+		"host": ip,
+		"port": ACTIVATION_HTTP_PORT,
+		"path": ACTIVATION_PATH,
+		"body": "action=joystick_end",
+		"headers": PackedStringArray([ACTIVATION_CONTENT_TYPE]),
+		"content_type": "application/x-www-form-urlencoded",
+	}
+
+
 static func parse_packet(packet: PackedByteArray, active_mode: String) -> Dictionary:
 	if packet.is_empty() or packet.size() > MAX_PACKET_BYTES:
 		return {"ok": false}
@@ -316,6 +434,7 @@ func _apply_deadband(v: float) -> float:
 
 
 func stop() -> void:
+	_release_discovered()
 	if _listening:
 		_peer.close()
 	_listening = false
@@ -329,6 +448,15 @@ func stop() -> void:
 	bind_error = ""
 	_rate_stamps.clear()
 	_reset_channels()
+	discovered_ip = ""
+	discovered_protocol = ""
+	activation_attempts = 0
+	last_activation_ms = -1
+	activation_ok_count = 0
+	activation_fail_count = 0
+	activation_last_status = 0
+	_beacon_pending = false
+	_activation_last_by_ip.clear()
 
 
 func configure(next_mode: String, next_port: int, bind_host: String = "*") -> bool:
@@ -426,6 +554,8 @@ func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	failsafe = false
 	last_packet_ms = now
 	packet_count += 1
+	# Stick frames are flowing: stop asking the radio to activate.
+	_beacon_pending = false
 	_rate_stamps.append(now)
 
 
@@ -455,9 +585,14 @@ func poll(now_ms: int = -1) -> bool:
 		var parsed: Dictionary = parse_packet(packet, mode)
 		if bool(parsed.get("ok", false)):
 			_ingest(parsed, ip, now)
-		else:
-			dropped_packets += 1
+			continue
+		var beacon: Dictionary = parse_beacon(packet)
+		if bool(beacon.get("ok", false)):
+			_on_beacon(str(beacon.get("protocol", "")), ip, now)
+			continue
+		dropped_packets += 1
 	_update_rate(now)
+	_service_activation(now)
 	if last_packet_ms >= 0 and (now - last_packet_ms) > failsafe_ms:
 		if connected:
 			connected = false
@@ -469,6 +604,14 @@ func poll(now_ms: int = -1) -> bool:
 	return is_active()
 
 
+func is_activating() -> bool:
+	return _listening and _beacon_pending and not is_active() and not discovered_ip.is_empty()
+
+
+func activation_in_flight() -> bool:
+	return _http != null
+
+
 func status_text() -> String:
 	if mode == "off":
 		return "Off"
@@ -477,6 +620,9 @@ func status_text() -> String:
 	if is_active():
 		var proto: String = "TBS" if detected_protocol == "tbs" else "ELRS"
 		return "Connected · %s · %d Hz" % [proto, roundi(packet_rate_hz)]
+	if is_activating():
+		var bproto: String = "TBS" if discovered_protocol == "tbs" else "ELRS"
+		return "Activating %s · %s" % [bproto, discovered_ip]
 	if failsafe:
 		return "Signal lost · UDP :%d" % port
 	return "Listening on UDP :%d" % port
@@ -500,5 +646,140 @@ func snapshot() -> Dictionary:
 		"packet_count": packet_count,
 		"dropped_packets": dropped_packets,
 		"bind_error": bind_error,
+		"discovered_ip": discovered_ip,
+		"discovered_protocol": discovered_protocol,
+		"activation_attempts": activation_attempts,
 		"status": status_text(),
 	}
+
+
+func _on_beacon(protocol: String, ip: String, now: int) -> void:
+	# Beacons are never dropped packets, even when the current mode ignores them.
+	if not beacon_allowed_in_mode(protocol, mode):
+		return
+	if ip.is_empty():
+		return
+	# While stick frames are flowing from another radio, ignore a second module's beacon.
+	if is_active() and not source_ip.is_empty() and source_ip != ip:
+		return
+	discovered_ip = ip
+	discovered_protocol = protocol
+	if is_active():
+		# Stick frames are flowing from this radio: no (re)activation needed.
+		_beacon_pending = false
+		return
+	_beacon_pending = true
+	_maybe_activate(ip, now)
+
+
+func _maybe_activate(ip: String, now: int) -> void:
+	if not auto_activate or ip.is_empty() or is_active():
+		return
+	if _http != null:
+		return
+	if _activation_last_by_ip.has(ip):
+		var last: int = int(_activation_last_by_ip[ip])
+		if now >= last and (now - last) < ACTIVATION_THROTTLE_MS:
+			return
+	_activation_last_by_ip[ip] = now
+	last_activation_ms = now
+	activation_attempts += 1
+	var req: Dictionary = build_activation_request(ip)
+	_start_http(ip, "joystick_begin", str(req["body"]))
+
+
+func _start_http(ip: String, action: String, body: String) -> void:
+	_close_http()
+	var client: HTTPClient = HTTPClient.new()
+	var err: int = client.connect_to_host(ip, activation_port)
+	if err != OK:
+		activation_fail_count += 1
+		return
+	_http = client
+	_http_ip = ip
+	_http_action = action
+	_http_body = body
+	_http_sent = false
+	_http_started_wall_ms = Time.get_ticks_msec()
+
+
+func _close_http() -> void:
+	if _http != null:
+		_http.close()
+	_http = null
+	_http_ip = ""
+	_http_action = ""
+	_http_body = ""
+	_http_sent = false
+
+
+## Advances the non-blocking HTTPClient a few steps; never waits on the network.
+func _service_activation(now: int) -> void:
+	# A beacon heard during the throttle window (or while a request was in flight) retries
+	# once the cooldown has passed and no stick frames are flowing.
+	if _beacon_pending and _http == null and not is_active() and not discovered_ip.is_empty():
+		_maybe_activate(discovered_ip, now)
+	if _http == null:
+		return
+	if is_active() and _http_action == "joystick_begin" and not _http_sent:
+		# Stick frames started arriving before the request went out; nothing to activate.
+		_close_http()
+		return
+	if Time.get_ticks_msec() - _http_started_wall_ms > ACTIVATION_TIMEOUT_MS:
+		if not _http_sent or _http_action == "joystick_begin":
+			activation_fail_count += 1
+		_close_http()
+		return
+	for _step in range(ACTIVATION_MAX_STEPS_PER_POLL):
+		if _http == null:
+			return
+		_http.poll()
+		var st: int = _http.get_status()
+		match st:
+			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
+				continue
+			HTTPClient.STATUS_CONNECTED:
+				if not _http_sent:
+					var headers: PackedStringArray = PackedStringArray([ACTIVATION_CONTENT_TYPE])
+					var err: int = _http.request(HTTPClient.METHOD_POST, ACTIVATION_PATH, headers, _http_body)
+					if err != OK:
+						activation_fail_count += 1
+						_close_http()
+						return
+					_http_sent = true
+				elif not _http.has_response():
+					continue
+				else:
+					_finish_http()
+					return
+			HTTPClient.STATUS_REQUESTING:
+				continue
+			HTTPClient.STATUS_BODY:
+				_http.read_response_body_chunk()
+				continue
+			_:
+				# Disconnected after the response, or any connection error: finish quietly.
+				if _http_sent and (_http.has_response() or st == HTTPClient.STATUS_DISCONNECTED):
+					_finish_http()
+				else:
+					activation_fail_count += 1
+					_close_http()
+				return
+
+
+func _finish_http() -> void:
+	var code: int = _http.get_response_code() if _http.has_response() else 0
+	if _http_action == "joystick_begin":
+		activation_last_status = code
+		if code >= 200 and code < 300:
+			activation_ok_count += 1
+		else:
+			activation_fail_count += 1
+	_close_http()
+
+
+## Best-effort, non-blocking joystick_end. Only sent immediately when a fresh non-blocking
+## connection is already usable, which it never is synchronously; otherwise any pending
+## activation client is simply closed. Kept separate so stop() never waits on the network.
+func _release_discovered() -> void:
+	_close_http()
