@@ -1,0 +1,89 @@
+# Included at the end of the pinned libfpv scratch checkout by Build-Firmware.ps1.
+# The upstream no-overlay configuration omits a constructor used by its stub.
+if(NOT LIBFPV_WITH_OVERLAY)
+  file(WRITE "${LIBFPV_GEN_DIR}/overlay_ctor.cpp"
+       "#include \"overlay/collision_view.h\"\nnamespace fpv { CollisionView::CollisionView() = default; }\n")
+  target_sources(fpv PRIVATE "${LIBFPV_GEN_DIR}/overlay_ctor.cpp")
+endif()
+
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/bf_flight.cpp")
+  # Keep the upstream serial source pristine. A generated copy limits the
+  # virtual device to UART1, IPv4 loopback and the official Configurator page.
+  set(_uart "${BFEXT_DIR}/src/main/drivers/serial_ws.c")
+  file(READ "${_uart}" _ws)
+  if(NOT _ws MATCHES "info.iface = \"127.0.0.1\"" OR LWS_IPV6)
+    message(FATAL_ERROR "The simulator requires the loopback patch and IPv4-only libwebsockets.")
+  endif()
+  string(REPLACE "if (!wsEnabled) {" "if (!wsEnabled || id != 0) {" _ws "${_ws}")
+  string(REPLACE "case LWS_CALLBACK_PROTOCOL_INIT:" [=[
+  case LWS_CALLBACK_FILTER_PROTOCOL_CONNECTION: {
+    // Native local clients may omit Origin. Reject unrelated browser pages.
+    char origin[160] = {0};
+    int lenOrigin = lws_hdr_total_length(wsi, WSI_TOKEN_ORIGIN);
+    if (lenOrigin == 0) return 0;
+    if (lenOrigin >= (int)sizeof(origin) ||
+        lws_hdr_copy(wsi, origin, sizeof(origin), WSI_TOKEN_ORIGIN) != lenOrigin) return 1;
+    if (!strcmp(origin, "https://app.betaflight.com") ||
+        !strcmp(origin, "http://tauri.localhost") ||
+        !strcmp(origin, "https://tauri.localhost") ||
+        !strcmp(origin, "tauri://localhost")) return 0;
+    const char *loopback[] = {"http://localhost", "http://127.0.0.1"};
+    for (size_t n = 0; n < 2; ++n) {
+      size_t lenPrefix = strlen(loopback[n]);
+      if (strncmp(origin, loopback[n], lenPrefix)) continue;
+      const char *suffix = origin + lenPrefix;
+      if (!*suffix || (*suffix == ':' && suffix[1] && strspn(suffix+1,"0123456789") == strlen(suffix+1))) return 0;
+    }
+    return 1;
+  }
+  case LWS_CALLBACK_PROTOCOL_INIT:]=] _ws "${_ws}")
+  if(NOT _ws MATCHES "if .!wsEnabled .+ id != 0" OR NOT _ws MATCHES "lenOrigin")
+    message(FATAL_ERROR "Unexpected SimITL serial implementation")
+  endif()
+  file(CONFIGURE OUTPUT "${LIBFPV_GEN_DIR}/serial_local.c" CONTENT "${_ws}" @ONLY)
+  get_target_property(_sources simitl_core SOURCES)
+  list(REMOVE_ITEM _sources "${_uart}")
+  set_property(TARGET simitl_core PROPERTY SOURCES "${_sources}")
+  set_source_files_properties("${LIBFPV_GEN_DIR}/serial_local.c" PROPERTIES
+    INCLUDE_DIRECTORIES "${BFEXT_DIR}/src/main/drivers")
+  target_sources(simitl_core PRIVATE "${LIBFPV_GEN_DIR}/serial_local.c")
+  # Compile the register access translation unit with the exact layout, target
+  # defines, and include paths Betaflight itself uses. Keep that layout private.
+  target_sources(simitl_core PRIVATE "${CMAKE_CURRENT_LIST_DIR}/bf_access.c")
+  # libfpv's optional in-process test server can shut down mid-flight. A
+  # subsequent init then sees the previous armed state and a delayed stats
+  # screen. Match the game controller's explicit disarm on shutdown.
+  if(LIBFPV_BUILD_TESTS)
+    file(READ "${PROJECT_SOURCE_DIR}/src/server/sim/sim_server.cpp" _server)
+    string(REPLACE "if (m_flight.active()) m_flight.despawn();"
+      "sim_disarm();\n        if (m_flight.active()) m_flight.despawn();" _server "${_server}")
+    file(CONFIGURE OUTPUT "${LIBFPV_GEN_DIR}/server_stop.cpp"
+      CONTENT "extern \"C\" void sim_disarm(void);\n${_server}" @ONLY)
+    get_target_property(_server_sources fpv_server SOURCES)
+    list(REMOVE_ITEM _server_sources "src/server/sim/sim_server.cpp")
+    set_property(TARGET fpv_server PROPERTY SOURCES "${_server_sources}")
+    target_sources(fpv_server PRIVATE "${LIBFPV_GEN_DIR}/server_stop.cpp")
+  endif()
+  add_library(bf_flight SHARED
+    "${CMAKE_CURRENT_LIST_DIR}/bf_flight.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/bf_import.cpp"
+    src/shared/config/bf_config.cpp
+    src/shared/util/log.cpp
+    src/client/osd/osd.cpp
+    "${LIBFPV_GEN_DIR}/embedded_fonts.cpp"
+    "${LIBFPV_GEN_DIR}/embedded_hd_font.cpp"
+    $<TARGET_OBJECTS:fpv_zstd>)
+  target_compile_definitions(bf_flight PRIVATE BF_BUILD FMT_HEADER_ONLY=1 NOMINMAX)
+  target_compile_options(bf_flight PRIVATE -mno-ms-bitfields -Wa,-mbig-obj)
+  target_include_directories(bf_flight PRIVATE
+    include src/server src/shared src/client "${ZSTD_DIR}"
+    "${SIMITL_DIR}/src" "${SIMITL_DIR}/lib" "${FMT_DIR}/include")
+  target_link_libraries(bf_flight PRIVATE
+    "$<LINK_LIBRARY:WHOLE_ARCHIVE,simitl_core>" ${LIBFPV_LWS_LIB}
+    ws2_32 wsock32 winmm iphlpapi userenv)
+  target_link_options(bf_flight PRIVATE
+    "-T${SIMITL_LINKER_SCRIPT}" -static-libgcc -static-libstdc++ -static
+    -Wl,--wrap=loadEEPROMFromFile,--wrap=configUnlock,--wrap=configLock
+    "-Wl,--output-def,${CMAKE_BINARY_DIR}/bf_flight.def")
+  set_target_properties(bf_flight PROPERTIES PREFIX "")
+endif()

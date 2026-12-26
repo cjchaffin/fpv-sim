@@ -1,0 +1,289 @@
+// MSVC test executable consumes the exported ABI exactly as the Windows host does.
+#include "bf_flight.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace fs = std::filesystem;
+static_assert(sizeof(bf_input) == 120 && sizeof(bf_output) == 68 && sizeof(bf_canvas) == 1328);
+namespace {
+int checks = 0, ticks = 0;
+[[noreturn]] void failed(const char* expr, int line) {
+    std::cerr << "Controller test line " << line << " failed: " << expr
+              << " / " << bf_last_error() << " / " << bf_arm_reason() << '\n';
+    bf_close();
+    std::exit(1);
+}
+#define CHECK(expr) do { ++checks; if (!(expr)) failed(#expr, __LINE__); } while (false)
+bf_input rest() {
+    bf_input i{};
+    i.attitude[3] = 1;
+    i.accel[1] = 9.80665f;
+    i.open_volts = i.volts = 25.2f;
+    i.cells = 6;
+    return i;
+}
+bf_output run(const bf_input &in, int n) {
+    bf_output o{};
+    for (int k = 0; k < n; ++k) {
+        if (bf_step(&in, &o) != BF_OK) failed("bf_step", __LINE__);
+        for (float m : o.motor) {
+            if (!(m >= 0 && m <= 1) || ((!in.arm || !o.armed || o.failsafe) && m != 0))
+                failed("motor limit or disarm", __LINE__);
+        }
+        ++ticks;
+    }
+    return o;
+}
+bf_settings settings() {
+    bf_settings s{};
+    CHECK(bf_get_settings(&s) == BF_OK);
+    return s;
+}
+std::string glyphs(bool hd = false) {
+    bf_canvas c{};
+    CHECK(bf_osd(&c) == BF_OK);
+    CHECK(c.cols == (hd ? 53 : 30) && c.rows == (hd ? 20 : 16));
+    return {reinterpret_cast<const char*>(c.cells), sizeof c.cells};
+}
+void checkRaster(bool hd) {
+    const int w = hd ? 1280 : 960, h = 720, stride = w * 4 + 16;
+    std::vector<uint8_t> pixels(stride * h + 16, 0xA5);
+    CHECK(bf_render(pixels.data(), w, h, w * 4 - 1) == BF_INVALID);
+    CHECK(bf_render(pixels.data(), w, h, stride) == BF_OK);
+    int coverage = 0, clear = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        const auto alpha = pixels[y * stride + x * 4 + 3];
+        coverage += alpha > 100;
+        clear += alpha == 0;
+    }
+    CHECK(coverage > 600 && clear > w * h / 2);
+    CHECK(std::all_of(pixels.end() - 16, pixels.end(), [](uint8_t b){ return b == 0xA5; }));
+    std::cout << (hd ? "HD " : "Analog ") << w << "x" << h << ", " << coverage << " foreground pixels\n";
+}
+void verifyWarning(float volts, int expected, const std::string &warning) {
+    auto in = rest();
+    in.volts = volts;
+    int visible = 0;
+    for (int sample = 0; sample < 10; ++sample) {
+        const auto o = run(in, 220);
+        if (sample > 3) CHECK(o.battery_state == expected);
+        if (glyphs().find(warning) != std::string::npos) ++visible;
+    }
+    CHECK(visible > 0 && visible < 10);
+}
+std::string fileBytes(const fs::path &path) {
+    std::ifstream f(path, std::ios::binary);
+    CHECK(f.good());
+    return {std::istreambuf_iterator<char>(f), {}};
+}
+void verifyInput(const std::string &path) {
+    auto in = rest();
+    CHECK(!run(in, 60).armed && !*bf_arm_reason());
+    in.arm = 1;
+    in.throttle = .78f;
+    CHECK(!run(in, 140).armed && std::strstr(bf_arm_reason(), "THROTTLE"));
+    in.throttle = 0;
+    CHECK(!run(in, 140).armed && std::strstr(bf_arm_reason(), "ARM_SWITCH"));
+    in.arm = 0;
+    CHECK(!run(in, 90).armed && !*bf_arm_reason());
+    in.arm = 1;
+    // Elapsed wall time must never advance the emulated gyro or radio clock.
+    using namespace std::chrono_literals;
+    run(in, 1);
+    std::this_thread::sleep_for(35ms);
+    run(in, 2);
+    std::this_thread::sleep_for(28ms);
+    const auto idle = run(in, 65);
+    CHECK(idle.armed && !idle.failsafe && idle.motor[0] > 0 && idle.motor[0] < .08f);
+    CHECK(bf_open(path.c_str(), 1) == BF_BUSY);
+    CHECK(bf_preview("set roll_expo = 0", nullptr, 0) == BF_BUSY);
+    CHECK(bf_apply("set roll_expo = 0", nullptr, 0) == BF_BUSY);
+    CHECK(bf_configurator(5761) == BF_BUSY && bf_port() == 0);
+    in.throttle = .23f;
+    for (int sec = 0; sec < 3; ++sec) {
+        const auto o = run(in, 999 - sec % 2);
+        CHECK(o.armed && !o.failsafe && o.motor[1] > .2f);
+        std::this_thread::sleep_for(32ms);
+    }
+    CHECK(glyphs().find("00:03") != std::string::npos);
+    CHECK(bf_reset() == BF_OK);
+    in = rest();
+    CHECK(!run(in, 80).armed);
+    const auto canvas = glyphs();
+    CHECK(canvas.find("STATS") == std::string::npos && canvas.find("00:00") != std::string::npos);
+    CHECK(canvas.find("25.2") != std::string::npos);
+    for (int axis = 0; axis < 3; ++axis) {
+        CHECK(bf_reset() == BF_OK);
+        in = rest();
+        run(in, 15);
+        in.arm = 1;
+        CHECK(run(in, 60).armed);
+        in.throttle = .25f;
+        std::fill_n(in.rpm, 4, 9000.f);
+        run(in, 45);
+        const float target = axis == 2 ? 560.f : 700.f;
+        float *sticks[] = {&in.roll, &in.pitch, &in.yaw};
+        *sticks[axis] = 1;
+        const auto o = run(in, 32);
+        CHECK(o.armed && std::abs(o.setpoint_dps[axis] - target) < 1);
+        // RR FR RL FL. Roll lifts the left pair, pitch the rear pair,
+        // right yaw the front-right and rear-left pair with props in.
+        const int high[] = {12, 5, 6};
+        for (int motor = 0; motor < 4; ++motor)
+            CHECK((o.motor[motor] > .45f) == ((high[axis] & (1 << motor)) != 0));
+        in.gyro_dps[axis] = 100;
+        const auto feedback = run(in, 75);
+        CHECK(std::abs(feedback.gyro_dps[axis] - 100) < 1.f);
+        // A motor command with no corresponding motion should trip
+        // Betaflight's own runaway guard in this deliberately stalled rig.
+        CHECK(!run(in, 220).armed && std::strstr(bf_arm_reason(), "RUNAWAY"));
+        in.arm = 0;
+        CHECK(!run(in, 60).armed);
+    }
+    CHECK(bf_reset() == BF_OK);
+    in = rest();
+    in.roll = in.throttle = in.gyro_dps[1] = in.attitude[3] = std::numeric_limits<float>::quiet_NaN();
+    const auto safe = run(in, 120);
+    CHECK(!safe.armed && std::isfinite(safe.gyro_dps[1]) && std::abs(safe.setpoint_dps[0]) < 1);
+}
+void verifyRxPhase() {
+    // Changing the previous flight's length by one tick must never move the
+    // first observable RC packet in a freshly reset 250 Hz receiver.
+    float reference[16]{};
+    for (int repetition = 0; repetition < 5; ++repetition) {
+        CHECK(bf_reset() == BF_OK);
+        auto in = rest();
+        run(in, 100);
+        in.roll = 1;
+        for (int k = 0; k < 16; ++k) {
+            const float actual = run(in, 1).setpoint_dps[0];
+            if (!repetition) reference[k] = actual;
+            else CHECK(std::abs(actual - reference[k]) < .01f);
+        }
+        CHECK(reference[15] > 699);
+        run(rest(), 1 + repetition);
+    }
+    CHECK(bf_reset() == BF_OK);
+}
+void verifyProfiles(const fs::path &profile) {
+    const auto eeprom = profile / "controller.eeprom";
+    const auto profilePath = profile.u8string();
+    const auto before = fileBytes(eeprom);
+    CHECK(before.size() == 32768);
+    char report[4096]{};
+    CHECK(bf_preview(nullptr, report, sizeof report) == BF_INVALID && !*report);
+    CHECK(bf_preview(std::string(1024*1024 + 1, 'x').c_str(), report, sizeof report) == BF_INVALID);
+    CHECK(bf_preview("set roll_srate = bad;save\nset manufacturer_id = NOT_FOR_REPORT\n"
+                     "set pilot_name = NOT_FOR_REPORT", report, sizeof report) == BF_REJECTED);
+    CHECK(!std::strstr(report, "not_for_report") && !std::strstr(report, "NOT_FOR_REPORT"));
+    CHECK(bf_preview("set vbat_warning_cell_voltage = 200", report, sizeof report) == BF_REJECTED);
+    CHECK(std::strstr(report, "blocked"));
+    CHECK(bf_preview("# NOT_FOR_REPORT\r\nrateprofile 3\nset rates_type = 0\nset roll_srate = 99\n"
+                     "profile 2\nset p_pitch = 100\nset osd_vbat_pos = 2149\nset roll_rc_expo = 24\n"
+                     "set motor_pwm_protocol = NOT_FOR_REPORT\nset pilot_name = NOT_FOR_REPORT",
+                     report, sizeof report) == BF_OK);
+    CHECK(std::strstr(report, "5 to apply, 2 to translate, 1 skipped, 1 hardware-specific"));
+    CHECK(!std::strstr(report, "not_for_report") && !std::strstr(report, "NOT_FOR_REPORT"));
+    CHECK(std::strstr(report, "set rates_type = BETAFLIGHT") && std::strstr(report, "set roll_expo = 24"));
+    CHECK(bf_preview("set roll_expo = 1", report, 1) == BF_OK && report[0] == 0);
+    CHECK(settings().rate_profile == 0 && settings().pid_profile == 0 && settings().expo[0] == 25);
+    CHECK(settings().srate[0] == 70 && settings().vbat_pos == 2081 && fileBytes(eeprom) == before);
+    CHECK(bf_apply("serial 0 1\nresource MOTOR 1 B10\nset motor_pwm_protocol = PWM\nsave", report, sizeof report) == BF_REJECTED);
+    CHECK(std::strstr(report, "3 hardware-specific") && fileBytes(eeprom) == before);
+    CHECK(bf_apply("set vbat_warning_cell_voltage = 310\nset vbat_min_cell_voltage = 370", report, sizeof report) == BF_REJECTED);
+    CHECK(std::strstr(report, "rolled back") && fileBytes(eeprom) == before);
+    CHECK(bf_apply("# local copy\nset rates_type = 3\nset roll_srate = 81\nset roll_rc_expo = 31\nset p_pitch = 50\n"
+                   "set vbat_warning_cell_voltage = 360\nset osd_vbat_pos = 2149\nset yaw_motors_reversed = 1\n"
+                   "set pitch_expo = 101\nset osd_crosshairs_pos = 3104\nset debug_mode = GYRO_RAW\n"
+                   "serial 0 1\nset motor_pwm_protocol = PWM\nsave", report, sizeof report) == BF_OK);
+    CHECK(std::strstr(report, "3 translated") && std::strstr(report, "4 skipped") && std::strstr(report, "2 hardware-specific"));
+    const auto a = settings();
+    CHECK(a.srate[0] == 81 && a.expo[0] == 31 && a.expo[1] == 25 && a.p[1] == 50);
+    CHECK(a.warning_cv == 360 && a.vbat_pos == 2149 && a.props_out && !a.hd);
+    CHECK(glyphs().substr(3 * BF_OSD_COLS + 6, 4) == "25.2");
+    CHECK(bf_apply("rateprofile 3\nset rates_type = BETAFLIGHT\nset roll_rc_rate = 110\nset roll_srate = 70\n"
+                   "set roll_expo = 20\nprofile 3\nset p_pitch = 56\nset f_roll = 350", nullptr, 0) == BF_OK);
+    const auto b = settings();
+    CHECK(b.rates_type == BF_RATE_BETAFLIGHT && b.rate_profile == 3 && b.pid_profile == 3);
+    CHECK(b.p[1] == 56 && b.f[0] == 350);
+    auto cmd = rest();
+    cmd.roll = 1;
+    CHECK(std::abs(run(cmd, 200).setpoint_dps[0] - 733.3333f) < 1.f);
+    CHECK(bf_apply("profile 0\nrateprofile 0", nullptr, 0) == BF_OK);
+    CHECK(bf_apply("rateprofile 3\nset roll_srate = 180\nrateprofile 7\nset roll_expo = 61\nprofile 5\nset p_roll = 89", report, sizeof report) == BF_OK);
+    CHECK(std::strstr(report, "5 skipped") && settings().srate[0] == 70 && settings().expo[0] == 20);
+    CHECK(bf_apply("profile 0\nrateprofile 0", nullptr, 0) == BF_OK);
+    CHECK(settings().p[1] == 50 && settings().srate[0] == 81);
+    CHECK(bf_open(profilePath.c_str(), 1) == BF_OK && settings().hd && settings().srate[0] == 81);
+    CHECK(glyphs(true).substr(BF_OSD_COLS + 2, 4) == "25.2");
+    CHECK(bf_apply("set osd_vbat_pos = 3621", nullptr, 0) == BF_OK);
+    CHECK(glyphs(true).substr(17 * BF_OSD_COLS + 38, 4) == "25.2");
+    checkRaster(true);
+    CHECK(bf_open(profilePath.c_str(), 0) == BF_OK && settings().vbat_pos == 2149);
+    CHECK(bf_open(profilePath.c_str(), 1) == BF_OK && settings().vbat_pos == 3621);
+    bf_close();
+    CHECK(bf_open((profile.parent_path() / "fresh").u8string().c_str(), 0) == BF_OK);
+    CHECK(settings().srate[0] == 70 && !settings().props_out && settings().vbat_pos == 2081);
+    CHECK(bf_open(profilePath.c_str(), 0) == BF_OK && settings().srate[0] == 81);
+    CHECK(std::abs(run(cmd, 200).setpoint_dps[0] - 810) < 1.f);
+
+    // A directory at the temporary file name forces the atomic write to fail.
+    const auto committed = fileBytes(eeprom);
+    CHECK(fs::create_directory(profile / "controller.eeprom.new"));
+    CHECK(bf_apply("set roll_srate = 99", report, sizeof report) == BF_IO);
+    CHECK(fileBytes(eeprom) == committed && settings().srate[0] == 81);
+    const auto bad = profile.parent_path() / "broken";
+    CHECK(fs::create_directory(bad));
+    const auto damaged = bad / "controller.eeprom";
+    std::ofstream(damaged, std::ios::binary) << "not a controller";
+    CHECK(bf_open(bad.u8string().c_str(), 0) == BF_IO);
+    CHECK(fileBytes(damaged) == "not a controller" && settings().srate[0] == 81);
+    auto badCrc = committed;
+    badCrc[12] ^= 1;
+    std::ofstream(damaged, std::ios::binary) << badCrc;
+    CHECK(bf_open(bad.u8string().c_str(), 0) == BF_IO && fileBytes(damaged) == badCrc);
+    bf_close();
+}
+} // namespace
+
+int wmain(int argc, wchar_t **argv) {
+    if (argc != 2 || !fs::path(argv[1]).is_absolute() || fs::exists(argv[1])) {
+        std::cerr << "Pass one new absolute test directory.\n";
+        return 2;
+    }
+    const auto profile = fs::path(argv[1]) / L"Virtual FC \u03b1";
+    const auto path = profile.u8string();
+    CHECK(bf_abi() == BF_ABI);
+    std::cout << bf_version() << '\n';
+    CHECK(bf_open("relative", 0) == BF_INVALID);
+    CHECK(bf_open(path.c_str(), 2) == BF_INVALID && !fs::exists(profile));
+    CHECK(bf_reset() == BF_OFFLINE && bf_configurator(0) == BF_OFFLINE && bf_port() == 0);
+    CHECK(bf_open(path.c_str(), 0) == BF_OK);
+    CHECK(bf_step(nullptr, nullptr) == BF_INVALID && bf_get_settings(nullptr) == BF_INVALID);
+    CHECK(bf_configurator(80) == BF_INVALID && bf_configurator(65536) == BF_INVALID);
+    const auto s = settings();
+    CHECK(s.rates_type == BF_RATE_ACTUAL && s.rc_rate[0] == 14 && s.rc_rate[1] == 14 && s.rc_rate[2] == 12);
+    CHECK(s.srate[0] == 70 && s.srate[1] == 70 && s.srate[2] == 56);
+    CHECK(s.expo[0] == 25 && s.expo[1] == 25 && s.expo[2] == 20);
+    checkRaster(false);
+    verifyInput(path);
+    verifyRxPhase();
+    verifyWarning(20.7f, 1, "LOW BATTERY");
+    verifyWarning(18.8f, 2, "LAND NOW");
+    CHECK(bf_reset() == BF_OK);
+    verifyProfiles(profile);
+    bf_close();
+    CHECK(bf_reset() == BF_OFFLINE);
+    std::cout << checks << " MSVC checks, " << ticks << " 1 ms controller ticks passed\n";
+    return 0;
+}

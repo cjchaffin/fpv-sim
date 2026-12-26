@@ -1,0 +1,29 @@
+# FPV Sim
+
+**Kiln FPV · Windows · In development.** Fly an estimated five-inch freestyle quad through Northbank Works. The first playable pairs Godot 4.8, a native fixed-step flight model and virtual Betaflight. CJ flew Chaffin House FPV in **Acro with a Tango 2**. The house is a feel reference. These are independent games.
+
+- [Current playable, milestones and next steps](outputs/Build-Status.md)
+- [Architecture](docs/Architecture.md) · [Decisions](docs/Decisions.md) · [Project instructions](AGENTS.md)
+- [Contributing from another agent or computer](CONTRIBUTING.md)
+
+The private Git repository holds the source, selected licensed art, tests, build tools and project docs. Playable folders, local history, pilot settings and measurements stay on the development PC. Links into the Play directory and earlier local notes work on that PC only.
+
+## Original brief
+
+- [Build plan and acceptance tests](outputs/Build-Plan.md) · [Local kickoff prompt](outputs/Agent-Kickoff.md)
+- [Five-inch simulator vision and feasibility plan](outputs/Five-Inch.md)
+- [Earlier whoop proposal, superseded](outputs/Flight-Lab.md)
+- [Original private engineering handoff](../House%20build/outputs/FPV-Simulator-Handoff.md)
+- [House flight guide](../House%20build/unreal/README.md)
+
+## How we work
+
+CJ wants to learn how to direct AI-assisted game development. CJ describes the experience, sets priorities, flies builds and gives feedback in pilot language. Codex turns that direction into proposals, handles all engineering, assets, editor work, tests and packaging, and explains decisions through their effect on play. No coding or editor assignments for CJ. This supersedes the teaching roles in the original handoff.
+
+The kickoff moved development into implementation on December 25, 2026 local time. The earlier plans remain historical context. Current builds and observed test results are tracked in the build ledger.
+
+## Scope
+
+Keep House build read-only, including its source, packaged game, map and pilot save. Keep private house geometry, photos and deployment files out of this repository. Kiln uses its own project ID, map, save slot and build directory.
+
+Prioritize accurate handling, configuration and the pilot's view. A timed line, ghosts and rewind are optional later ideas.

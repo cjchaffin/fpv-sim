@@ -1,0 +1,11 @@
+# FPV Sim
+
+For an independent checkout, start with [CONTRIBUTING.md](CONTRIBUTING.md). The Obsidian route and the historical house links apply only on CJ’s desktop when available. Other agents should use the versioned docs here. Check out a separate topic branch in an independent clone. Do not change branches in the lead’s working folder.
+
+CJ authorized implementation on December 26 UTC, superseding the planning-only kickoff. Read the applicable home instructions, the Obsidian Start Here route and FPV Sim owner, README.md, outputs/Build-Status.md and outputs/Build-Plan.md. The project tree is authoritative for source. Never resume projects other than this one. CJ owns creative direction and flight feedback. Handle all engineering here.
+
+- Use the exact current session's writable visualization directory plus \work for all intermediate files, generated projects, toolchains, local dependencies, caches, screenshots, logs, build and test data. Pass this instruction and the resolved absolute path to every helper. Never link it into a synced folder.
+- Write only durable source, tests and docs here. Package into a NEW outputs/Play/<build> after verifying the staged game. Retain earlier working packages. No generated editor folders or private configs in source. Keep House build, its game, map, assets, files and saves read-only. CJ authorized private GitHub synchronization of simulator source and project documentation only. Never transmit unrelated private material or connect to a physical flight controller.
+- Coordinate specialist ownership before edits. Keep one lead responsible for shared contracts, project metadata, GPU tests and packaging. Use independent reviews. Keep flight data provenance honest. Test with a temporary isolated user profile. Do not overwrite pilot saves.
+- Real Betaflight is a goal and requires virtual-only endpoints. Use a GPL-compatible host for the full firmware path. No controller flashing, installers, system changes, public uploads or purchases.
+- Update the status ledger with build ID, what really ran, unresolved issues, decisions, active tasks and next action. Use outputs/Build-Plan.md for acceptance tests. Preserve the early playable, then continue through 5.

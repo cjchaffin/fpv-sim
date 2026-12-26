@@ -1,0 +1,37 @@
+; Kiln FPV. Build from a scratch copy with tools/build.py.
+config_version=5
+
+[application]
+config/name="Kiln FPV"
+config/description="Freestyle at Northbank Works"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="KilnFPV"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.035, 0.044, 0.047, 1)
+run/max_fps=165
+
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/resizable=true
+window/vsync/vsync_mode=0
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[audio]
+driver/output_latency=15
+
+[importer_defaults]
+texture={
+"compress/mode": 2,
+"mipmaps/generate": true
+}
+
+[rendering]
+renderer/rendering_method="forward_plus"
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/size=4096
+textures/default_filters/anisotropic_filtering_level=3
+environment/defaults/default_clear_color=Color(0.075, 0.087, 0.10, 1)

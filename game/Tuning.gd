@@ -1,0 +1,299 @@
+extends RefCounted
+
+# Only reports and whitelisted controller values leave the import preview.
+# The selected source is kept in memory until navigation or a successful apply.
+const AXES=["roll","pitch","yaw"]
+const TYPES=["Betaflight","Raceflight","KISS","Actual","Quick"]
+const SAMPLE="""# Kiln FPV example, for the virtual controller only
+rateprofile 0
+set rates_type = ACTUAL
+set roll_rc_rate = 14
+set roll_srate = 76
+set roll_rc_expo = 23
+set pitch_srate = 72
+set yaw_srate = 60
+set vbat_warning_cell_voltage = 358
+set osd_vbat_pos = 2147
+resource MOTOR 1 B00
+set motor_pwm_protocol = DSHOT600
+set unsupported_example = 1
+save
+"""
+const PER_PAGE=12
+var sim
+var tab="rates"
+var family=3
+var edit=[]
+var dirty=false
+var warn=350
+var volts=2081
+var draft_xy=Vector2i.ZERO
+var preview_rect=Rect2()
+var texture
+var since_draw=0.
+var text_copy=""
+var report=[]
+var summary=""
+var report_index=0
+var allowed=false
+var app
+var dialog
+var filename=""
+var mode_label=""
+var waiting=false
+var last_error=""
+
+func attach(host):
+	sim=host
+	sim.get_window().files_dropped.connect(drop)
+	if ResourceLoader.exists("res://LocalApp.gd"):
+		app=load("res://LocalApp.gd").new()
+
+func snapshot():
+	var fc=sim.fc
+	var a=sim.aircraft
+	family=fc.type if fc.active else 3
+	mode_label=TYPES[family] if family>=0 and family<TYPES.size() else "Custom"
+	edit=[]
+	for i in 3:
+		edit.append([fc.rc_rate[i],fc.srate[i],fc.expo[i]] if fc.active else [a.center[i],a.rates[i],a.expo[i]])
+	if fc.active:
+		warn=fc.warn
+		volts=fc.vbat_pos
+		draft_xy=Vector2i((volts&31)|((volts>>5)&32),(volts>>5)&31)
+	dirty=false
+	since_draw=1.
+
+func enter():
+	tab="rates"
+	last_error=""
+	snapshot()
+
+func stop_link():
+	if app:app.stop()
+	if sim.fc.get("port",0):
+		sim.fc=sim.core.controller("connect","",0)
+		if not sim.fc.ok:sim.notify(sim.fc.status)
+		snapshot()
+
+func leave():
+	stop_link()
+	discard()
+	texture=null
+	if dialog:dialog.hide()
+
+func discard():
+	allowed=false
+	text_copy=""
+	report.clear()
+	summary=""
+	filename=""
+	report_index=0
+	waiting=false
+
+func poll(dt):
+	if app and sim.fc.port>0:app.poll()
+	if not sim.fc.active:return
+	sim.core.tick(clampf(dt,.0,.1),Vector4.ZERO,false,true)
+	sim.fc=sim.core.firmware_state()
+	since_draw+=dt
+	if tab=="osd" and since_draw>.08:
+		since_draw=0.
+		var width=1280 if sim.spec.hd else 960
+		var pixels=sim.core.osd(width,720)
+		if not pixels.is_empty():
+			var frame=Image.create_from_data(width,720,false,Image.FORMAT_RGBA8,pixels)
+			if not texture or texture.get_width()!=width:texture=ImageTexture.create_from_image(frame)
+			else:texture.update(frame)
+
+func change_tab(next):
+	if next!=tab:
+		stop_link()
+		discard()
+		snapshot()
+		last_error=""
+		tab=next
+
+func start_link():
+	if sim.fc.port>0:
+		stop_link()
+		return
+	if not sim.fc.active:return
+	last_error=""
+	sim.fc=sim.core.controller("connect","",1)
+	if not sim.fc.ok:
+		last_error=sim.fc.status
+		return
+	if app:
+		var folder=OS.get_executable_path().get_base_dir()
+		var archive=folder.path_join("Betaflight-App.zip")
+		if sim.auto_mode and OS.has_feature("editor"):
+			archive=sim.out_dir.get_base_dir().path_join("bf-app/Betaflight-App.zip")
+		if not app.start(archive):
+			last_error=app.error
+
+func choose():
+	if not dialog:
+		dialog=FileDialog.new()
+		dialog.title="Open a local copy of Betaflight settings"
+		dialog.access=FileDialog.ACCESS_FILESYSTEM
+		dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+		dialog.filters=PackedStringArray(["*.txt, *.cfg, *.cli, *.diff, *.dump, *.bflog ; Betaflight text","* ; All files"])
+		dialog.use_native_dialog=true
+		dialog.file_selected.connect(file_copy)
+		sim.add_child(dialog)
+	dialog.popup_centered_ratio(.68)
+
+func drop(files):
+	if sim.page!="fc" or not sim.fc.active:return
+	if sim.fc.port:
+		sim.notify("Close the App link before importing.")
+		return
+	if files.size()!=1:
+		sim.notify("Drop one CLI or diff text file at a time.")
+		return
+	change_tab("import")
+	file_copy(files[0])
+
+func file_copy(path):
+	if sim.page!="fc" or tab!="import" or sim.fc.port or not sim.fc.active:return
+	discard()
+	var f=FileAccess.open(path,FileAccess.READ)
+	if not f:
+		last_error="Could not open this copy for reading."
+		return
+	if f.get_length()>262144 or f.get_length()==0:
+		last_error="Choose a nonempty text file up to 256 KiB."
+		return
+	var raw=f.get_buffer(f.get_length())
+	if raw.size()!=f.get_length() or raw.has(0):
+		last_error="Choose a text export. Binary data is unsupported."
+		return
+	var decoded=raw.get_string_from_utf8()
+	if decoded.is_empty() or decoded.to_utf8_buffer()!=raw:
+		# Some parsers strip a leading UTF-8 BOM.
+		if raw.size()<3 or raw.slice(0,3)!=PackedByteArray([239,187,191]) or decoded.to_utf8_buffer()!=raw.slice(3):
+			last_error="Use UTF-8 or plain ASCII text."
+			return
+	preview(decoded,path.get_file().left(64))
+
+func preview(value:String,source:String):
+	discard()
+	last_error=""
+	if sim.page!="fc" or tab!="import" or not sim.fc.active or sim.fc.port:return
+	filename=source
+	var result=sim.core.controller("preview",value,0)
+	allowed=result.ok
+	if allowed:text_copy=value
+	else:last_error=result.status
+	show_report(result.report)
+
+func show_report(lines):
+	report=Array(lines.split("\n",false))
+	summary=report.pop_front() if not report.is_empty() else ""
+	report_index=0
+
+func apply_copy():
+	if not allowed or not sim.fc.active or sim.fc.port or text_copy=="":return
+	# Make a verified clone first. Never execute a text file against the original.
+	var before=sim.saves.index
+	sim.core.controller("close","",0)
+	var copied=sim.saves.duplicate_active()
+	sim.rebuild()
+	if not copied or sim.saves.index==before or not sim.fc.active:
+		last_error="Could not create an independent aircraft. Original preserved."
+		return
+	var result=sim.core.controller("apply",text_copy,0)
+	show_report(result.report)
+	text_copy=""
+	allowed=false
+	if not result.ok:
+		last_error=result.status
+		return
+	last_error=""
+	sim.fc=result
+	sim.reset_craft()
+	snapshot()
+	sim.notify("Imported into "+sim.aircraft.name+". Original preserved.")
+
+func tune_script():
+	var lines=PackedStringArray()
+	for i in 3:
+		for j in 3:
+			var key=AXES[i]+["_rc_rate","_srate","_expo"][j]
+			var old=[sim.fc.rc_rate,sim.fc.srate,sim.fc.expo][j][i]
+			if edit[i][j]!=old:lines.append("set %s = %d"%[key,edit[i][j]])
+	return "\n".join(lines)
+
+func save():
+	if not dirty or sim.fc.port:return
+	last_error=""
+	if sim.fc.active:
+		var script=tune_script() if tab=="rates" else "set osd_vbat_pos = %d\nset vbat_warning_cell_voltage = %d"%[volts,warn]
+		if script!="":
+			var result=sim.core.controller("apply",script,0)
+			if not result.ok:
+				sim.notify(result.status)
+				return
+			sim.fc=result
+	else:
+		for i in 3:
+			sim.aircraft.center[i]=edit[i][0]
+			sim.aircraft.rates[i]=edit[i][1]
+			sim.aircraft.expo[i]=edit[i][2]
+		sim.rebuild()
+	snapshot()
+	sim.notify("Saved to "+sim.aircraft.name+".")
+
+func canvas():
+	return Vector2i(53,20) if sim.spec.hd else Vector2i(30,16)
+
+func move_voltage(pos):
+	if tab!="osd" or not sim.fc.active or not preview_rect.has_point(pos):return
+	var relative=(pos-preview_rect.position)/preview_rect.size
+	var dims=canvas()
+	draft_xy=Vector2i(relative*Vector2(dims)).clampi(0,100)
+	draft_xy.x=mini(draft_xy.x,dims.x-7)
+	draft_xy.y=mini(draft_xy.y,dims.y-1)
+	volts=(volts&0xf800)|2048|(draft_xy.x&31)|((draft_xy.x&32)<<5)|(draft_xy.y<<5)
+	dirty=true
+
+func press(id):
+	if id in ["rates","osd","import","app"]:
+		change_tab(id)
+		return
+	if id.begins_with("rate_"):
+		var i=id[5].to_int()
+		var j=id[6].to_int()
+		var limits=[200,200,100] if family==3 else [255,100,100]
+		if not sim.fc.active:limits=[199,199,100]
+		var lower=0 if j==2 or (j==1 and sim.fc.active) else 1
+		edit[i][j]=clampi(edit[i][j]+(-1 if id.ends_with("-") else 1),lower,limits[j])
+		dirty=true
+		return
+	match id:
+		"save":save()
+		"undo":snapshot()
+		"plug":start_link()
+		"launch":
+			if app and sim.fc.port and app.url!="" and last_error=="":
+				if OS.shell_open(app.url)!=OK:sim.notify("Could not open the default browser.")
+		"sample":preview(SAMPLE,"Kiln example   /   6S Actual")
+		"file":choose()
+		"prev","next":
+			report_index=clampi(report_index+(-1 if id=="prev" else 1),0,maxi(0,ceili(float(report.size())/PER_PAGE)-1))
+		"importcopy":apply_copy()
+		"volts":
+			volts^=2048
+			dirty=true
+		"pos":move_voltage(sim.deck.pointer)
+		"warn-","warn+":
+			warn=clampi(warn+(-1 if id.ends_with("-") else 1),maxi(100,sim.fc.critical),500)
+			dirty=true
+		"clean":
+			sim.core.controller("close","",0)
+			var copied=sim.saves.duplicate_active(true)
+			if copied:sim.saves.active().controller="firmware"
+			sim.rebuild()
+			enter()
+			sim.notify("Fresh virtual controller on a new copy." if copied else "Could not create another aircraft.")

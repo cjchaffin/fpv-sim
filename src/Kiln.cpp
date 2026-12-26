@@ -1,0 +1,226 @@
+#include <godot_cpp/godot.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_byte_array.hpp>
+#include <godot_cpp/variant/packed_vector2_array.hpp>
+#include <godot_cpp/variant/packed_vector3_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_float32_array.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
+#include "flight/Flight.hpp"
+#include "world/Collision.hpp"
+#include "Sound.hpp"
+#ifdef KILN_BF
+#include "bf_flight.h"
+#endif
+#include "radio/Radio.hpp"
+
+namespace godot {
+static flight::Vec3 si(Vector3 x){return {x.x,x.y,x.z};}
+static Vector3 view(flight::Vec3 v){return Vector3(float(v.x),float(v.y),float(v.z));}
+static Quaternion view(flight::Quat q){return Quaternion(float(q.x),float(q.y),float(q.z),float(q.w));}
+static Vector4 view(flight::Motors m){return Vector4(float(m[0]),float(m[1]),float(m[2]),float(m[3]));}
+static String text(const std::string& s){return String::utf8(s.c_str());}
+static std::string raw_text(const String& s){return s.utf8().get_data();}
+class KilnCore final : public RefCounted {
+    GDCLASS(KilnCore, RefCounted)
+    flight::Model craft;
+    kiln::World site;
+    kiln::Rotors rotors;
+    fpv::radio::Radio radio;
+    fpv::radio::Interlock gate;
+    flight::Environment air;
+    double fraction{},impact{},peak{},elapsed{},cooldown{};
+    int drops{},bumps{};
+    bool powered{},bf_active{};
+    String fc_message;
+    double ground=0.;
+    Vector3 requested;
+    flight::Motors drives;
+    #ifdef KILN_BF
+    bf_output brain{};
+    #endif
+#define KILN_BIND(name) ClassDB::bind_method(D_METHOD(#name), &KilnCore::name)
+protected:
+    static void _bind_methods() {
+        KILN_BIND(surface); KILN_BIND(bake); KILN_BIND(clear_site); KILN_BIND(sweep);
+        KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(tick); KILN_BIND(telemetry);
+        KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
+        KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
+    }
+public:
+    ~KilnCore(){
+        #ifdef KILN_BF
+        if(bf_active)bf_close();
+        #endif
+    }
+    void clear_site(){site.clear();}
+    void surface(const PackedVector3Array& vertices,const PackedInt32Array& index,int n){
+        const Vector3* p=vertices.ptr();const int32_t* idx=index.ptr();
+        const unsigned int count=static_cast<unsigned int>(vertices.size());
+        if(n<0 || n>index.size())return;
+        for(int k=0;k+2<n;k+=3){
+            if((unsigned)idx[k]<count&&(unsigned)idx[k+1]<count&&(unsigned)idx[k+2]<count)
+                site.add(si(p[idx[k]]),si(p[idx[k+1]]),si(p[idx[k+2]]));
+        }
+    }
+    int bake(){return site.bake();}
+    double sweep(Vector3 p,Vector3 q,double r) const {
+        auto h=site.cast(si(p),si(q),r);return h.valid()?h.t:-1.;
+    }
+    void configure(const Dictionary& d){
+        auto& c=craft.config;c=flight::Config{};
+        auto num=[&](const char* key,double base,double lo,double hi){
+            auto value=double(d.get(key,base));return std::isfinite(value)?std::clamp(value,lo,hi):base;
+        };
+        auto v=[&](const char* key,flight::Vec3 base,double lo,double hi){
+            auto value=si(Vector3(d.get(key,view(base))));
+            for(int i=0;i<3;i++)value[i]=std::isfinite(value[i])?std::clamp(value[i],lo,hi):base[i];
+            return value;
+        };
+        c.massKg=num("mass_kg",c.massKg,.25,1.8);
+        c.cg=v("cg",{},-.08,.08);c.inertia=v("inertia",c.inertia,.0002,.025);
+        c.dragArea=v("drag_area",c.dragArea,.001,.20);
+        c.wheelbaseM=num("wheelbase_m",c.wheelbaseM,.18,.34);
+        c.kv=num("kv",c.kv,800,3200);
+        c.propInches=num("prop_inches",c.propInches,4.,6.);
+        c.pitchInches=num("pitch_inches",c.pitchInches,2.,6.);
+        c.blades=int(num("blades",c.blades,2.,5.));c.cells=int(num("cells",c.cells,4.,6.));
+        c.capacityMah=num("capacity_mah",c.capacityMah,500,4000);
+        c.resistanceOhm=num("resistance_ohm",c.resistanceOhm,.003,.10);
+        c.escAmps=num("esc_amps",c.escAmps,15,100);
+        c.windingOhm=num("winding_ohm",c.windingOhm,.04,.4);
+        c.rotorInertia=num("rotor_inertia",c.rotorInertia,1e-6,2e-5);
+        c.avionicsWatts=num("avionics_watts",c.avionicsWatts,0,40);
+        c.xing5140Fit=bool(d.get("xing_5140_fit",false));
+        c.initialSoc=num("soc",c.initialSoc,.01,1.);
+        c.rateType=String(d.get("rate_type","ACTUAL"))=="BETAFLIGHT"?flight::RateType::Betaflight:flight::RateType::Actual;
+        c.centerDps=v("center_dps",c.centerDps,0.,1998.);
+        c.maxDps=v("max_dps",c.maxDps,0.,1998.);
+        c.rcRate=v("rc_rate",c.rcRate,0.,2.55);
+        c.superRate=v("super_rate",c.superRate,0.,1.);
+        c.rateLimitDps=v("rate_limit",c.rateLimitDps,0.,1998.);
+        c.expo=v("expo",c.expo,0.,1.);
+        c.propsOut=bool(d.get("props_out",false));
+        air.wind=v("wind",{},-18.,18.);air.turbulence=num("gust",0,0,4);
+    }
+    void reset(Vector3 p,double yaw){
+        gate.reset();craft.reset(si(p),yaw);
+        rotors.reset();fraction=impact=peak=elapsed=cooldown=0;
+        drops=bumps=0;powered=false;ground=site.height(si(p),500.);
+        requested=Vector3();drives.fill(0);
+        #ifdef KILN_BF
+        if(bf_active){
+            brain={};
+            if(bf_reset()!=BF_OK)fc_message=String::utf8(bf_last_error());
+        }
+        #endif
+    }
+    void interrupt(){
+        gate.reset();fraction=0;rotors.reset();
+    }
+    Dictionary receiver(String action,String detail,int64_t value){
+        bool ok=true;
+        if(action=="scan")ok=radio.refresh(reinterpret_cast<void*>(value));
+        else if(action=="cycle")ok=radio.cycle(int(value));
+        else if(action=="load")ok=radio.load(raw_text(detail));
+        else if(action=="capture")ok=radio.capture();
+        else if(action=="cancel")radio.cancel();
+        else if(action=="off")ok=radio.markArmOff();
+        else if(action=="bind")ok=radio.bindArm();
+        else if(action=="unbind")radio.clearArm();
+        else if(action=="deadband")ok=radio.setDeadband(float(value)*.001f);
+        if(!action.is_empty())gate.reset();
+        radio.poll();
+        Dictionary d;
+        d["ok"]=ok;d["name"]=text(radio.name());d["count"]=radio.count();
+        d["connected"]=radio.connected();d["calibrated"]=radio.calibrated();
+        d["status"]=text(radio.status());d["prompt"]=String::utf8(radio.prompt());
+        d["step"]=radio.step();d["mapping"]=text(radio.mapping());d["mask"]=int(radio.raw().mask);
+        d["preset"]=text(radio.save());d["deadband"]=radio.deadband();
+        PackedFloat32Array raw;
+        for(auto x:radio.raw().axes)raw.push_back(x);
+        d["axes"]=raw;
+        fpv::radio::Sticks stick{};radio.read(stick);
+        d["sticks"]=Vector4(stick.roll,stick.pitch,stick.yaw,stick.throttle);
+        d["bound"]=stick.armBound;d["on"]=stick.armOn;d["safe"]=stick.armSafe;
+        return d;
+    }
+    Dictionary sample(double seconds,bool use_radio,Vector4 channels,bool arm_edge){
+        fpv::radio::Sticks s{};bool ok=true;
+        if(use_radio)ok=radio.poll() && radio.read(s);
+        else{s.roll=channels.x;s.pitch=channels.y;s.yaw=channels.z;s.throttle=channels.w;}
+        if(!ok)gate.reset();
+        Dictionary d;
+        d["ok"]=ok;d["armed"]=ok&&gate.update(s,seconds,arm_edge);
+        d["ready"]=gate.ready();d["bound"]=s.armBound;
+        d["status"]=ok?String::utf8(gate.status()):String("Radio lost. Reconnect and rescan.");
+        d["sticks"]=Vector4(s.roll,s.pitch,s.yaw,s.throttle);
+        return d;
+    }
+    PackedVector2Array audio(int n,int hz,bool on){
+        PackedVector2Array a;if(n<1 || n>32768 || hz<16000)return a;
+        a.resize(n);auto* ptr=a.ptrw();
+        for(int i=0;i<n;i++){
+            auto mix=rotors.next(craft,hz,on);ptr[i]=Vector2(mix[0],mix[1]);
+        }
+        return a;
+    }
+    void tick(double seconds,Vector4 channels,bool arm,bool stationary){
+        if(!std::isfinite(seconds) || seconds<=0.)return;
+        fraction+=std::min(3600.,seconds)*1000.;
+        int count=int(std::floor(fraction+1e-8));fraction-=count;
+        if(count>100){drops+=count-100;count=100;}
+        auto& s=craft.state;
+        for(int k=0;k<count;k++){
+            flight::Controls rc{channels.x,channels.y,channels.z,channels.w,arm&&!stationary};
+            if(stationary)rc={};
+            #ifdef KILN_BF
+            if(bf_active)firmware_step(rc);
+            #endif
+            powered=rc.armed && s.soc>0;
+            if(stationary)continue;
+            const auto start=s.position;
+            const auto before=s.attitude;
+            air.heightAboveSurface=site.height(s.position,.65);
+            craft.step(rc,air,bf_active?&drives:nullptr);
+            if(!bf_active)requested=view(s.targetDps);
+            const double contact=site.resolve(craft,start,before);
+            impact=std::max(impact*.988,contact);
+            peak=std::max(peak,contact);
+            cooldown-=flight::dt;
+            if(contact>1.0 && cooldown<=0){
+                ++bumps;rotors.strike(contact);cooldown=.22;
+            }
+            if(powered)elapsed+=flight::dt;
+        }
+        if(!stationary)ground=site.height(s.position,500.);
+    }
+    Dictionary telemetry() const{
+        const auto& s=craft.state;Dictionary d;
+        d["p"]=view(s.position);d["q"]=view(s.attitude);d["v"]=view(s.velocity);
+        d["target"]=requested;d["rates"]=view(craft.ratesDps());
+        d["tick"]=int64_t(s.tick);d["drops"]=drops;d["elapsed"]=elapsed;
+        d["rpm"]=view(s.rpm);d["motor"]=view(s.motor);d["impact"]=impact;
+        d["contacts"]=bumps;d["peak"]=peak;d["volts"]=s.voltage;
+        d["amps"]=s.current;d["mah"]=s.usedMah;d["soc"]=s.soc;d["ground"]=ground;
+        d["hover"]=craft.hoverThrottle();d["armed"]=powered;
+        d["firmware"]=bf_active;d["status"]=fc_message;
+        return d;
+    }
+    #include "Firmware.inc"
+};
+static void initialize_kiln(ModuleInitializationLevel level) {
+    if(level == MODULE_INITIALIZATION_LEVEL_SCENE) GDREGISTER_CLASS(KilnCore);
+}
+static void shutdown_kiln(ModuleInitializationLevel) {}
+}
+extern "C" GDExtensionBool GDE_EXPORT kiln_init(GDExtensionInterfaceGetProcAddress get_proc,
+  GDExtensionClassLibraryPtr library, GDExtensionInitialization *initialization) {
+    godot::GDExtensionBinding::InitObject init(get_proc,library,initialization);
+    init.register_initializer(godot::initialize_kiln);
+    init.register_terminator(godot::shutdown_kiln);
+    init.set_minimum_library_initialization_level(godot::MODULE_INITIALIZATION_LEVEL_SCENE);
+    return init.init();
+}

@@ -1,0 +1,66 @@
+extends RefCounted
+
+static func run(core):
+	var failures = 0
+	var base = "user://checks/%s" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base))
+	print("KILN_BOOT  ", OS.get_user_data_dir(), "  ", core.firmware_state())
+	core.clear_site()
+	core.surface(PackedVector3Array([Vector3(-150,0,-150),Vector3(-150,0,150),Vector3(150,0,150),Vector3(150,0,-150)]),PackedInt32Array([0,1,2,0,2,3]),6)
+	core.bake()
+	core.configure({})
+	for actual in [false,true]:
+		if actual:
+			if not core.firmware_state().available:
+				print("Independent Acro build")
+				if "--require-bf" in OS.get_cmdline_user_args():return 3
+				continue
+			var fc = core.controller("open",ProjectSettings.globalize_path(base),1)
+			print("Virtual controller ",fc)
+			if not fc.active:
+				return 2
+		core.reset(Vector3(0,0.066,0),0)
+		for i in range(60):
+			core.tick(.01,Vector4.ZERO,false,false)
+		print("settled ",core.telemetry()," ",core.firmware_state())
+		for i in range(12):
+			core.tick(.01,Vector4.ZERO,true,false)
+		if not core.telemetry().armed:
+			print("ARM FAIL ",core.firmware_state())
+			failures+=1
+		for i in range(80):
+			core.tick(.01,Vector4(0,0,0,0.34),true,false)
+		var launch=core.telemetry()
+		print("launch ",launch)
+		if launch.p.y < 0.5 or launch.v.y <= 0 or absf(launch.p.x)>0.20 or absf(launch.p.z)>0.20:
+			failures+=1
+		for i in range(12):
+			core.tick(.01,Vector4(0.5,0,0,0.34),true,false)
+		var roll=core.telemetry()
+		print("roll ",roll)
+		if roll.rates.x<80 or roll.q.z>=0 or absi(roll.drops)>0:
+			failures+=1
+		for i in range(20):
+			core.tick(.01,Vector4(0,0,0,.28),true,false)
+		var bank=core.telemetry()
+		print("held bank ",bank)
+		if bank.q.z>-.05 or bank.v.x<.1 or not bank.armed:
+			failures+=1
+		if actual:
+			var cells=core.osd(1280,720)
+			var n=0
+			for i in range(3,cells.size(),4):
+				if cells[i]>125:n+=1
+			print("Firmware glyph alpha ",n)
+			if cells.size()!=1280*720*4 or n<20 or n>1280*720*.5:failures+=1
+		var t0=Time.get_ticks_usec()
+		core.reset(Vector3(0,0.066,0),0)
+		var after=core.telemetry()
+		var duration=Time.get_ticks_usec()-t0
+		print("reset ",duration," us")
+		if after.v.length()>.000001 or after.tick>0 or after.rpm!=Vector4.ZERO or after.armed or after.elapsed!=0 or after.contacts or duration>=1000000:
+			failures+=1
+		if actual:
+			core.controller("close","",0)
+	print("KILN_CHECK ", "PASS" if failures==0 else "FAIL %d" % failures)
+	return failures

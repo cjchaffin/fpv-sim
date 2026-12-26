@@ -1,0 +1,78 @@
+// Private register access built with the pinned Betaflight target's definitions.
+// C++ and MSVC callers only see the plain C structs in bf_flight.h.
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include "platform.h"
+#include "config/config.h"
+#include "config/config_eeprom.h"
+#include "drivers/osd.h"
+#include "fc/controlrate_profile.h"
+#include "fc/core.h"
+#include "fc/rc.h"
+#include "fc/runtime_config.h"
+#include "flight/pid.h"
+#include "osd/osd.h"
+#include "pg/vcd.h"
+#include "sensors/battery.h"
+#include "sensors/gyro.h"
+#include "bf_flight.h"
+
+int sim_rate_family(unsigned index)
+{
+    return index < CONTROL_RATE_PROFILE_COUNT ? controlRateProfiles(index)->rates_type : -1;
+}
+
+void sim_read_settings(bf_settings *out)
+{
+    out->pid_profile = getCurrentPidProfileIndex();
+    out->rate_profile = getCurrentControlRateProfileIndex();
+    out->rates_type = currentControlRateProfile->rates_type;
+    for (int n = 0; n != 3; ++n) {
+        out->rc_rate[n] = currentControlRateProfile->rcRates[n];
+        out->srate[n] = currentControlRateProfile->rates[n];
+        out->expo[n] = currentControlRateProfile->rcExpo[n];
+        out->rate_limit[n] = currentControlRateProfile->rate_limit[n];
+        out->p[n] = currentPidProfile->pid[n].P;
+        out->i[n] = currentPidProfile->pid[n].I;
+        out->d[n] = currentPidProfile->pid[n].D;
+        out->f[n] = currentPidProfile->pid[n].F;
+    }
+    out->warning_cv = batteryConfig()->vbatwarningcellvoltage;
+    out->critical_cv = batteryConfig()->vbatmincellvoltage;
+    out->vbat_pos = osdElementConfig()->item_pos[OSD_MAIN_BATT_VOLTAGE];
+    out->warnings_pos = osdElementConfig()->item_pos[OSD_WARNINGS];
+    out->hd = vcdProfile()->video_system == VIDEO_SYSTEM_HD;
+}
+
+void sim_read_telemetry(bf_output *out)
+{
+    for (int n = 0; n != 3; ++n) {
+        const float sign = n == 2 ? -1.0f : 1.0f;
+        out->setpoint_dps[n] = sign * getSetpointRate(n);
+        out->gyro_dps[n] = sign * gyro.gyroADCf[n];
+    }
+    out->battery_state = getVoltageState();
+}
+
+void sim_disarm(void)
+{
+    if (ARMING_FLAG(ARMED)) disarm(DISARM_REASON_SWITCH);
+    pidResetIterm();
+    // An abrupt browser disconnect must not leave a phantom MSP interlock.
+    unsetArmingDisabled(ARMING_DISABLED_MSP);
+}
+
+int sim_layout_size(void) { return sizeof(osdElementConfig()->item_pos); }
+void sim_get_layout(void *out)
+{
+    memcpy(out, osdElementConfig()->item_pos, sizeof(osdElementConfig()->item_pos));
+}
+void sim_put_layout(const void *in)
+{
+    memcpy(osdElementConfigMutable()->item_pos, in, sizeof(osdElementConfig()->item_pos));
+}
+
+uint8_t *sim_eeprom(void) { return eepromData; }
+int sim_eeprom_size(void) { return sizeof(eepromData); }
+bool sim_eeprom_valid(void) { return isEEPROMVersionValid() && isEEPROMStructureValid(); }

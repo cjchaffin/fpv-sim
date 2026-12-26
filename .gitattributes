@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.hdr binary
+*.jpg binary
+*.png binary
+*.ttf binary
+*.woff2 binary
+*.webp binary
+*.wav binary
+*.ogg binary
+*.glb binary
+*.zip binary
+*.pck binary
+*.exe binary
+*.dll binary

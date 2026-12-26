@@ -1,0 +1,59 @@
+Virtual flight controller for Northbank
+Win64 personal development build • 26 December 2026
+
+bf_flight.dll incorporates a modified Betaflight simulator target, SimITL
+and code from libfpv. The firmware and full simulation library carry GNU
+GPL version 3 or later terms. See GPL-3.0.txt and the notices below.
+The software comes without warranty. This build is intended for local
+simulation. It is not firmware for installation on a physical aircraft.
+
+Source revisions
+
+libfpv 1.13.3
+https://github.com/hammerill/libfpv/tree/b571cf8322ff321ad8a119b5734130293e736202
+Full implementation and simulation server under GPL-3.0-or-later.
+The public header and designated shared/client files also offer MIT terms.
+See libfpv-MIT.txt. The simulator uses code from the full implementation.
+
+AJ92 SimITL
+https://github.com/AJ92/SimITL/tree/c881d55080ca852c8f0b5b219182b87c116526ed
+AJ92 Betaflight, target SimITL, 2025.12.0 beta
+https://github.com/AJ92/betaflight/tree/7bd98d801061575fa24cdb1fb1e468a0294eceda
+Based on Betaflight and Cleanflight. Both checkouts receive the patches
+included at libfpv's pinned revision. See GPL-3.0.txt.
+
+Local changes provide the Windows C interface, simulator-driven clock,
+sensor conversion, controller and layout persistence, filtered settings
+import, local-only virtual UART and rendering access. The simulator's
+source tree records these changes in firmware/ and the build procedure
+in docs/Firmware-Proof.md and firmware/Build-Firmware.ps1. The standalone
+test server is also adapted to disarm when it stops.
+
+Included fonts
+
+Betaflight Configurator default analog MAX7456 font, GPL version 3.
+https://github.com/betaflight/betaflight-configurator/tree/3afbb0e
+Embedded from assets/fonts/betaflight-default.mcm in libfpv.
+The HD font comes from assets/fonts/libfpv-hd.osdfont in libfpv.
+See libfpv-HD-OFL.txt for the SIL Open Font License 1.1 and credits for
+libfpv, Barlow and Inter.
+
+Dependencies and compiler runtimes
+
+fmt • fmt.txt
+https://github.com/fmtlib/fmt/tree/98699719f85445e0ab4a962c0b1a2a0218289814
+libwebsockets • libwebsockets.txt and libwebsockets-components.txt
+https://github.com/warmcat/libwebsockets/tree/f69835e09c2c2baeb90264066a015330ec2f72b9
+Zstandard • zstd.txt
+https://github.com/facebook/zstd/tree/f8745da6ff1ad1e7bab384bd1f9d742439278e99
+Betaflight's bundled dyad and Open Location Code • dyad.txt and
+Open-Location-Code.txt
+SimITL's SimplexNoise • SimplexNoise.txt
+GCC 16.2.0, MinGW-w64 runtime v14, UCRT build, WinPthreads
+https://github.com/niXman/mingw-builds-binaries/releases/tag/16.2.0-rt_v14-rev1
+See GCC-Runtime-Exception.txt, GPL-3.0.txt, MinGW-w64-runtime.txt,
+MinGW-w64.txt, MinGW-ZPL.txt and WinPthreads.txt.
+
+This notice records the firmware build only. Before sharing any package
+externally, review the combined work, include all required notices and
+arrange access to complete corresponding source including local changes.
