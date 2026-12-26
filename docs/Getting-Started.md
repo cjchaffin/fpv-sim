@@ -13,7 +13,7 @@ Kiln is a five-inch freestyle flight simulator for Windows. [Northbank Works, Ti
 | Improve a component | [Catalog](Catalog.md) | Identify the parameter, units and public source. State which builds change and how. |
 | Improve controls | [Radio](Radio.md) | Reproduce a problem with synthetic stick positions, then test arming, disconnect and recovery. |
 
-The public repository contains source and documentation. Playable exports live on the development PC. A local link into `outputs/Play` in the build ledger won't open a download on GitHub.
+The public repository contains source and documentation. Packaged playable builds are not stored in the repository. A local link into `outputs/Play` in the build ledger won't open a download on GitHub.
 
 ## First experiment
 
