@@ -55,19 +55,33 @@ static HMODULE loadController() {
     return dll;
 }
 
+// One verified library for this process. Windows releases the module at exit.
+// Replaying another tape resets the virtual controller without reloading it.
 struct Controller {
-    HMODULE dll = loadController();
+    const HMODULE dll = loadController();
     decltype(&bf_open) open = exported<decltype(open)>(dll, "bf_open");
     decltype(&bf_close) close = exported<decltype(close)>(dll, "bf_close");
     decltype(&bf_port) port = exported<decltype(port)>(dll, "bf_port");
     decltype(&bf_step) step = exported<decltype(step)>(dll, "bf_step");
     decltype(&bf_reset) reset = exported<decltype(reset)>(dll, "bf_reset");
     decltype(&bf_abi) abi = exported<decltype(abi)>(dll, "bf_abi");
-    Controller() {
-        require(abi() == BF_ABI && open(":demo:", 1) == BF_OK && port() == 0, "virtual HD controller");
-        require(reset() == BF_OK, "demo power cycle");
+    Controller() { require(abi() == BF_ABI, "virtual controller ABI"); }
+    Controller(const Controller&) = delete;
+    Controller& operator=(const Controller&) = delete;
+};
+
+struct DemoSession {
+    const Controller& fc;
+    explicit DemoSession(const Controller& controller) : fc(controller) {
+        require(fc.open(":demo:", 1) == BF_OK, "virtual HD controller");
+        if (fc.port() != 0 || fc.reset() != BF_OK || fc.port() != 0) {
+            fc.close();
+            throw std::runtime_error("isolated demo power cycle");
+        }
     }
-    ~Controller() { close(); FreeLibrary(dll); }
+    ~DemoSession() { fc.close(); }
+    DemoSession(const DemoSession&) = delete;
+    DemoSession& operator=(const DemoSession&) = delete;
 };
 
 static flight::Config stock() {
@@ -138,7 +152,7 @@ static void put(float (&a)[3], Vec3 v) {
 
 // Match Firmware.inc's sensor boundary and KilnCore's order of operations.
 // StickTape has no nonzero input before arm. Its software gate arms at 300 ms.
-static void tick(Controller& fc, const kiln::World& world, flight::Model& m, const Event& e) {
+static void tick(const Controller& fc, const kiln::World& world, flight::Model& m, const Event& e) {
     auto& s = m.state;
     bf_input in{};
     in.arm = s.tick >= 300;
@@ -167,7 +181,7 @@ static void tick(Controller& fc, const kiln::World& world, flight::Model& m, con
 }
 
 static void replay(std::istream& in, const kiln::World& world, const flight::Config& c,
-                   const Line& line) {
+                   const Line& line, const Controller& fc) {
     std::string name;
     int duration{}, count{};
     float x{}, y{}, z{};
@@ -188,7 +202,7 @@ static void replay(std::istream& in, const kiln::World& world, const flight::Con
     for (int i=1; i<count; ++i) {
         require(events[i].start>events[i-1].start && events[i].start<duration, "stick order");
     }
-    Controller fc;
+    const DemoSession session(fc);
     flight::Model m(c);
     const Vec3 launch{x,float(y+float(c.cg.y)),z};
     observer = {};
@@ -232,6 +246,7 @@ int main(int argc, char** argv) {
         const auto c=stock();
         negativeControl(c);
         require(argc>1, "expected location names from contacts.py");
+        const Controller fc;
         std::set<std::string> seen;
         for (int i=1; i<argc; ++i) {
             const std::string prefix=std::string(argv[i]) + "/";
@@ -246,7 +261,7 @@ int main(int argc, char** argv) {
             std::cout << argv[i] << " triangles=" << triangles << " routes=" << routes << '\n';
             kiln::World world;
             loadGeometry(world,prefix,triangles);
-            for (const Line* line: schedule) replay(in,world,c,*line);
+            for (const Line* line: schedule) replay(in,world,c,*line,fc);
             in >> std::ws;
             require(in.eof(), "extra route data");
         }

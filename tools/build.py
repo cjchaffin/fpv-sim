@@ -135,7 +135,7 @@ def bake_light(work):
         (work/'sky.cmd').write_text(command,encoding='utf8')
         run(['cmd.exe','/D','/C','sky.cmd'],work/'sky-build.log',work)
     for name in LOCATIONS:
-        span=['1024'] if name=='Estuary' else []
+        span=['2048'] if name=='Estuary' else []
         print(run([tool,name+'.site',name+'-light.site',*span],work/(name+'-sky.log'),work).strip())
 
 def sync(src,dst):

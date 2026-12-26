@@ -1,12 +1,44 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 0.8.0
+## Current playable · Kiln FPV 0.8.1
+
+Press **M → Estuary Quays → 4** for the entire harbour in 171.5 seconds. **Tab** changes speed and **Enter** lets you try the same launch, disarmed. The four new pads are Drydock, Sea gate, Grandstand and Headland. Choose **1**, **2** or **3** for one of the three earlier guides.
+
+[Flight locations](../docs/Locations.md) · [Outer harbour and measurements](../docs/Outer-Harbour.md) · [Harbour run](../docs/HarbourRun.md) · [1080p screenshots](Previews/0.8.1/) · [Previous 1 km release](Play/0.8.0/Kiln.exe)
+
+**Local installation only** · [Run Win64](Play/0.8.1/Kiln.exe) · [Pilot card](Play/0.8.1/Flight%20card.txt) · [Checksums](Play/0.8.1/Checksums.sha256)
+
+### 2026-12-26 10:59 UTC · 0.8.1 · Harbour run delivered and measured
+
+**Kiln 0.8.1 A** joins four new approaches to Estuary Quays, with 35 starts and 15 guides across the simulator. The [harbour](../docs/Outer-Harbour.md) holds 167 separately checked flight paths in 4 km², up from 38 per km² on the first map. The 2,048 m light field, the continuous double stripe and the lowered area label passed the second visual pass. Maps, kits and the pilot menus passed 483 + 3, 272 and 98,464 rendered or layout checks respectively. The controller, daylight and delay checks passed on the package. All 148 inputs and 30 files were verified. Pack `bbbb79ca2d6f7035` uses host `7067ed8411fee139` and controller `513e0892743b55c7`.
+
+At 1920 × 1080 High on the RTX 4070 Ti, all 15 guides ran at the 165 fps cap. The 97,859 warm intervals measured 6.060 ms median, 6.081 ms p95, 6.169 ms p99 and 11.855 ms maximum. 1 exceeded 8.33 ms and 0 exceeded 16.67 ms. No dropped steps, replay clamps, impacts or sampled audio skips. The one outlier came at 30.628 s in Fan bridge. The long Harbour guide peaked at 6.741 ms. Estuary loaded in 5.354 s. Its observed process peaks were 1,601.2 MiB working and 2,767.3 MiB private. The comparison used all fourteen matched flights. The new crossing was measured separately.
+
+A fresh local installation passed checksums on 31 files, both runtime audits, all eight Estuary starts, 91 controller setup and 7 reopen checks, 79 parts checks and 24 on restart, 69,163 delay checks and a WASAPI takeoff and reset at 48 kHz without skips. The [previews](Previews/0.8.1/) include ten packaged frames and four labelled design views from the final imported site. Earlier editions are retained.
+
+The [native audit](../docs/Harbour-Contacts.md) counted 7,247 pad supports in 602,750 simulation ticks with no later contact or prop strikes. Three forced flight resets during Harbour run recovered every opening sample. The virtual Acro change leaves assisted-mode rewind and the battery indication phase to the separate 0.9 controller work.
+
+**Practice** · The two separate drafts passed 647 recording checks and 1,134 saved-start checks. All eight harbour pads are recognized. No pilot profile was read. They remain in isolation until the world scale decision. Nathan's tracer is still separate. The public board retains its two dashboard checks. #3 and #6 remain open. No new ideas were waiting.
+
+**Next** · Test two full crossings on separate packs. Compare the four Estuary controls against a larger area and keep monitoring fan bridge. Check the budget for lighting, memory and workload before deciding on that scale. Real handling comparisons still need pilot measurements.
+
+## Earlier playable · Kiln FPV 0.8.0
 
 Press **M**, choose **Estuary Quays** and press **1** for Quay circuit. **2** is a fast return through Fan bridge. **3** flies Beacon reach to both ends of the waterfront. Use **Tab** for half speed and **Enter** to try the same launch with your own aircraft, disarmed.
 
 [Flight locations](../docs/Locations.md) · [All 38 paths](../docs/Estuary.md) · [Validation](../docs/Connected-World.md) · [Screenshots](Previews/0.8.0/) · [Previous Workbench build](Play/0.7.0/Kiln.exe)
 
 **Local installation only** · [Run Win64](Play/0.8.0/Kiln.exe) · [Pilot card](Play/0.8.0/Flight%20card.txt) · [Checksums](Play/0.8.0/Checksums.sha256)
+
+### 2026-12-26 10:33 UTC · Three Estuary flights filmed and reset drift isolated
+
+[Watch all three Estuary lines](Footage/Estuary-0.8.0.mp4) in sun, cloud and blue hour. The installed 0.8.0 package generated 13,608 frames at 1920 × 1080, 60 fps and 48 kHz stereo. The 226.8 s movie passed full video and audio decode. I reviewed samples through the bridges, turns and largest changes in frame luminance and verified the copy by SHA-256, starting `85852ab400adef0a`. Source and docs are on [agent/connected-080](https://github.com/cjchaffin/fpv-sim/tree/5139f42cd4052e8c0235359b2e3b0f341a04c98c). A fresh clone passed the flight report checks. The executable remains local.
+
+The **0.8.1 development import** now joins Drydock, Sea gate, the Grandstand and Headland to the four central quays. The second design pass had 302,294 solid triangles. All 391 launch and route probes and eight pad checks passed, followed by 405 headless map checks. The two lighting passes exposed small mooring, structural and sign issues. A trim pass and a menu footer and notice correction are in progress. The 51 survey checks passed in isolation. Full-scale timing and memory comparisons await the staged game.
+
+Interrupting the new Harbour run at 76.5 s exposed 14.26 m of drift by the finish. A stale yaw feedforward sum changed one motor at tick 1,888. [Reinitialising the stick filters](../docs/Acro-Reset.md) during existing virtual startup restored physical flight and targets on 2,935,947 simulated ticks across 15 lines. All 27 interrupted Harbour checks repeated, including 101,149 frame pose samples in the separate schedule test. The 200 ms battery alert sampling phase and previously observed assisted-mode retry differences are separate limitations. Preserve the tested controller shutdown and cold replay work for 0.9.
+
+The lead checked the local reports and public dashboard. Two public reporting tests remain green. No new contribution was open beyond the existing reviews on #3 and #6. The tracer assignment remains separate. No proposals were waiting. Next, freeze geometry, verify the rebuilt controller, inspect all four flights and measure the new footprint against the installed 1 km baseline.
 
 ### 2026-12-26 10:13 UTC · Estuary Quays package installed
 

@@ -131,7 +131,7 @@ def encode(ffmpeg, work, names, dest, title="Northbank Works"):
             require(info["name"] in {"Prism pass", "Neon chute"}, "Choose a Violet City line")
             require(all(old["name"] != info["name"] for old in reviews), "Repeated Violet City line")
         elif title == "Estuary Quays":
-            require(info["name"] in {"Quay circuit", "Fan sprint", "Beacon reach"}, "Choose an Estuary guide")
+            require(info["name"] in {"Quay circuit", "Fan sprint", "Beacon reach", "Harbour run"}, "Choose an Estuary guide")
             require(all(old["name"] != info["name"] for old in reviews), "Repeated Estuary guide")
         reviews.append(info)
         inputs += ["-framerate", str(FPS), "-i", location/"%05d.jpg",

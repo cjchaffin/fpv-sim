@@ -59,9 +59,10 @@ func compare_sensors(sim,label):
 	check(pose==sim.camera.transform and sim.state.tick==tick,label+" fixed pose")
 
 func watch(sim,key,mode,saved):
-	var label=key+["-line-","-stunt-","-reach-"][mode]
+	var label=key+["-line-","-stunt-","-reach-","-harbour-"][mode]
 	var start_pad=FREESTYLE[key][0] if mode else sim.site.meta.pads[0][0]
 	if mode==2:start_pad="Estuary/beacon"
+	if mode==3:start_pad="Estuary/drydock"
 	var previous=sim.pilot.pad
 	var pilot_link=sim.pilot.video_fx
 	sim.set_process(false)
@@ -76,6 +77,9 @@ func watch(sim,key,mode,saved):
 		marks=[5400,10800,21553,30500,42049,50500,53000,62546,71700,83048]
 	elif mode==2:
 		marks=[16000,16889,17741,31000,33500,34932,50400,51583,52515,69300,70647,86680,88419]
+	elif mode==3:
+		marks=[5700,9885,13800,34800,63600,67916,71648,76500,77889,78889,79889,86128,
+			89902,93100,117700,143000,148699,152080,159277,160277,167500]
 	marks.append(demo.run.DURATION_MS)
 	for mark in marks:
 		while demo.tick<mark and not demo.frozen:
@@ -84,11 +88,16 @@ func watch(sim,key,mode,saved):
 		await Inspect.grab(sim,sim.out_dir,label+str(mark))
 		var pair=key=="Violet" and mark in [5800,8900,10020,11292,14132,15818,18328]
 		if key=="Estuary":
-			pair=mark in [10800,30500,50500,71700,6710,10900,19204,17741,33500,50400,52515,69300]
-			if mode==2:
+			pair=mark in [10800,30500,50500,71700,6710,10900,19204,17741,33500,50400,52515,69300,
+				9885,67916,76500,78889,117700,148699,160277]
+			if mode>=2:
 				check(not sim.Boundary.outside(sim.state.p,sim.World.limit(sim.location)),label+"within expanded area")
 				if mark in [17741,52515]:
 					check(absf(sim.state.p.z)>430. and sim.Boundary.outside(sim.state.p),label+"outer reversal")
+				if mark in [78889,160277]:
+					check(absf(sim.state.p.z)>950. and sim.Boundary.outside(sim.state.p,505.),label+"outer harbour")
+				if mode==3 and mark==demo.run.DURATION_MS:
+					check(sim.state.soc>.20 and sim.state.v.length()<.01,label+"reserve and stop")
 		if not sim.headless and "--compare-sensors" in sim.args and pair:
 			await compare_sensors(sim,label+str(mark))
 	check(demo.frozen and demo.tick==demo.run.DURATION_MS,label+"finished")
@@ -116,7 +125,7 @@ func test(sim):
 	var setup=Setup.new()
 	var saved=sim.saves.active().duplicate(true)
 	if "--restore-map" in sim.args:
-		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3,"restored last map and pad")
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==7,"restored last map and pad")
 		check(sim.site.meta.pads[sim.pad_index][0]==sim.pilot.pad,"restored ID")
 		await Inspect.grab(sim,sim.out_dir,"resume")
 		check(sim.studio.cam.position.length()>.4,"restored hangar camera")
@@ -134,14 +143,18 @@ func test(sim):
 			else:setup.click(sim,tab.get_center())
 			await frame(sim)
 			if not check(sim.location==index and sim.site.location==index,key+" selected"):break
-			check(sim.site.failures.is_empty() and sim.site.meta.pads.size()==4,key+" collision")
+			check(sim.site.failures.is_empty() and sim.site.meta.pads.size()==(8 if key=="Estuary" else 4),key+" collision")
 			check(target(sim,"play/0").has_area() and target(sim,"play/1").has_area() and target(sim,"play/2").has_area()==(key=="Estuary"),key+" demo rows")
+			check(target(sim,"play/3").has_area()==(key=="Estuary"),key+" fourth guide")
 			if key!="Estuary":
+				Driver.press(KEY_4)
+				check(sim.page=="map" and sim.demo.closed,key+" no harbour shortcut")
 				Driver.press(KEY_3)
 				check(sim.page=="map" and sim.demo.closed,key+" unavailable shortcut")
 			if not await watch(sim,key,0,saved):break
 			if not await watch(sim,key,1,saved):break
 			if key=="Estuary" and not await watch(sim,key,2,saved):break
+			if key=="Estuary" and not await watch(sim,key,3,saved):break
 			for i in sim.site.meta.pads.size():
 				var pad=sim.site.meta.pads[i]
 				var mark=sim.map.marker_pos(pad)
@@ -182,7 +195,7 @@ func test(sim):
 		await frame(sim)
 		check(sim.location==0 and sim.site.failures.is_empty() and target(sim,"play/0").has_area(),"back to Northbank")
 		sim.action("location/"+str(sim.World.KEYS.size()-1))
-		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3,"revisit last pad")
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==7,"revisit last pad")
 		check(sim.saves.store(),"save")
 	sim._stop_sound()
 	sim.core.controller("close","",0)

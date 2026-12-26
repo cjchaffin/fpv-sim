@@ -31,7 +31,8 @@ def itinerary(location, *routes):
              "Mesa/wash": 17300, "Mesa/chimney": 21100,
              "Meridian/ribbon": 11900, "Meridian/crown": 21200,
              "Violet/prism": 15300, "Violet/spire": 22200,
-             "Estuary/foundry": 90000, "Estuary/loft": 27600, "Estuary/beacon": 109200}
+             "Estuary/foundry": 90000, "Estuary/loft": 27600, "Estuary/beacon": 109200,
+             "Estuary/drydock": 171500}
     template = data["runs"][0]
     data.update(location=location, version="0.4.3", runs=[])
     for name in routes:
@@ -48,6 +49,23 @@ def connected():
     for row, point in zip(data["runs"], ("(-200, 6.497477, 160)", "(-159.9715, 6.537909, -199.9784)",
                                           "(200.0002, 6.499593, -159.9998)")):
         row.update(frame_end_ticks=list(range(660, row["ticks"]+1, 10)), final_m=point)
+    return data
+
+
+def four_guides():
+    data = connected()
+    data["version"] = "0.8.1"
+    fourth = itinerary("Estuary", "Estuary/drydock")["runs"][0]
+    fourth.update(frame_end_ticks=list(range(660, 171501, 10)), final_m="(200.0, 6.500175, 900.0002)")
+    data["runs"].append(fourth)
+    groups = [
+        ("copper_span fan_bridge beacon_lock tide_lift return", [23300, 43800, 64300, 84800, 90000]),
+        ("outbound reversal inbound return", [9600, 15600, 22100, 27600]),
+        ("north_turn southbound south_turn northbound return", [20435, 49413, 55604, 85752, 109200]),
+        ("northbound pier_turn southbound return", [74543, 83218, 155046, 171500]),
+    ]
+    for row, (labels, ends) in zip(data["runs"], groups):
+        row["segments"] = [dict(id=name, end_tick=end) for name, end in zip(labels.split(), ends)]
     return data
 
 
@@ -272,6 +290,64 @@ class Locations(unittest.TestCase):
 
 
 class ConnectedFlights(unittest.TestCase):
+    def test_footprint_is_selected_by_canonical_release(self):
+        small, large = connected(), four_guides()
+        for data, count in ((small, 3), (large, 4)):
+            version = data["version"]
+            self.assertEqual(len(bench.itinerary(version)), 6)
+            self.assertEqual(sum(len(bench.routes_for(site, version)) for site in bench.itinerary(version)),
+                             11+count)
+            code, text = run_cli([data], "--strict", "--json")
+            self.assertEqual(code, 0, text[:400])
+            self.assertEqual(len(json.loads(text)[0]["routes"]), count)
+        self.assertEqual(run_cli([dict(large, version="0.8.0")], "--strict")[0], 2)
+        code, text = run_cli([dict(large, runs=large["runs"][:3])], "--strict")
+        self.assertEqual(code, 1)
+        self.assertIn("incomplete route set", text)
+        for a, b in ((small, large), (large, small)):
+            code, text = run_cli([a, b], "--strict")
+            self.assertEqual(code, 1)
+            self.assertIn("mixed benchmark versions", text)
+            self.assertEqual(run_cli([a, b])[0], 0)
+
+    def test_short_or_ambiguous_version_invalid_even_on_unchanged_maps(self):
+        data = itinerary("Mesa", "Mesa/wash", "Mesa/chimney")
+        data.update(version="0.8.1", sky="sun")
+        for row in data["runs"]:
+            row["frame_end_ticks"] = list(range(660, row["ticks"]+1, 10))
+        for bad in (0.8, "0.8", "0.8.00", "0.8.01", "00.08.1", "0.8.1.0", "0.8.0-preview"):
+            with self.subTest(version=bad):
+                self.assertEqual(run_cli([dict(data, version=bad)], "--strict")[0], 1)
+        older = dict(data, version="0.8.0")
+        self.assertEqual(run_cli([older, data], "--strict")[0], 1)
+        self.assertEqual(run_cli([data, data], "--strict")[0], 0)
+
+    def test_harbour_run_and_existing_layouts_are_locked(self):
+        data = four_guides()
+        status, text = run_cli([data], "--strict", "--json")
+        self.assertEqual(status, 0, text[:400])
+        rows = json.loads(text)[0]["routes"]
+        self.assertEqual(sum(row["ticks"] for row in rows.values()), 398300)
+        dock = rows["Estuary/drydock"]
+        self.assertEqual([s["max_tick"] for s in dock["segments"]], [660, 74550, 83220, 155050])
+        self.assertEqual(sum(p["frames"] for p in dock["segments"]), dock["frames"])
+        self.assertEqual(run_cli([dict(data, runs=data["runs"][::-1])], "--strict")[0], 1)
+        for row in data["runs"]:
+            with patch.dict(row["segments"][0], end_tick=row["segments"][0]["end_tick"]+1):
+                self.assertEqual(run_cli([data], "--strict")[0], 1)
+            with patch.dict(row["segments"][0], id="off_course"):
+                self.assertEqual(run_cli([data], "--strict")[0], 1)
+            with patch.dict(row):
+                del row["segments"]
+                self.assertEqual(run_cli([data], "--strict")[0], 1)
+        fourth = data["runs"][-1]
+        with patch.dict(fourth, final_m="(200,6.500175,900.002)"):
+            self.assertEqual(run_cli([data], "--strict")[0], 1)
+        fourth["ticks"] = fourth["frame_end_ticks"][-1] = fourth["segments"][-1]["end_tick"] = 171499
+        code, text = run_cli([data], "--strict")
+        self.assertEqual(code, 1)
+        self.assertIn("expected 171500 ticks", text)
+
     def test_routes_duration_position_sky_and_release(self):
         data = connected()
         for sky in ("sun", "cloud", "blue"):

@@ -8,17 +8,18 @@ Press **1** on any new map to watch a stock K5 fly the first pad’s line. From 
 
 The guided flights start with a clear video link. Press **B** during a line to preview simulated signal loss behind obstacles. Press it again to clear the picture. This leaves your free-flight setting alone.
 
-The original five locations each cover a separate 500 m square. Estuary Quays covers a 1 km square. To change locations from flight, press **Esc**, choose **Return to hangar**, then press **M**. The map remembers each location’s last pad during a session. At the next start, Kiln returns to the last location and pad you selected. Existing Northbank selections still work.
+The original five locations each cover a separate 500 m square. Estuary Quays spans a 2 km square. To change locations from flight, press **Esc**, choose **Return to hangar**, then press **M**. The map remembers each location’s last pad during a session. At the next start, Kiln returns to the last location and pad you selected. Existing Northbank selections still work.
 
 ## Estuary Quays
 
-Follow the double stripe from **Foundry quay** across Copper span. Keep turning right past Sail loft, Beacon steps and Sluice house to return to your starting pad. The [district guide](Estuary.md) identifies 38 paths, including the workboats, elevated passages and channels.
+Follow the double stripe from **Foundry quay** across Copper span. Keep turning right past Sail loft, Beacon steps and Sluice house to return to your starting pad. The [central district guide](Estuary.md) lists 38 paths through the workboats, elevated passages and channels. The [outer harbour](Outer-Harbour.md) adds 129 more around Drydock, Sea gate, Grandstand and Headland.
 
 | Key | Flight | Time | Watch for |
 | --- | --- | ---: | --- |
 | **1** | [Quay circuit](EstuaryCircuit.md) | 90 s | The four right turns and the two yellow hoops halfway across Beacon lock |
 | **2** | [Fan sprint](EstuarySprint.md) | 27.6 s | The bank beyond the blue ribs and the return through the fans |
-| **3** | [Beacon reach](EstuaryReach.md) | 109.2 s | Three outer turns and two full crossings of the waterfront |
+| **3** | [Beacon reach](EstuaryReach.md) | 109.2 s | Three banked turns around the central waterfront |
+| **4** | [Harbour run](HarbourRun.md) | 171.5 s | Fly north under the propeller, clear the timing tower, then turn back and pass the hoops again |
 
 Press **Esc** to return from a guide, then **Esc** again to leave the map. **Settings → Latency lab → Beacon reach** jumps to the turn at the south bank.
 

@@ -13,7 +13,8 @@ const CATCHES={
 	"Mesa/wash":9400,"Mesa/chimney":14786,
 	"Meridian/ribbon":5800,"Meridian/crown":10360,
 	"Violet/prism":8900,"Violet/spire":10260,
-	"Estuary/foundry":21553,"Estuary/loft":10900,"Estuary/beacon":50400
+	"Estuary/foundry":21553,"Estuary/loft":10900,"Estuary/beacon":50400,
+	"Estuary/drydock":76500
 }
 
 static func title(demo,run):
@@ -154,8 +155,9 @@ static func draw(d):
 	d.marker(right,581,"INSPECT A STOCK REPLAY    /    %d MS VIDEO"%(lag.x if g.latency else 35))
 	d.label("Compare video delays without changing your flight settings." if sim.fc.available else "Replays need virtual Betaflight.",right,624,21,d.WHITE,d.BODY,0,width)
 	var lines=examples(sim)
-	var cell=(width+12.)/maxi(1,lines.size())
+	var columns=2 if lines.size()==4 else maxi(1,lines.size())
+	var cell=(width+12.)/columns
 	for i in lines.size():
-		d.button(right+i*cell,660,cell-12,55,"delay/watch/"+lines[i].pad,lines[i].name,false,not sim.fc.available)
+		d.button(right+(i%columns)*cell,660+floori(float(i)/columns)*63,cell-12,55,"delay/watch/"+lines[i].pad,lines[i].name,false,not sim.fc.available)
 	d.label("Press L in flight or a replay to freeze any moment.",right,d.h-88,19,d.MUTED,d.BODY,0,width-182)
 	d.button(right+width-154,d.h-124,154,60,"back","Done",true)

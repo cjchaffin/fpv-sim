@@ -349,13 +349,14 @@ def run(args):
             writer.writerows(samples)
         path = work / site / "benchmark.json"
         require(path.is_file(), f"{site} runner did not produce benchmark.json")
-        info = summarize(read_json(path), samples, status)
+        data = read_json(path)
+        info = summarize(data, samples, status)
         if i == 0:
-            version = info["version"]
-            if args.location == "all" and bench.release(version):
+            version = data.get("version")
+            if args.location == "all" and bench.release(info["version"]):
                 # The first benchmark identifies the package before later launches.
-                sites[:] = bench.itinerary(version)
-        elif info["version"] != version:
+                sites[:] = bench.itinerary(info["version"])
+        elif data.get("version") != version:
             info["issues"].append("version changed during survey")
         if (info["location"], info["resolution"], info["quality"], info["cap"]) != (
                 site, args.size, args.quality, 0 if args.uncapped else 165):
@@ -374,7 +375,15 @@ def valid(value):
     return type(value) in (float, int) and math.isfinite(value) and value >= 0
 
 
-def show(info, baseline=None):
+def shared_peaks(info, routes):
+    """Peak of the union of paired flight windows, independently per counter."""
+    samples = [info["routes"][route]["memory"] for route in routes]
+    if not samples or not all(samples):
+        return None
+    return {key: max(peak[key] for peak in samples) for key in ("working_set_bytes", "private_bytes")}
+
+
+def show(info, baseline=None, shared=None):
     def metric(new, old, key, divisor=1):
         if new is None or new[key] is None or (baseline and (old is None or old[key] is None)):
             return "n/a"
@@ -400,11 +409,19 @@ def show(info, baseline=None):
     load = metric(info, old, "load_ms")
     phase = "delta" if baseline else "observed"
     print(f'{info["location"]} {phase}   load {load} ms    peak working set/private MiB')
-    for key in ("process", "startup", "steady"):
-        print(f"  {key:10} {memory(info[key], old.get(key))}")
+    if shared is None:
+        for key in ("process", "startup", "steady"):
+            print(f"  {key:10} {memory(info[key], old.get(key))}")
+    else:
+        print("  process    excluded because route coverage differs")
+        print(f'  startup    {memory(info["startup"], old["startup"])}')
+        peaks_mib = memory(shared_peaks(info, shared), shared_peaks(old, shared))
+        print(f"  steady ({len(shared)} shared routes) {peaks_mib}")
     if not baseline:
         print(f'  longest memory sample gap {info["process"]["max_gap_ms"]:.3f} ms')
-    for name, row in info["routes"].items():
+    routes = info["routes"] if shared is None else shared
+    for name in routes:
+        row = info["routes"][name]
         prior = old.get("routes", {}).get(name)
         line(name, row, prior)
         for i, part in enumerate(row.get("segments", [])):
@@ -483,9 +500,12 @@ def load_report(path):
         if info["startup"] is not None:
             require(valid(info["load_ms"]), "invalid load time")
             check_memory(info["startup"])
-        require(set(info["routes"]) == set(bench.ROUTES[name]), "incomplete route set")
+        expected = bench.routes_for(name, info["version"])
+        require(set(info["routes"]) == set(expected), "incorrect route set for release")
+        if name == "Estuary" and version >= (0, 8, 1):
+            require(list(info["routes"]) == list(expected), "unexpected Estuary route order")
         for route, row in info["routes"].items():
-            require(type(row["ticks"]) is int and row["ticks"] == bench.ROUTES[name][route],
+            require(type(row["ticks"]) is int and row["ticks"] == expected[route],
                     "route duration changed")
             require(all(type(row[k]) is int and row[k] == 0 for k in ("skips", "sim_drops", "clamped_us"))
                     and valid(row["p99_ms"]) and valid(row["max_ms"])
@@ -508,6 +528,7 @@ def load_report(path):
                 require(bench.endpoint_matches(route, row["final_m"]), "route endpoint changed")
             if "segments" in row:
                 check_segments(row)
+            require(bench.layout_matches(route, row, version), route + " unexpected or missing segment layout")
         require((info["steady"] is not None) == all(r["memory"] for r in info["routes"].values()),
                 "missing steady metrics")
         if info["steady"] is not None:
@@ -516,33 +537,40 @@ def load_report(path):
 
 
 def compare(before, after, common=False):
-    def boundaries(line):
-        return [(p["id"], p["end_tick"]) for p in line.get("segments", [])]
-
     first, second = load_report(before), load_report(after)
     if common:
         for locations in (first, second):
             version = next(iter(locations.values()))["version"]
             require(list(locations) == bench.itinerary(version), "--common requires complete ordered sweeps")
+            for name, info in locations.items():
+                require(list(info["routes"]) == list(bench.routes_for(name, version)),
+                        "--common requires complete ordered routes")
     else:
         require(list(first) == list(second), "different location order or coverage")
     matched = [name for name in first if name in second]
     require(matched, "no matching locations")
+    shared = {}
     for name in matched:
         old = first[name]
         new = second[name]
         for key in ("device_key", "resolution", "quality", "cap", "seed", "sky"):
             require(old[key] == new[key], name + " differs in " + key)
-        require(list(old["routes"]) == list(new["routes"]), name + " route order differs")
-        for route, row in old["routes"].items():
-            require(boundaries(row) == boundaries(new["routes"][route]), route + " segment layout differs")
-    for label, locations in (("Baseline", first), ("Candidate", second)):
-        extra = [site for site in locations if site not in matched]
+        if list(old["routes"]) != list(new["routes"]):
+            require(common, name + " route order or coverage differs")
+            shared[name] = [r for r in old["routes"] if r in new["routes"]]
+            require(shared[name] and shared[name] == [r for r in new["routes"] if r in old["routes"]],
+                    name + " has no matching ordered routes")
+        for route in shared.get(name, old["routes"]):
+            require(bench.boundaries(old["routes"][route]) == bench.boundaries(new["routes"][route]),
+                    route + " segment layout differs")
+    for label, locations, other in (("Baseline", first, second), ("Candidate", second, first)):
+        extra = [route for site, info in locations.items() for route in info["routes"]
+                 if site not in other or route not in other[site]["routes"]]
         if extra:
             print(label + " only (excluded from deltas): " + ", ".join(extra))
     print("Deltas are candidate minus baseline. Negative times mean shorter intervals.")
     for name in matched:
-        show(second[name], first[name])
+        show(second[name], first[name], shared.get(name))
     return 0
 
 
@@ -558,13 +586,13 @@ def main(argv=None):
     measure.add_argument("--quality", choices=["low", "high", "ultra"], default="high")
     measure.add_argument("--sky", choices=["sun", "cloud", "blue"], default="sun",
                          help="daylight preset, ignored by Violet City")
-    measure.add_argument("--seconds", type=int, default=300, help="timeout per location")
+    measure.add_argument("--seconds", type=int, default=540, help="timeout per location")
     measure.add_argument("--uncapped", action="store_true")
     comparison = sub.add_parser("compare", allow_abbrev=False)
     comparison.add_argument("baseline", type=Path)
     comparison.add_argument("candidate", type=Path)
     comparison.add_argument("--common", action="store_true",
-                            help="compare shared locations from two complete release sweeps")
+                            help="compare shared routes from two complete ordered release sweeps")
     args = parser.parse_args(argv)
     try:
         return run(args) if args.action == "run" else compare(args.baseline, args.candidate, args.common)

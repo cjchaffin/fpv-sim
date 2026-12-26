@@ -43,7 +43,7 @@ func check_environment(g,index):
 	expect(site.env.ssr_enabled==(g.pilot.quality>0 and g.World.KEYS[g.location] in ["Tideway","Estuary"]),"reflection quality")
 	for name in site.mats:
 		if name=="water" or site.MATERIALS.has(name):
-			var span=1024. if g.World.KEYS[g.location]=="Estuary" else 512.
+			var span=2048. if g.World.KEYS[g.location]=="Estuary" else 512.
 			expect(site.mats[name].get_shader_parameter("sky_span")==span,"sky scale "+name)
 
 func poses(g,key,run):

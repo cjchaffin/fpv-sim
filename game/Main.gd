@@ -8,7 +8,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="0.8.0"
+const BUILD="0.8.1"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -209,7 +209,7 @@ func _ready():
 		return
 	camera=Camera3D.new()
 	camera.near=.012
-	camera.far=2000.
+	camera.far=World.sight_range(location)
 	add_child(camera)
 	camera.current=true
 	if "--models" in args and auto_mode:
@@ -639,6 +639,7 @@ func select_location(index:int):
 	site=next
 	add_child(site)
 	location=index
+	camera.far=World.sight_range(location)
 	pad_index=last_pad.get(index,0)
 	change_pad(0)
 	apply_display()
@@ -907,7 +908,7 @@ func _input(event):
 			KEY_7,KEY_8,KEY_9:
 				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					set_aux(1000+500*(event.keycode-KEY_7))
-			KEY_1,KEY_2,KEY_3:
+			KEY_1,KEY_2,KEY_3,KEY_4:
 				if page=="map" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					demo.begin(event.keycode-KEY_1)
 			KEY_I:

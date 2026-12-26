@@ -96,6 +96,18 @@ void sim_reset_throttle_filter(void)
     pt3FilterInit(filter, filter->k);
 }
 
+void sim_reset_stick_filters(void)
+{
+    // Reset the running feedforward sums using the active rate profile.
+    // initRcProcessing updates PT3 cutoffs but retains their sample history.
+    initRcProcessing();
+    rcSmoothingFilter_t *s = getRcSmoothingData();
+    for (int axis = FD_ROLL; axis <= FD_YAW; ++axis) {
+        pt3FilterInit(&s->filterSetpoint[axis], s->filterSetpoint[axis].k);
+        pt3FilterInit(&s->filterFeedforward[axis], s->filterFeedforward[axis].k);
+    }
+}
+
 void sim_disarm(void)
 {
     if (ARMING_FLAG(ARMED)) disarm(DISARM_REASON_SWITCH);

@@ -15,11 +15,11 @@ The [field guide](Northbank.md) covers every pad. The scout camera helps choose 
 
 ### Learn a line on the sticks
 
-Fourteen optional demonstrations use the real simulation with a temporary stock aircraft. The pilot sees stick positions, timing, speed, firmware display and short cues. Pause to inspect an exit or slow to half speed. Enter puts the pilot's own aircraft on that route's starting pad with a new pack and motors disarmed. A heavier build or a different tune may need an earlier catch.
+Fifteen optional demonstrations use the real simulation with a temporary stock aircraft. The pilot sees stick positions, timing, speed, firmware display and short cues. Pause to inspect an exit or slow to half speed. Enter puts the pilot's own aircraft on that route's starting pad with a new pack and motors disarmed. A heavier build or a different tune may need an earlier catch.
 
 Guides start with a clear signal so that a wall between the start and the aircraft cannot hide the next gap. Press **B** to see the simulated breakup. Returning to the map or starting a personal flight restores the pilot’s signal preference.
 
-At [Tideway, Red Mesa and Meridian](Locations.md), a northbound first pass teaches a feature before a second line adds a maneuver. Follow the crane portals before looping a jib on the ship. Try the railway underpass before diving the rock chimney. Line up the rings in open space before trying them in the opposite direction after the tower dive. In Violet City, a low run through the avenue introduces the fins used in the roof dive. In Estuary, the bridges from the first lap reappear during a faster sprint and two long crossings. The six locations load separately. A change of map keeps the aircraft, component choices and controls.
+At [Tideway, Red Mesa and Meridian](Locations.md), a northbound first pass teaches a feature before a second line adds a maneuver. Follow the crane portals before looping a jib on the ship. Try the railway underpass before diving the rock chimney. Line up the rings in open space before trying them in the opposite direction after the tower dive. In Violet City, a low run through the avenue introduces the fins used in the roof dive. In Estuary, a short sprint and a two-way pass revisit the bridges from the first lap. The fourth line takes the same yellow hoops at speed between the shipyard and the race pier. The six locations load separately. A change of map keeps the aircraft, component choices and controls.
 
 ### Recover quickly
 

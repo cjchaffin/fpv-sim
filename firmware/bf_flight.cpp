@@ -35,6 +35,7 @@ void sim_select_level_mode(int mode);
 void sim_reset_tpa_fade(void);
 void sim_reset_takeoff_guard(void);
 void sim_reset_throttle_filter(void);
+void sim_reset_stick_filters(void);
 int sim_layout_size(void);
 void sim_get_layout(void *);
 void sim_put_layout(const void *);
@@ -258,6 +259,11 @@ void settle() {
     // count above the cold value, changing rounding during long replays.
     for (; k < 64; ++k) simulate(rest);
     sim_reset_throttle_filter();
+    // An in-process reboot can carry the previous stick movement into the
+    // feedforward average. Re-prime only after the old samples have drained,
+    // leaving the last 400 ms of the existing boot interval at neutral.
+    for (; k < 4000; ++k) simulate(rest);
+    sim_reset_stick_filters();
     for (; k < 10000 && (k < 4400 || bfb_settling()); ++k) simulate(rest);
     for (; k % 4; ++k) simulate(rest);
     if (bfb_is_armed()) sim_disarm();

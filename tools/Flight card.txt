@@ -72,13 +72,13 @@ Tideway Docks      4 pads. Fly Crane rail through three orange arches.
 Red Mesa           4 pads. Thread both arches via the railway underpass.
 Meridian Plaza     4 pads. Fly the rings or dive from West crown at 112 m.
 Violet City        4 pads. Follow the lights through the night market.
-Estuary Quays      4 pads. Join four waterfronts in a one-kilometre square.
+Estuary Quays      8 pads. Follow the stripes across a 2 km harbour.
 
 Water is solid. R returns to your launch pad after a missed line.
 
 Watch a line plays a stock K5 through the flight controller and physics.
 Press 1 or 2 on any map to follow a guide. Northbank and Estuary also
-have a third guide on 3.
+have a third guide on 3. At Estuary, press 4 for Harbour run.
 Space pauses, resumes or replays a finished line. Tab toggles half speed.
 Guided lines start with a clear feed. B toggles simulated signal breakup
 for this replay. Your signal setting returns when you leave the guide.
@@ -102,6 +102,14 @@ ESTUARY QUAYS
                   yellow hoops. Allow 109 seconds for the return flight.
                   Pick Beacon reach in Latency lab to see the fast yaw
                   over the south bank at 50.4 seconds.
+4  Harbour run    Launch from Drydock, pass the amber propeller and fly
+                  north through the hoops. Turn past the timing tower
+                  and come home. The round trip takes 171.5 seconds.
+                  For a short practice run, press Enter during the guide.
+                  Your aircraft will start disarmed at Drydock.
+
+For a cave run, start at Headland and fly under the red arch. Turn
+left over the water and follow the lights at the base of the cliffs.
 
 OTHER FREESTYLE LINES     /     KEY 2 ON EACH MAP
 Tideway    Vesper loop    Roll along the deck, loop the middle crane and

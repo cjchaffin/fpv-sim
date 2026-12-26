@@ -254,6 +254,8 @@ func test():
 	sim.glyphs={"visible":false}
 	sim.site=sim.World.new()
 	sim.add_child(sim.site)
+	sim.camera=Camera3D.new()
+	sim.add_child(sim.camera)
 	sim.demo.attach(sim)
 	sim.map.attach(sim)
 	# The area camera needs a viewport in the tree for look_at(). The test

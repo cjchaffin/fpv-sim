@@ -1,6 +1,6 @@
 # Estuary
 
-Estuary Quays is a 1 × 1 km flight area with four quays, two tidal channels and four bridges. One continuous mesh carries the entire route. This is the first [connected-world checkpoint](Roadmap.md#connected-world-checkpoints). Its results describe a single loaded site.
+This guide describes the 0.8.0 central district. For the 0.8.1 expansion, see [Outer harbour](Outer-Harbour.md). The original Estuary Quays occupied a 1 × 1 km flight area with four quays, two tidal channels and four bridges. One continuous mesh carries the entire route. This is the first [connected-world checkpoint](Roadmap.md#connected-world-checkpoints). Its results describe a single loaded site.
 
 ## Fly the quay circuit
 
@@ -51,7 +51,8 @@ Run the standard site check and point the packed check at the generated file in 
 
 ```powershell
 python -B tests/site/locations_check.py --map Estuary
-python -B tests/site/estuary_check.py --packed "$work\sim-bf\Estuary.site"
+python -B tests/site/estuary_check.py
+python -B tests/site/delta_check.py --packed "$work\sim-bf\Estuary.site"
 ```
 
 A counted line has at least 25 m of approach and 25 m of recovery, a constrained section at least 20 m long and a tested clear radius of at least 1 m. Each has a second sweep that must hit a physical obstacle above the line. Overlapping parallel paths within 5 m count once. Reverse passes, supplementary dives and the return lap contribute no extra lines.

@@ -28,10 +28,10 @@ def make(seed):
     return site
 
 
-def grouping(site, seed):
+def grouping(site, seed, layout=estuary._layout):
     """Compare every vertex attribute, face and collision flag before/after batching."""
     raw = Works()
-    estuary._layout(raw, seed)
+    layout(raw, seed)
     offsets = defaultdict(lambda: [0, 0, 0])
     for (x, z, material), src in sorted(raw.chunks.items()):
         key = x//2, z//2, material
@@ -106,12 +106,12 @@ def packed_check(site, seed, path):
         assert not file.read(1), 'unexpected bytes after final batch'
 
 
-def pad_checks(site):
-    assert [(p[0], *p[2:6]) for p in site.pads] == PADS
-    for i, (name, x, y, z, heading) in enumerate(PADS):
+def pad_checks(site, pads=PADS, width=1000):
+    assert [(p[0], *p[2:6]) for p in site.pads] == pads
+    for i, (name, x, y, z, heading) in enumerate(pads):
         assert heading % 90 == 0
-        for other in PADS[:i]:
-            assert dist((x, z), (other[1], other[3]))*652/1000 > 34
+        for other in pads[:i]:
+            assert dist((x, z), (other[1], other[3]))*652/width > 34
         yield (name+' support', x, y, z, x, y-.12, z, 0., False)
         yield (name+' body', x, y+.008, z, x, y+1.458, z, .073, True)
         # Any quarter-turn leaves the four motor positions unchanged.
@@ -167,13 +167,13 @@ def seams():
                     yield ('crossbar', *point(t, 6.5), *point(t, 18), .05, False)
 
 
-def density(lines, verbose):
+def density(lines, verbose, half_width=500):
     """A reverse run or a subset of a parallel run cannot count twice."""
     previous = []
     assert len({route.name for route in lines}) == len(lines)
     for name, stations, radius, (anchor, stop) in lines:
         start, entry, exit_point, end = stations
-        assert all(max(abs(x), abs(z)) <= 500-radius and 0 < y <= 183-radius for x, y, z in stations)
+        assert all(max(abs(x), abs(z)) <= half_width-radius and 0 < y <= 183-radius for x, y, z in stations)
         assert radius >= 1. and min(dist(start, entry), dist(exit_point, end)) >= 25., name
         assert dist(entry, exit_point) >= 20., name
         assert abs(dist(entry, anchor)+dist(anchor, exit_point)-dist(entry, exit_point)) < .001

@@ -2,6 +2,7 @@ extends RefCounted
 const Approach=preload("res://lines/Approach.gd")
 const Circuit=preload("res://lines/EstuaryCircuit.gd")
 const Reach=preload("res://lines/EstuaryReach.gd")
+const Harbour=preload("res://lines/HarbourRun.gd")
 const Flights=preload("res://FlightDemo.gd")
 const SECOND_ROUTES={
 	"Tideway":preload("res://lines/DockRun.gd"),
@@ -56,7 +57,7 @@ func refresh_routes():
 	else:
 		var key=sim.World.KEYS[sim.location]
 		routes=[Circuit.new() if key=="Estuary" else Approach.new(key),SECOND_ROUTES[key].new()]
-		if key=="Estuary":routes.append(Reach.new())
+		if key=="Estuary":routes.append_array([Reach.new(),Harbour.new()])
 
 func open():
 	refresh_routes()
@@ -82,10 +83,11 @@ func open():
 		preview.far=1600.
 		preview.near=.035
 	overview.size=sim.World.map_width(sim.location)
+	preview.far=sim.World.sight_range(sim.location)
 	if sim.location!=0:
 		if not landscape:
 			landscape=camera_for(Vector2i(960,540))
-			landscape.far=2000.
+		landscape.far=sim.World.sight_range(sim.location)
 		var view_data=sim.site.meta.views[0]
 		landscape.position=sim.site.point(view_data,1)
 		landscape.look_at(sim.site.point(view_data,4))
@@ -150,6 +152,8 @@ func draw(d):
 	var width=d.w-right-66.
 	chart_rect=Rect2(x,y,plan_size,plan_size)
 	var gap=minf(51. if northbank else 65.,(plan_size-113.)/entries.size())
+	if not northbank and entries.size()>4:
+		gap=minf(54.,(plan_size-284.)/entries.size())
 	var first=y+111.
 	var pointer=d.pointer
 	hot=-1
@@ -201,7 +205,7 @@ func draw(d):
 	# Reserve the full instrument readout, including three-digit heights
 	# and signed coordinates, before fitting the keyboard hints.
 	var readout=d.label(coords,d.w-66,d.h-22,15,d.MUTED,d.MONO,2)
-	var keys="Tab  Switch map   /   ↑ ↓  Pad   /   Click a pin"
+	var keys="Tab  Switch map  /  ↑ ↓  Pad  /  Click pin"
 	var shortcuts=PackedStringArray()
 	for i in slots:
 		var start_pad=0

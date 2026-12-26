@@ -198,7 +198,7 @@ func benchmark(sim):
 	print("KILN_BENCH ",JSON.stringify(measurement))
 	sim.navigate("map")
 	var state=sim.demo
-	require(sim.map.routes.size()==(3 if measurement.location in ["Northbank","Estuary"] else 2),"complete location itinerary")
+	require(sim.map.routes.size()=={"Estuary":4,"Northbank":3}.get(measurement.location,2),"complete location itinerary")
 	for mode in sim.map.routes.size():
 		sim.action("play/"+str(mode))
 		if not require(sim.page=="demo","benchmark launched"):break
@@ -270,6 +270,11 @@ func benchmark(sim):
 				{"id":"southbound","end_tick":49413},
 				{"id":"south_turn","end_tick":55604},
 				{"id":"northbound","end_tick":85752},
+				{"id":"return","end_tick":row.ticks}]
+		elif row.route=="Estuary/drydock":
+			row.segments=[{"id":"northbound","end_tick":74543},
+				{"id":"pier_turn","end_tick":83218},
+				{"id":"southbound","end_tick":155046},
 				{"id":"return","end_tick":row.ticks}]
 		measurement.runs.append(row)
 		state.leave()

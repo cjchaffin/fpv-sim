@@ -9,7 +9,10 @@ const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet","Estuary"]
 const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City","Estuary Quays"]
 
 static func map_width(index:int) -> float:
-	return 1000. if KEYS[index]=="Estuary" else 500.
+	return 2000. if KEYS[index]=="Estuary" else 500.
+
+static func sight_range(index:int) -> float:
+	return 4000. if KEYS[index]=="Estuary" else 2000.
 
 static func limit(index:int) -> float:
 	return map_width(index)*.5+5.
@@ -90,7 +93,8 @@ func read_lighting():
 	var n=f.get_32()
 	var count=f.get_32()
 	var apron=f.get_32()
-	if n!=512 or count!=40 or apron!=2048 or f.get_length()!=16+n*n*count+apron*apron*2:
+	var side=1024 if KEYS[location]=="Estuary" else 512
+	if n!=side or count!=40 or apron!=side*4 or f.get_length()!=16+n*n*count+apron*apron*2:
 		return false
 	var images:Array[Image]=[]
 	for i in count:images.append(Image.create_from_data(n,n,false,Image.FORMAT_R8,f.get_buffer(n*n)))
@@ -195,7 +199,7 @@ func material(key:String):
 			m.set_shader_parameter("quay",true)
 			m.set_shader_parameter("sheet_metal",key=="clad")
 	if MATERIALS.has(key) or key=="water":
-		m.set_shader_parameter("sky_span",1024. if KEYS[location]=="Estuary" else 512.)
+		m.set_shader_parameter("sky_span",2048. if KEYS[location]=="Estuary" else 512.)
 	mats[key]=m
 	return m
 

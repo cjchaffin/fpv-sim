@@ -25,8 +25,8 @@ func capture(sim):
 	if not Setup.new().isolated(sim) or not sim.fc.active or sim.pilot.launches!=0 or sim.saves.airframes.size()!=1:
 		finish(sim,"Use a new isolated pilot folder and a firmware build.")
 		return
-	var indices=["--tower","--dispatch","--stunt","--reach"].filter(func(key):return key in sim.args)
-	var wrong_map=("--reach" in sim.args and sim.World.KEYS[sim.location]!="Estuary") or ("--stunt" in sim.args and sim.location==0)
+	var indices=["--tower","--dispatch","--stunt","--reach","--harbour"].filter(func(key):return key in sim.args)
+	var wrong_map=(("--reach" in sim.args or "--harbour" in sim.args) and sim.World.KEYS[sim.location]!="Estuary") or ("--stunt" in sim.args and sim.location==0)
 	if indices.size()>1 or wrong_map or (sim.location!=0 and ("--tower" in sim.args or "--dispatch" in sim.args)):
 		finish(sim,"Choose a single line available at the selected location.")
 		return
@@ -41,6 +41,7 @@ func capture(sim):
 		return
 	csv.store_line("frame,tick_ms,x,y,z,speed_mps,omega_dps,interference,mean_luma,white_ratio,black_ratio,rpm0,rpm1,rpm2,rpm3,peak")
 	var i=2 if "--dispatch" in sim.args or "--reach" in sim.args else (1 if "--tower" in sim.args or "--stunt" in sim.args else 0)
+	if "--harbour" in sim.args:i=3
 	if "--ultra" in sim.args:sim.pilot.quality=2
 	sim.pilot.limit=0
 	sim.apply_display()

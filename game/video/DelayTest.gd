@@ -223,6 +223,8 @@ func other_locations(sim):
 				expect(tick==10900 and sim.inspection.angle(35)>10. and sim.inspection.distance(35)>.9,"Fan sprint reversal")
 			if route.PAD=="Estuary/beacon":
 				expect(tick==50400 and sim.state.p.z>430. and absf(sim.inspection.angle(35)-10.845)<.02 and absf(sim.inspection.distance(35)-.54437)<.002,"Beacon reach south turn")
+			if route.PAD=="Estuary/drydock":
+				expect(tick==76500 and sim.state.p.z< -900. and absf(sim.inspection.angle(35)-10.802)<.02 and absf(sim.inspection.distance(35)-.536)<.002,"Harbour run pier turn")
 			if route.PAD=="Violet/prism":
 				expect(tick==8900,"Prism pass at the avenue crossing")
 			if route.PAD=="Violet/spire":

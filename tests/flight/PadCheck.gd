@@ -248,7 +248,7 @@ func _initialize():
 		inspect_site(g)
 		g.site.free()
 	g.core.controller("close", "", 0)
-	verify(pad_cases == 124 and demos == 14, "coverage")
+	verify(pad_cases == 140 and demos == 15, "coverage")
 	exclusions(g.core)
 	g.free()
 	print("PAD_CHECK ", "PASS" if errors == 0 else "FAIL", " checks ", checks, " errors ", errors, " starts ", pad_cases, " lines ", demos)

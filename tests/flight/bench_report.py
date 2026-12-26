@@ -5,8 +5,9 @@ intervals between process-frame callbacks after warmup. GPU and input latency
 require separate measurements. Older files without a location use Northbank.
 For 0.4.3 and later, --strict also checks the complete map itinerary, the
 warmup boundary, the recorded tick count and the replay clamp counter.
-From 0.8, check the frame end ticks and Estuary endpoints. Optional segment
-summaries are calculated from measured frames on the same replay clock.
+From 0.8, check the frame end ticks and Estuary endpoints. From 0.8.1,
+verify the order and segment boundaries of all four Estuary flights.
+Use one release per strict audit.
 """
 
 import argparse
@@ -32,24 +33,56 @@ ROUTES = {
     "Mesa": {"Mesa/wash": 17300, "Mesa/chimney": 21100},
     "Meridian": {"Meridian/ribbon": 11900, "Meridian/crown": 21200},
     "Violet": {"Violet/prism": 15300, "Violet/spire": 22200},
-    "Estuary": {"Estuary/foundry": 90000, "Estuary/loft": 27600, "Estuary/beacon": 109200},
+    "Estuary": {"Estuary/foundry": 90000, "Estuary/loft": 27600, "Estuary/beacon": 109200,
+                "Estuary/drydock": 171500},
 }
 INTRODUCED = {"Tideway": (0, 4, 2), "Mesa": (0, 4, 2), "Meridian": (0, 4, 2),
               "Violet": (0, 4, 4), "Estuary": (0, 8)}
 ENDPOINTS = {"Estuary/foundry": (-200., 6.497477, 160.),
              "Estuary/loft": (-159.971548, 6.537909, -199.978436),
-             "Estuary/beacon": (200.0002, 6.499593, -159.9998)}
+             "Estuary/beacon": (200.0002, 6.499593, -159.9998),
+             "Estuary/drydock": (200., 6.500175, 900.0002)}
+ROUTE_INTRODUCED = {"Estuary/drydock": (0, 8, 1)}
+SEGMENTS = {
+    "Estuary/foundry": [("copper_span", 23300), ("fan_bridge", 43800), ("beacon_lock", 64300),
+                        ("tide_lift", 84800), ("return", 90000)],
+    "Estuary/loft": [("outbound", 9600), ("reversal", 15600), ("inbound", 22100), ("return", 27600)],
+    "Estuary/beacon": [("north_turn", 20435), ("southbound", 49413), ("south_turn", 55604),
+                       ("northbound", 85752), ("return", 109200)],
+    "Estuary/drydock": [("northbound", 74543), ("pier_turn", 83218), ("southbound", 155046),
+                        ("return", 171500)],
+}
 
 
 def release(version):
     if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}", version):
         return ()
-    return tuple(map(int, version.split(".")))
+    number = tuple(map(int, version.split(".")))
+    # The Estuary footprint changed at patch level. Require a canonical
+    # three-component release rather than guessing from a shortened label.
+    if number[:2] == (0, 8) and (len(number) != 3 or version != f"0.8.{number[2]}"):
+        return ()
+    return number
 
 
 def itinerary(version):
     number = release(version)
     return [site for site in ROUTES if number >= INTRODUCED.get(site, ())]
+
+
+def routes_for(site, version):
+    number = release(version)
+    return {name: ticks for name, ticks in ROUTES[site].items()
+            if number >= ROUTE_INTRODUCED.get(name, ())}
+
+
+def boundaries(row):
+    return [(part["id"], part["end_tick"]) for part in row.get("segments", [])]
+
+
+def layout_matches(name, row, version):
+    # The original 0.8.0 audit allowed recordings without segment markers.
+    return version < (0, 8, 1) or name not in SEGMENTS or boundaries(row) == SEGMENTS[name]
 
 
 def endpoint_matches(name, value):
@@ -228,8 +261,13 @@ def location(data):
 
 def heading(data):
     # Never include filenames, arbitrary run labels, raw failure text or device IDs.
+    raw_version = data.get("version")
     version = re.fullmatch(r"([0-9]{1,5}(?:\.[0-9]{1,5}){1,3})(?:-[a-z0-9-]+)?",
-                           str(data.get("version", "")))
+                           raw_version if isinstance(raw_version, str) else "")
+    if version:
+        number = release(version[1])
+        if not number or (number[:2] == (0, 8) and raw_version != version[1]):
+            version = None
     size = re.fullmatch(r"\((\d{1,5}), *(\d{1,5})\)", str(data.get("resolution", "")))
     quality = data.get("quality")
     limit = counter(data, "limit")
@@ -271,6 +309,8 @@ def audit(data, reference):
         info["warnings"].append("audio driver dummy or unknown")
     if info["version"] == "?":
         info["warnings"].append("unknown benchmark version")
+    if "version" in info["settings_differ"]:
+        info["warnings"].append("mixed benchmark versions")
     try:
         info["sky"] = lighting(data, info["location"], info["version"])
     except ValueError as exc:
@@ -281,18 +321,22 @@ def audit(data, reference):
         info["warnings"].append("Estuary requires version 0.8 or later")
     if current and "location" not in data:
         info["warnings"].append("location missing")
-    expected = ROUTES[info["location"]]
+    expected = routes_for(info["location"], info["version"])
     info["routes"] = {}
     for row in data["runs"]:
         name = row.get("route") if isinstance(row, dict) else None
         if not isinstance(name, str) or name not in expected:
-            raise ValueError("expected a demo route ID for this location")
+            raise ValueError("expected a demo route ID for this location and release")
         if name in info["routes"]:
             raise ValueError("duplicate route")
         info["routes"][name] = audit_row(row, data.get("resolution"), expected[name] if current else None,
                                          require_clock=version >= (0, 8))
+        if not layout_matches(name, info["routes"][name], version):
+            info["routes"][name]["warnings"].append("unexpected or missing segment layout")
     if current and info["routes"].keys() != expected.keys():
         info["warnings"].append("incomplete route set")
+    elif version >= (0, 8, 1) and info["location"] == "Estuary" and list(info["routes"]) != list(expected):
+        info["warnings"].append("unexpected Estuary route order")
     if set(info["routes"]) != {r["route"] for r in reference["runs"]}:
         info["settings_differ"].append("routes")
     return info

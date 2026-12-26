@@ -17,7 +17,7 @@ Northbank. Closing a preview keeps your selected location and launch pad.
 On **Estuary Quays**, try **Beacon reach** at the south bank, 50.400 s.
 At 35 ms the quad has travelled 54 cm and rotated nearly 11 degrees.
 Compare **Quay circuit** in its wider first turn and **Fan sprint** as it
-reverses beyond the bridge.
+reverses beyond the bridge. **Harbour run** freezes at the pier turn, 76.500 s. Compare the tower and horizon at 35 ms, then try 120 ms.
 
 For a night comparison, select **Violet City** in Maps and press **Esc**.
 Open **Settings → Latency lab → Neon chute**. Compare the street markings

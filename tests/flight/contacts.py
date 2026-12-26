@@ -2,8 +2,9 @@
 
 Run from an x64 MSVC developer prompt. Use the expanded import project under
 work/out, which contains the source tapes and .site files. Northbank remains
-the default for the original 0.4.1 command. Select all for fourteen lines,
-eleven before Estuary or nine on the verified pre-Violet project.
+the default for the original 0.4.1 command. Select all for the complete import, with
+15 lines for Harbour, 14 for the first Estuary, 11 before Estuary or nine
+on the verified pre-Violet project.
 """
 
 import argparse
@@ -17,12 +18,18 @@ import shutil
 import struct
 import subprocess
 import sys
+from typing import NamedTuple
 
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_DURATION_MS = 180_000
 FIRMWARE = "20db87cb98a01b542a92a85f00adb362fd6c4d6d41898956addaadf33e283cb5"
 CURRENT = "6d6a2959312e55c36ee9ba12334acc606d3ca0b4002c55730e844772fcf6bda1"
+POWER_PREVIEW = "98c848f66e927094cab1fc2e722b052698b17d6d3aaf945f0d6d28dceec67415"
+POWER = "513e0892743b55c7568e1936870f519b09e3b48d8221ed4b897ef72fb5a9a68e"
+# The packed site selects the Estuary generation independently of the tapes.
+ESTUARY_080 = "15e621caaadecc05161bd14e1e9d85b729c765a381fb8897831412b0bedbf895"
+ESTUARY_HARBOUR = "9d3ba95299feef240afe753055a94ab2e83c5465189ac562fa068c875a7bfe71"
 # Ordered little-endian float32 XYZ coordinates of the solid triangles.
 SOLIDS = {
     "Northbank": (425480, "e689e17d15ffe70feebe7ac30e00b6ce4dc6af5cc1975c0c18c95ec7f518d82c"),
@@ -48,6 +55,7 @@ SCRIPTS = {
     "lines/EstuaryCircuit.gd": "50d229a4f5f8f1df343ee178214a34ea31ec8c7f6a15a87bb67bf799ef87abb1",
     "lines/EstuarySprint.gd": "5dd8ab25c101c49d78a57efd939701be8eb68d757b5e58b0cf9bc517c1009c66",
     "lines/EstuaryReach.gd": "c65d063235abd7f691987f79c91e64a8865961e0a18e2e59c5397c97a56e1e06",
+    "lines/HarbourRun.gd": "82c7c376f23b798178470bc08e6b52e972655618949d9bcc156083f73426c4e2",
 }
 # Keep the two source files paired. The expanded 0.7 parts list retained
 # the same stock K5 fixture. A cross-generation pair is not a known build.
@@ -93,6 +101,18 @@ ROUTES = {
 }
 
 
+class Site(NamedTuple):
+    count: int
+    sha256: str
+    routes: dict
+
+
+HARBOUR = Site(306246, "8ee54179dd841bfcb8498f36956c0f67254ab40740d0c09cb8e694761515e254", {
+    **ROUTES["Estuary"],
+    "Estuary/drydock": ("HarbourRun", 171500, (200, .072, 900, 0), (200., 6.500175, 900.0002)),
+})
+
+
 def check(condition, message):
     if not condition:
         raise ValueError(message)
@@ -102,16 +122,24 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def file_digest(path):
+    signature = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(1024*1024):
+            signature.update(block)
+    return signature.hexdigest()
+
+
 def unique(pairs):
     result = dict(pairs)
     check(len(result) == len(pairs), "duplicate JSON field")
     return result
 
 
-def geometry(source, target, key):
+def geometry(source, target, key, site):
     """Preserve the ordering in World.gd, hashing just the collision faces."""
     signature = hashlib.sha256()
-    count, expected = SOLIDS[key]
+    count, expected = site.count, site.sha256
     size = source.stat().st_size
     with source.open("rb") as src, target.open("xb") as out:
         def integer():
@@ -122,7 +150,7 @@ def geometry(source, target, key):
         check(2 <= length <= 8*1024*1024, "bad metadata size")
         meta = json.loads(src.read(length), object_pairs_hook=unique)
         check(meta["seed"] == 198604, "unexpected site seed")
-        for name, (_, _, pad, _) in ROUTES[key].items():
+        for name, (_, _, pad, _) in site.routes.items():
             found = [tuple(p[2:6]) for p in meta["pads"] if p[0] == name]
             check(found == [pad] and all(type(x) in (int, float) for x in found[0]),
                   f"unexpected launch pad for {name}")
@@ -174,8 +202,8 @@ def inventory(project, requested):
     checkout = catalogue(ROOT/"game")
     check(pair == checkout or pair == ORIGINAL, "expanded import requires the corresponding catalogue checkout")
     script(project, "lines/StickTape.gd")
-    # The map registry also identifies a six-site project if all three new
-    # inputs are missing. The checkout can be newer than an archived import.
+    # Only the import identifies its generation. A newer checkout can replay
+    # older projects, but a missing tape must never trim a newer schedule.
     assets = [project/"Estuary.site", *(project/f"lines/Estuary{t}.gd" for t in ("Circuit", "Sprint", "Reach"))]
     registry = [p.read_text(encoding="utf-8") for p in (project/"site/World.gd", project/"Map.gd")
                 if p.is_file()]
@@ -184,27 +212,46 @@ def inventory(project, requested):
         return ((project/f"{key}-light.site").exists()
                 or any(f'"{key}"' in src or f'res://lines/{key}' in src for src in registry))
 
-    estuary = advertised("Estuary") or any(p.exists() for p in assets)
+    tape = project/"lines/HarbourRun.gd"
+    marked = advertised("HarbourRun") or tape.exists() or any("Estuary/drydock" in src for src in registry)
+    estuary = advertised("Estuary") or any(p.exists() for p in assets) or marked
+    harbour = False
     if estuary or requested == "Estuary":
         check(all(p.is_file() for p in assets), "incomplete Estuary site and tape set")
         check(pair == EXPANDED, "Estuary requires the expanded catalogue")
+        packed = file_digest(assets[0])
+        check(packed in (ESTUARY_080, ESTUARY_HARBOUR), "unverified packed Estuary site")
+        harbour = packed == ESTUARY_HARBOUR
+        if harbour:
+            check(tape.is_file(), "Harbour site requires HarbourRun.gd")
+            script(project, "lines/HarbourRun.gd")
+        else:
+            check(not marked, "Harbour route with the original Estuary site")
         for path in assets[1:]:
             script(project, f"lines/{path.name}")
     if requested != "all":
         if estuary and (project/"lines/Approach.gd").is_file():
             check(digest(script(project, "lines/Approach.gd").encode()) != APPROACH_043,
                   "mixed pre-Violet and newer inputs")
-        return [requested], pair
-    locations = list(ROUTES)
-    if not estuary:
-        locations.remove("Estuary")
-    if digest(script(project, "lines/Approach.gd").encode()) == APPROACH_043:
-        check(not estuary and pair == ORIGINAL and not advertised("Violet"),
-              "mixed pre-Violet and newer inputs")
-        locations.remove("Violet")
+        locations = [requested]
     else:
-        script(project, "lines/VioletDive.gd")
-    return locations, pair
+        locations = list(ROUTES)
+        if not estuary:
+            locations.remove("Estuary")
+        if digest(script(project, "lines/Approach.gd").encode()) == APPROACH_043:
+            check(not estuary and pair == ORIGINAL and not advertised("Violet"),
+                  "mixed pre-Violet and newer inputs")
+            locations.remove("Violet")
+        else:
+            script(project, "lines/VioletDive.gd")
+
+    sites = {key: Site(*SOLIDS[key], ROUTES[key]) for key in locations}
+    controller = CURRENT if pair == EXPANDED else FIRMWARE
+    if harbour:
+        controller = POWER
+        if "Estuary" in sites:
+            sites["Estuary"] = HARBOUR
+    return sites, controller
 
 
 def events(project, key, name, line, duration):
@@ -240,10 +287,10 @@ def events(project, key, name, line, duration):
     return rows
 
 
-def traces(project, target, key, measured):
+def traces(project, target, key, site, measured):
     with target.open("x", encoding="ascii") as out:
-        print(key, SOLIDS[key][0], len(ROUTES[key]), file=out)
-        for name, (line, duration, pad, endpoint) in ROUTES[key].items():
+        print(key, site.count, len(site.routes), file=out)
+        for name, (line, duration, pad, endpoint) in site.routes.items():
             rows = events(project, key, name, line, duration)
             target_xyz = endpoint if measured is None else measured[name]
             print(name, duration, *pad, *target_xyz, len(rows), file=out)
@@ -251,16 +298,16 @@ def traces(project, target, key, measured):
                 print(*row, file=out)
 
 
-def benchmark(path, key, *, legacy=False):
+def benchmark(path, key, site, *, legacy=False):
     data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
     # Only the original single-site Northbank format omitted the location.
     check(isinstance(data, dict) and data.get("location", "Northbank" if legacy else None) == key
           and data["seed"] == 198604 and data["failures"] == [],
           f"{key} benchmark location, seed or failure list")
     runs = {r["route"]: r for r in data["runs"]}
-    check(len(data["runs"]) == len(runs) and runs.keys() == ROUTES[key].keys(), f"{key} wrong route set")
+    check(len(data["runs"]) == len(runs) and runs.keys() == site.routes.keys(), f"{key} wrong route set")
     measured = {}
-    for name, (_, duration, _, endpoint) in ROUTES[key].items():
+    for name, (_, duration, _, endpoint) in site.routes.items():
         row = runs[name]
         final = row["final_m"]
         check(isinstance(final, str) and final.startswith("(") and final.endswith(")"), f"{name} missing XYZ")
@@ -275,7 +322,7 @@ def benchmark(path, key, *, legacy=False):
     return measured
 
 
-def instrument(scratch):
+def instrument(scratch, sites):
     """Observe two existing operations in an isolated copy. Retain the actual solver."""
     src = (ROOT/"src/world/Collision.hpp").read_text(encoding="utf-8")
     approach = "const double incoming=std::max(0.,-velocity().dot(n));"
@@ -293,8 +340,8 @@ def instrument(scratch):
     shutil.copyfile(ROOT/"firmware/bf_flight.h", scratch/"bf_flight.h")
     shutil.copyfile(Path(__file__).with_suffix(".cpp"), scratch/"contacts.cpp")
     with (scratch/"RoutePlan.inc").open("x", encoding="ascii") as plan:
-        for key, lines in ROUTES.items():
-            for name, (_, duration, _, _) in lines.items():
+        for key, site in sites.items():
+            for name, (_, duration, _, _) in site.routes.items():
                 print(f'    {{"{key}", "{name}", {duration}}},', file=plan)
 
 
@@ -304,8 +351,9 @@ def run(args):
     check(args.scratch.is_absolute() and not scratch.exists() and not scratch.is_relative_to(ROOT)
           and not scratch.is_relative_to(project), "scratch must be a new absolute folder outside both projects")
     check(shutil.which("cl"), "use an x64 MSVC developer prompt")
-    locations, pair = inventory(project, args.location)
-    print(f"Checking {sum(len(ROUTES[k]) for k in locations)} lines on {', '.join(locations)}")
+    sites, controller = inventory(project, args.location)
+    locations = list(sites)
+    print(f"Checking {sum(len(site.routes) for site in sites.values())} lines on {', '.join(locations)}")
     check(all((project/f"{key}.site").is_file() for key in locations),
           "use the expanded import project under work/out with the selected .site files")
     measured = None
@@ -318,7 +366,7 @@ def run(args):
             check(reports == set(locations), "missing or unexpected location benchmark")
         for key in locations:
             path = args.benchmark/f"{key}.json" if args.benchmark.is_dir() else args.benchmark
-            measured.update(benchmark(path, key, legacy=legacy))
+            measured.update(benchmark(path, key, sites[key], legacy=legacy))
     else:
         print("Comparing against embedded reference endpoints only")
     fixture = args.fixture.read_bytes() if args.fixture else STOCK.encode("ascii")
@@ -328,17 +376,20 @@ def run(args):
     dll = scratch/"bf_flight.dll"
     shutil.copyfile(project/"bin/bf_flight.dll", dll)
     actual = digest(dll.read_bytes())
-    expected = CURRENT if pair == EXPANDED else FIRMWARE
-    if args.controller_sha256 is not None:
-        expected = args.controller_sha256.lower()
-    check(actual == expected and not (actual == FIRMWARE and pair == EXPANDED), "controller digest mismatch")
+    expected = controller if args.controller_sha256 is None else args.controller_sha256.lower()
+    check(actual == expected and not (actual == FIRMWARE and controller != FIRMWARE),
+          "controller digest mismatch")
+    if controller == POWER:
+        check(actual in (POWER, POWER_PREVIEW, CURRENT), "unverified Harbour controller")
+    else:
+        check(actual not in (POWER, POWER_PREVIEW), "Harbour controller with an earlier project")
     print(f"Verified virtual controller / {actual}")
-    for key in locations:
+    for key, site in sites.items():
         target = scratch/key
         target.mkdir()
-        traces(project, target/"routes.txt", key, measured)
-        geometry(project/f"{key}.site", target/"solids.bin", key)
-    instrument(scratch)
+        traces(project, target/"routes.txt", key, site, measured)
+        geometry(project/f"{key}.site", target/"solids.bin", key, site)
+    instrument(scratch, sites)
     print("Native Flight.hpp /", digest((scratch/"flight/Flight.hpp").read_bytes()))
     env = dict(os.environ, TEMP=str(scratch), TMP=str(scratch))
     for key in ("APPDATA", "LOCALAPPDATA"):
@@ -355,12 +406,12 @@ def main():
     parser.add_argument("--project", type=Path, required=True, help="expanded Godot import input in work/out")
     parser.add_argument("--scratch", type=Path, required=True, help="fresh absolute external test directory")
     parser.add_argument("--location", choices=[*ROUTES, "all"], default="Northbank",
-                        help="location key or all 14 lines (11 pre-Estuary, 9 pre-Violet, default Northbank)")
+                        help="location key or all lines for the import (15, 14, 11 or 9, default Northbank)")
     parser.add_argument("--benchmark", type=Path,
                         help="optional benchmark.json, or a directory of <Location>.json files for all")
     parser.add_argument("--fixture", type=Path, help="verify a stock replay fixture.txt instead of the embedded copy")
     parser.add_argument("--controller-sha256",
-                        help="trusted override for a rebuild (default matches the original or 0.7 catalogue)")
+                        help="trusted rebuild pin, or the preview or 0.8.0 pin for a Harbour comparison")
     try:
         run(parser.parse_args())
     except (OSError, ValueError, IndexError, KeyError, TypeError, OverflowError, RecursionError,

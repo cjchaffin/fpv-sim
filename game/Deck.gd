@@ -535,6 +535,9 @@ func _draw():
 			y=h-220
 		elif sim.page=="map":
 			center=sim.map.chart_rect.get_center().x
+			# The outermost quay pin sits just above the map's lower edge.
+			if sim.World.KEYS[sim.location]=="Estuary":
+				y=sim.map.chart_rect.position.y+sim.map.chart_rect.size.y*.72
 			width=minf(560.,sim.map.chart_rect.size.x-20.)
 		elif sim.page in ["options","delay","help"]:
 			y=116

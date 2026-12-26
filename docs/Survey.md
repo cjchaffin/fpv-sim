@@ -15,7 +15,14 @@ python -B tools/survey.py compare (Join-Path $work baseline01) (Join-Path $work 
 if ($LASTEXITCODE) { throw 'Surveys cannot be compared' }
 ```
 
-The default runs every [audited location](../tests/flight/bench_report.py) sequentially at 1920 × 1080 High with a 165 fps cap. Northbank's reported version determines the rest of the sweep. Versions 0.4.2 and 0.4.3 cover four locations, 0.4.4 through 0.7 add Violet, and 0.8 adds Estuary for a total of six locations and fourteen flights. The timeout is 300 seconds per location. For a short investigation, add `--location Mesa` to both runs. Other options include `--size 1440x1080`, `--quality low`, `--quality ultra`, `--uncapped` and `--seconds 360`. Keep other graphics workloads idle. The runner requests a hidden window and uses the same off-screen placement as the standard benchmark. Rendering and audio work still run.
+The default runs every [audited location](../tests/flight/bench_report.py) sequentially at 1920 × 1080 High with a 165 fps cap. Northbank's reported version determines the rest of the sweep. Versions 0.4.2 and 0.4.3 cover four locations. Violet brings the count to five from 0.4.4 through 0.7.
+
+| Release | Estuary span | Locations | Estuary guides | Total flights |
+| --- | ---: | ---: | ---: | ---: |
+| 0.8.0 | 1 km | 6 | 3 | 14 |
+| 0.8.1 | 2 km | 6 | 4 | 15 |
+
+The four Estuary flights run for 398.3 simulated seconds before accounting for setup, warmup and transitions. The default timeout is 540 seconds per location. For a shorter investigation, add `--location Mesa` to both runs. Other options include `--size 1440x1080`, `--quality low`, `--quality ultra`, `--uncapped` and `--seconds 600`. Keep other graphics workloads idle. The runner requests a hidden window and uses the same off-screen placement as the standard benchmark. Rendering and audio work still run.
 
 Starting in 0.6, `--sky sun`, `--sky cloud` and `--sky blue` select Late sun, High cloud and Blue hour. Estuary supports all three presets. Violet stays at night. A preset mismatch on a daylight map stops a matched comparison. The default `sun` includes the original daylight in earlier builds, so a comparison with 0.5 measures the full change to the default lighting. The setting is local to the benchmark.
 
@@ -50,10 +57,14 @@ From 0.8 onward each route supplies one integer `frame_end_ticks` entry per meas
 | --- | --- | ---: | --- |
 | Quay circuit | `Estuary/foundry` | 90,000 | (-200, 6.497477, 160) |
 | Fan sprint | `Estuary/loft` | 27,600 | (-159.971548, 6.537909, -199.978436) |
+| Beacon reach | `Estuary/beacon` | 109,200 | (200.0002, 6.499593, -159.9998) |
+| Harbour run (from 0.8.1) | `Estuary/drydock` | 171,500 | (200, 6.500175, 900.0002) |
 
 Use `--location Estuary` to inspect the four turns, the return and rapid crossings. Look for the first longest interval's `max_tick` and its `max_at_ms` relative to the route sample start. A spike can be visible in the maximum even if it has little effect on p99. Compare each pass separately, paying attention to the number of intervals over 8.33 ms and the sampled memory peaks. Counts depend on how many frames were rendered.
 
-An optional `segments` array supplies ordered boundaries, each with a unique short ID such as `pass1_north` and an inclusive integer `end_tick`. Use up to 48 ASCII letters, digits, underscores or hyphens, beginning with a letter or digit. Boundaries must increase from the warmup tick through the route's final tick. Each segment must include measured frames. A frame spanning a turn belongs to the segment in which it ends. The first group includes any frames ending at the warmup tick.
+The `segments` array supplies ordered boundaries, each with a unique short ID and an inclusive integer `end_tick`. From 0.8.1 all four Estuary guides require the published order and exact boundaries. The three existing guides retain their 0.8.0 layouts. Harbour run adds `northbound` through tick 74,543, `pier_turn` through 83,218, `southbound` through 155,046 and `return` through 171,500.
+
+For other routes and historical recordings, segments are optional. Use up to 48 ASCII letters, digits, underscores or hyphens, beginning with a letter or digit. Boundaries must increase from the warmup tick through the route's final tick. Each segment must include measured frames. A frame spanning a turn belongs to the segment in which it ends. The first group includes any frames ending at the warmup tick.
 
 Each group's `end_offset_us` is the cumulative measured wall time through its last interval. Its memory window starts at the previous offset (initially zero) and excludes the end offset. A reading exactly at a boundary belongs to the following group. A short group can have valid frame timings and no memory reading, shown as `n/a`. The same uncertainty in process and engine clock alignment applies here. The reports make no estimate for segments absent from earlier recordings.
 
@@ -68,7 +79,7 @@ The survey directory contains the following local files.
 | `work/<Location>/benchmark.json` | Original timing intervals, device information and game checks. |
 | `<Location>.log` and `work/<Location>/*.log` | Local diagnostics. Logs and synthetic profile folders can contain local paths. Keep them outside the repository. |
 
-A nonzero game or runner exit, failed game check, failed strict audit, requested settings mismatch or unusable memory trace fails the survey. A failed attempt can retain measurements for diagnosis. To inspect a specific report, run the same independent audit used for package acceptance.
+A nonzero game or runner exit, failed game check, failed strict audit, requested settings mismatch or unusable memory trace fails the survey. A failed attempt can retain measurements for diagnosis. Keep each strict audit and each survey to one release. The 0.8 series requires a full version string such as `0.8.0` or `0.8.1`. Shortened, zero-padded or suffixed labels are ambiguous and fail the check. To inspect a specific report, run the same independent audit used for package acceptance.
 
 ```powershell
 python -B tests/flight/bench_report.py (Join-Path $work 'baseline01\work\Mesa') --strict
@@ -77,14 +88,18 @@ if ($LASTEXITCODE) { throw 'Review the route checks' }
 
 `compare` accepts directories or their `survey.json` files. It reports **candidate minus baseline**. A negative time means a shorter interval. It rejects failed or incomplete runs, different location or route order, unexpected route durations, different segment IDs or boundaries, and mismatches in resolution, quality, cap, lighting, seed or the digest of the CPU, GPU and audio driver labels. Matching labels cannot establish identical hardware, driver builds or background load. Build version and triangle count can change between versions. Keep route recordings, launch conditions and visibility scenarios comparable when following the [roadmap](Roadmap.md).
 
-By default both reports must cover the same locations. When one release has more maps, compare the shared routes of two complete sweeps with the following command.
+By default both reports must cover the same locations and routes. When one release has more maps or guides, compare the shared routes of two complete sweeps with the following command.
 
 ```powershell
 python -B tools/survey.py compare (Join-Path $work baseline01) (Join-Path $work candidate01) --common
 if ($LASTEXITCODE) { throw 'No valid comparison of complete sweeps' }
 ```
 
-`--common` checks the ordered release itinerary on each side. Only matching maps get deltas. The command lists omitted maps, so a new area such as Estuary retains its own observed values without a fabricated baseline. Use the default comparison for two single-location runs. When adding a map, record its first version in the benchmark auditor's `INTRODUCED` table next to `ROUTES` so historical sweeps stay reproducible.
+`--common` verifies every route on each side against the ordered itinerary for its release, including routes excluded from deltas. It prints the names of routes present on just one side. Comparing 0.8.0 to 0.8.1 yields 14 paired flights and lists `Estuary/drydock` as candidate only. The shared routes must still match in duration, segment IDs, boundaries and settings.
+
+Estuary's load and startup measurements remain comparable. With different route counts, the command omits the whole-process memory delta for that map and recalculates the steady working-set and private-byte peaks independently from the shared route windows. The full observed peaks and Harbour run measurements remain in the original survey. The extra flight contributes no samples to the paired figures.
+
+Use the default comparison for two single-location runs with identical coverage. When adding a map or guide, record its first release in the benchmark auditor's `INTRODUCED` or `ROUTE_INTRODUCED` table so historical sweeps stay reproducible.
 
 ## Test the wrapper
 

@@ -84,7 +84,7 @@ def _surface(f, xa, xb, za, zb, height, mat, color):
             f.stripe(xa+(i+.5)*w, za+(j+.5)*d, w, d, color, height, mat, True)
 
 
-def _basin(s):
+def _basin(s, *, offshore=False):
     f = Frame(s, 0, 0, 0)
     _surface(f, -560, 560, -44, 44, TIDE, 'water', WAVE)
     for side in (-1, 1):
@@ -108,7 +108,8 @@ def _basin(s):
                 q.stripe(-z, 45.4, 10.8, .33, CHALK)
                 q.stripe(-45.4, z, .33, 10.8, CHALK)
         # Outside the reset box each strip ends exactly at the next one.
-        q.stripe(-680, 1240, 2480, 1360, WAVE, TIDE, 'water')
+        if not offshore:
+            q.stripe(-680, 1240, 2480, 1360, WAVE, TIDE, 'water')
 
 
 def _ring(f, x, y, z, r, color, width, *, horizontal=False, count=24):
@@ -668,9 +669,10 @@ def _group(site):
     site.chunks.update(groups)
 
 
-def _layout(site, seed):
-    _basin(site)
-    estuary_coast.build(site, seed)
+def _layout(site, seed, *, offshore=False):
+    _basin(site, offshore=offshore)
+    if not offshore:
+        estuary_coast.build(site, seed)
     site.views.extend([
         ['estuary', -95, 106, 113, 116, 18, -112, 68],
         ['confluence', -38, 29, 17, 164, 12, -19, 76],

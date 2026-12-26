@@ -1,6 +1,8 @@
 # Estuary daylight
 
-The [CPU baker](../tools/site/Skylight.cpp) covers [Estuary](Estuary.md) with a 1,024 m square centred on the channel junction. Each edge has 12 m of coverage beyond the 1 km flight area. The third argument gives the **full horizontal span in metres**. Omitting it keeps the original 512 m span. Only `512` and `1024` are accepted.
+For the 2 km build see [outer harbour lighting](Delta-Light.md). The following notes describe the original 0.8.0 bake.
+
+The [CPU baker](../tools/site/Skylight.cpp) covers [Estuary](Estuary.md) with a 1,024 m square centred on the channel junction. Each edge has 12 m of coverage beyond the 1 km flight area. The third argument gives the **full horizontal span in metres**. Omitting it keeps the original 512 m span. The current tool accepts `512`, `1024` and `2048`.
 
 ```powershell
 .\sky.exe Estuary.site Estuary-light.site 1024

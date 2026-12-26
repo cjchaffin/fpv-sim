@@ -9,27 +9,26 @@
 #include <cstdio>
 #include <fstream>
 #include <future>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace sky {
-// KL02 stores fixed texture sizes. Only the horizontal distance represented
-// by a texel changes between maps. The shader must use the same span.
-constexpr int side=512, levels=40, subdivisions=4, apron=side*subdivisions;
-constexpr int pad=64*subdivisions, stride=apron+2*pad;
-constexpr int defaultSpan=512;
+// KL02 stores texture sizes. The map and shader supply the horizontal span.
+// The outer harbour doubles the grid width to retain Estuary's texel sizes.
+constexpr int baseSide=512, levels=40, subdivisions=4, pad=64*subdivisions;
+constexpr int defaultSpan=512, outerSpan=2048, rays=64;
 int horizontalSpan(int argc,char** argv){
     if(argc==3)return defaultSpan;
     if(argc==4){
         const std::string span(argv[3]);
         if(span=="512")return defaultSpan;
         if(span=="1024")return 1024;
+        if(span=="2048")return outerSpan;
     }
-    throw std::runtime_error("Expected input.site output-light.site [512|1024]");
+    throw std::runtime_error("Expected input.site output-light.site [512|1024|2048]");
 }
-constexpr int rays=64, jobs=8;
-constexpr size_t coarse=side*side*levels, total=coarse+2*apron*apron;
 using Bytes=std::vector<uint8_t>;
 struct V {float x,y,z;};
 struct Triangle {V a,b,c;};
@@ -61,6 +60,13 @@ Scene read(std::ifstream& f){
         std::vector<V> p(n);
         static_assert(sizeof(V)==12);
         f.read(reinterpret_cast<char*>(p.data()),n*12ull);
+        // Reject malformed projections before converting pixel bounds to int.
+        // Even the steepest ray scales a coordinate by < 4*(1+sqrt(127)).
+        constexpr float limit=float(std::numeric_limits<int>::max())/64.f;
+        for(const auto& v:p){
+            if(!(std::abs(v.x)<limit&&std::abs(v.y)<limit&&std::abs(v.z)<limit))
+                throw std::runtime_error("Geometry coordinate");
+        }
         f.seekg(n*36ull,std::ios::cur);
         std::vector<uint32_t> idx(solid);
         f.read(reinterpret_cast<char*>(idx.data()),solid*4ull);
@@ -72,7 +78,13 @@ Scene read(std::ifstream& f){
     }
     return scene;
 }
-struct View {
+template<int side> struct View {
+    static constexpr int apron=side*subdivisions, stride=apron+2*pad;
+    static constexpr int origin=(side-baseSide)*subdivisions/2;
+    static constexpr size_t coarse=side*side*levels, total=coarse+2*apron*apron;
+    // A 2048 m view needs 101.25 MiB of raster and 72 MiB of counts per worker.
+    static constexpr int jobs=side==baseSide?8:4;
+    static Bytes bake(const Scene& scene,int span);
     const float texelsPerMetre;
     const bool coverEdges;
     float dx=0,dz=0;
@@ -84,8 +96,11 @@ struct View {
     // Shear in metres, then convert X and Z to fine texels. Elevations,
     // occlusion thresholds and the sample heights below stay in metres.
     V project(V p)const{
-        return {(p.x+dx*p.y)*texelsPerMetre+stride*.5f-.5f,p.y,
-                (p.z+dz*p.y)*texelsPerMetre+stride*.5f-.5f};
+        // Anchor the arithmetic to the original 1024 m field. Extend the
+        // integer window in both directions without rounding projected vertices.
+        constexpr int baseStride=stride-2*origin;
+        return {(p.x+dx*p.y)*texelsPerMetre+baseStride*.5f-.5f,p.y,
+                (p.z+dz*p.y)*texelsPerMetre+baseStride*.5f-.5f};
     }
     void cast(const Triangle& f){
         V a=project(f.a),b=project(f.b),c=project(f.c);
@@ -121,8 +136,10 @@ struct View {
             const float y=floor?.19f:layer+.5f;
             const float cut=y+(floor?.013f:.22f);
             const int size=floor?apron:side,step=floor?1:subdivisions;
-            int x0=pad+int(std::floor(dx*y*texelsPerMetre+step*.5f))-shiftX;
-            int z0=pad+int(std::floor(dz*y*texelsPerMetre+step*.5f))-shiftZ;
+            int x0=pad-origin+int(std::floor(dx*y*texelsPerMetre+step*.5f))-shiftX;
+            int z0=pad-origin+int(std::floor(dz*y*texelsPerMetre+step*.5f))-shiftZ;
+            if(coverEdges&&(std::min(x0,z0)<0||std::max(x0,z0)+(size-1)*step>=stride))
+                throw std::runtime_error("Incomplete sky coverage");
             int first=std::max(0,(-x0+step-1)/step),end=std::min(size,(stride-x0+step-1)/step);
             auto* dest=counts.data()+(floor?coarse:layer*side*side);
             for(int k=0;k<size;++k){
@@ -139,8 +156,8 @@ struct View {
     void band(const Scene& scene,Bytes& counts,int beginLayer,int endLayer,float centre){
         // Slide the buffer window by whole texels. Keep triangle arithmetic
         // in the original coordinates so overlap samples round identically.
-        shiftX=int(std::round(dx*centre*texelsPerMetre));
-        shiftZ=int(std::round(dz*centre*texelsPerMetre));
+        shiftX=int(std::round(dx*centre*texelsPerMetre))-origin;
+        shiftZ=int(std::round(dz*centre*texelsPerMetre))-origin;
         std::fill(top.begin(),top.end(),0.f);
         std::fill(near_floor.begin(),near_floor.end(),uint8_t{0});
         for(const auto& f:scene)cast(f);
@@ -153,7 +170,7 @@ struct View {
             const double slope=std::sqrt((i+.5)/(rays-i-.5));
             dx=float(std::cos(a)*slope);
             dz=float(std::sin(a)*slope);
-            // At 1024 m a grazing ray can leave the padded image at high
+            // At 2 texels/m a grazing ray can leave the padded image at high
             // elevations. Two centred passes cover those directions using
             // the same buffers. Even the steepest shift fits the 256 texel
             // margin (10 m * sqrt(127) * 2 texels/m < 226 texels).
@@ -168,13 +185,13 @@ struct View {
         return occluded;
     }
 };
-Bytes bake(const Scene& scene,int span){
+template<int side> Bytes View<side>::bake(const Scene& scene,int span){
     std::array<std::future<Bytes>,jobs> results;
     for(int slot=0;slot<jobs;++slot)
         results[slot]=std::async(std::launch::async,[&scene,slot,span](){return View(span).trace(scene,slot);});
-    Bytes sum(total);
-    for(auto& r:results){
-        Bytes c=r.get();
+    Bytes sum=results[0].get();
+    for(int slot=1;slot<jobs;++slot){
+        Bytes c=results[slot].get();
         for(size_t i=0;i<total;++i)sum[i]+=c[i];
     }
     for(auto& v:sum)v=uint8_t(255-(255*v+rays/2)/rays);
@@ -196,7 +213,9 @@ int main(int argc,char** argv){
         const int span=horizontalSpan(argc,argv);
         std::ifstream f(argv[1],std::ios::binary);
         const auto scene=read(f);
-        auto sky=bake(scene,span);
+        const bool outer=span==outerSpan;
+        const uint32_t side=outer?2*baseSide:baseSide, apron=side*subdivisions;
+        auto sky=outer?View<2*baseSide>::bake(scene,span):View<baseSide>::bake(scene,span);
         std::ofstream out(argv[2],std::ios::binary);
         out.exceptions(std::ios::failbit|std::ios::badbit);
         const uint32_t header[]={0x32304c4b,side,levels,apron};

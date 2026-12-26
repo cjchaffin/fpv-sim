@@ -1,6 +1,6 @@
 # FPV Sim
 
-**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or four connected waterfronts. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
+**Kiln FPV · Windows · In development.** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a two-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
 
@@ -22,16 +22,16 @@ To try self-leveling, assign **Angle** to **Mid** and **Horizon** to **High** un
 
 Choose **Settings → Daylight** for Late sun, High cloud or Blue hour. Try the same roll above the ship at Tideway and watch how the crane shadows move. Violet City keeps its night lighting. See [lighting and visibility](docs/Lighting.md).
 
-Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab** to change maps. Pick one of 31 launch pads or watch a stock K5 line with stick positions and timing cues. During playback **Tab** toggles half speed and **B** switches simulated signal breakup on or off. **Enter** puts your own aircraft on the starting pad, disarmed.
+Press **M** in the hangar to [choose a location](docs/Locations.md). Use **Tab** to change maps. Pick one of 35 launch pads or watch a stock K5 line with stick positions and timing cues. During playback **Tab** toggles half speed and **B** switches simulated signal breakup on or off. **Enter** puts your own aircraft on the starting pad, disarmed.
 
-| Location | Press 1 | Press 2 | Press 3 |
-| --- | --- | --- | --- |
-| [Northbank Works](docs/Northbank.md) | Turbine loop | Tower dive | [Dispatch roll](docs/DispatchLine.md) |
-| Tideway Docks | Crane alley | [Vesper loop](docs/DockRun.md) | |
-| Red Mesa | Double arch | [Window loop](docs/MesaRun.md) | |
-| Meridian Plaza | Art walk | [Crown dive](docs/CrownDive.md) | |
-| [Violet City](docs/Violet.md) | Prism pass | [Neon chute](docs/VioletDive.md) | |
-| [Estuary Quays](docs/Estuary.md) | [Quay circuit](docs/EstuaryCircuit.md) | [Fan sprint](docs/EstuarySprint.md) | [Beacon reach](docs/EstuaryReach.md) |
+| Location | Press 1 | Press 2 | Press 3 | Press 4 |
+| --- | --- | --- | --- | --- |
+| [Northbank Works](docs/Northbank.md) | Turbine loop | Tower dive | [Dispatch roll](docs/DispatchLine.md) | |
+| Tideway Docks | Crane alley | [Vesper loop](docs/DockRun.md) | | |
+| Red Mesa | Double arch | [Window loop](docs/MesaRun.md) | | |
+| Meridian Plaza | Art walk | [Crown dive](docs/CrownDive.md) | | |
+| [Violet City](docs/Violet.md) | Prism pass | [Neon chute](docs/VioletDive.md) | | |
+| [Estuary Quays](docs/Outer-Harbour.md) | [Quay circuit](docs/EstuaryCircuit.md) | [Fan sprint](docs/EstuarySprint.md) | [Beacon reach](docs/EstuaryReach.md) | [Harbour run](docs/HarbourRun.md) |
 
 For a quick [latency comparison](docs/Latency.md), select Violet City, return to the hangar and open **Settings → Latency lab → Neon chute**. Choose **35 ms** and **Delayed FPV**. Tap **Tab** to see how much the view changes during the pull out of the dive. **L** pauses a flight for a comparison at your own moment.
 

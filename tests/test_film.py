@@ -17,6 +17,15 @@ class CaptureLog(unittest.TestCase):
     def test_complete(self):
         self.assertEqual(film.completion(FULL), ("Double arch", 1038, 1))
 
+    def test_harbour_duration(self):
+        capture = ("FILM_START Harbour run frames 10290 fps 60 mix 48000 quality 1\n"
+                   "DEMO_END 3 171500 (200.0, 6.500175, 900.0002) 0 drops\n"
+                   "KILN_FILM 10290 frames, 8232000 stereo samples, peak 0.72 PASS\n")
+        self.assertEqual(film.completion(capture), ("Harbour run", 10290, 1))
+        for short in (capture.replace("171500", "171480"), capture.replace("8232000", "8231999")):
+            with self.assertRaises(ValueError):
+                film.completion(short)
+
     def test_incomplete_or_ambiguous(self):
         sample = (START + PASS).replace("1038", "90").replace("830400", "72000")
         for text in [START + PASS, END + START + PASS, START + PASS + END, sample,

@@ -22,7 +22,7 @@ def fixture(site="Mesa", version="0.5.0"):
     begin = 2_000_000
     if survey.bench.release(version) >= (0, 6):
         data["sky"] = survey.sky_for(site)
-    for route, ticks in survey.bench.ROUTES[site].items():
+    for route, ticks in survey.bench.routes_for(site, version).items():
         intervals = [10000] * ((ticks-650)//10)
         intervals[8] = 23000
         summary = survey.bench.summarize(intervals)
@@ -32,8 +32,7 @@ def fixture(site="Mesa", version="0.5.0"):
             fields["frame_end_ticks"] = list(range(660, ticks+1, 10))
         if site == "Estuary":
             fields["final_m"] = str(survey.bench.ENDPOINTS[route])
-            fields["segments"] = [dict(id="entry", end_tick=700), dict(id="turn", end_tick=741),
-                                  dict(id="exit", end_tick=ticks)]
+            fields["segments"] = [dict(id=name, end_tick=end) for name, end in survey.bench.SEGMENTS[route]]
         data["runs"].append(dict(route=route, frame_us=intervals, sample_begin_us=begin,
                                  ticks=ticks, start_tick=650, skips=0, sim_drops=0,
                                  clamped_us=0, contacts=0, extra="ignored", **fields))
@@ -41,6 +40,11 @@ def fixture(site="Mesa", version="0.5.0"):
     spikes = {500000: 350, 1500000: 500, 2000000: 260}
     memory = [(t, spikes.get(t, 180), 140 if t > 2000000 else 90, 600)
               for t in range(0, begin, 50000)]
+    if data["runs"][-1]["route"] == "Estuary/drydock":
+        # A private-memory spike near the end of Harbour run must stay out
+        # of the comparison with the three shorter historical flights.
+        t, working, _, peak = memory[-40]
+        memory[-40] = (t, working, 32 << 20, peak)
     return data, memory
 
 
@@ -54,6 +58,8 @@ def cli(*args):
 class WindowsAndFrames(unittest.TestCase):
     def test_memory_windows_use_frame_offsets_and_do_not_overlap(self):
         data, memory = fixture("Estuary", "0.8.0")
+        data["runs"][0]["segments"] = [dict(id="entry", end_tick=700), dict(id="turn", end_tick=741),
+                                       dict(id="exit", end_tick=90000)]
         result = survey.summarize(data, memory, 0)
         self.assertFalse(result["issues"])
         line = result["routes"]["Estuary/foundry"]
@@ -150,6 +156,11 @@ class SurveyFiles(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory(prefix="kiln-survey-")
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name).resolve()
+        # Model a checkout beside the temporary work directory, even when
+        # running the tests from an isolated source copy under TEMP.
+        checkout = patch.object(survey, "ROOT", self.root/"checkout")
+        checkout.start()
+        self.addCleanup(checkout.stop)
         self.work = self.root / "work"
         self.exe = self.root / "Kiln.exe"
         self.exe.write_bytes(b"fixture only")
@@ -173,7 +184,7 @@ class SurveyFiles(unittest.TestCase):
         self.assertNotIn(home, self.profiles)
         self.profiles.append(home)
         self.assertEqual(command[command.index("--seconds") + 1], str(seconds))
-        self.assertGreaterEqual(seconds, 200)
+        self.assertEqual(seconds, 540)
         data, samples = fixture(site, self.version)
         for token in command:
             if str(token).startswith("--sky="):
@@ -203,6 +214,13 @@ class SurveyFiles(unittest.TestCase):
         status, text = cli("compare", path, self.work/"candidate"/"survey.json")
         self.assertEqual(status, 0, text)
         self.assertIn("p99 +0.000", text)
+
+    def test_source_checkout_cannot_be_used_for_work(self):
+        with patch.object(survey, "ROOT", self.root), patch.object(survey, "monitor") as monitor:
+            status, text = cli("run", self.work, "inside", "--exe", self.exe)
+            self.assertEqual(status, 1)
+            self.assertIn("external local work", text)
+            monitor.assert_not_called()
 
     def test_named_sky_and_fixed_night(self):
         for setting in ("sun", "cloud", "blue"):
@@ -308,10 +326,83 @@ class SurveyFiles(unittest.TestCase):
         candidate.write_text(json.dumps(sample), encoding="ascii")
         self.assertEqual(cli("compare", old, candidate)[0], 1)
 
+    def test_shared_memory_peaks_and_explicit_omissions(self):
+        for version, count in (("0.8.0", 14), ("0.8.1", 15)):
+            self.version = version
+            status, text = self.run_fake(version.replace(".", ""))
+            self.assertEqual(status, 0, text)
+            report = survey.load_report(self.work/version.replace(".", ""))
+            self.assertEqual(sum(len(info["routes"]) for info in report.values()), count)
+        old = self.work/"080"
+        new = self.root/"large.json"
+        raw = survey.read_json(self.work/"081"/"survey.json")
+        site = raw["locations"]["Estuary"]
+        self.assertEqual(site["steady"]["private_bytes"], 32 << 20)
+        self.assertEqual(site["process"]["private_bytes"], 32 << 20)
+        site["load_ms"] = 1100
+        new.write_text(json.dumps(raw), encoding="ascii")
+        self.assertEqual(cli("compare", old, new)[0], 1)
+        self.assertEqual(cli("compare", new, new)[0], 0)
+        for paths, side, sign in (((old, new), "Candidate", "+"), ((new, old), "Baseline", "-")):
+            status, text = cli("compare", *paths, "--common")
+            self.assertEqual(status, 0, text)
+            self.assertIn(side+" only (excluded from deltas): Estuary/drydock", text)
+            self.assertEqual(text.count("Estuary/drydock"), 1)
+            self.assertNotIn("pier_turn", text)
+            self.assertIn("Estuary delta   load "+sign+"100.000 ms", text)
+            final = text.split("Estuary delta")[1]
+            self.assertIn("startup", final)
+            self.assertIn("process    excluded", final)
+            self.assertIn("steady (3 shared routes) +0.000/+0.000", final)
+            self.assertNotIn("32.000", final)
+            self.assertEqual(final.count("  Estuary/"), 3)
+        status, text = cli("compare", new, new, "--common")
+        self.assertEqual(status, 0, text)
+        self.assertIn("Estuary/drydock   p99", text)
+        self.assertIn("pier_turn through 83218", text)
+        self.assertNotIn("excluded", text)
+
+    def test_common_cannot_hide_wrong_version_or_invalid_unpaired_route(self):
+        self.version = "0.8.0"
+        self.assertEqual(self.run_fake("old")[0], 0)
+        self.version = "0.8.1"
+        self.assertEqual(self.run_fake("new")[0], 0)
+        old = self.work/"old"
+        raw = survey.read_json(self.work/"new"/"survey.json")
+        candidate = self.root/"candidate.json"
+        site = raw["locations"]["Estuary"]
+        routes = site["routes"]
+        dock = routes["Estuary/drydock"]
+
+        def rejected():
+            candidate.write_text(json.dumps(raw), encoding="ascii")
+            status, text = cli("compare", old, candidate, "--common")
+            self.assertEqual(status, 1, text)
+            self.assertNotIn("Deltas are", text)
+
+        for target, key, value in (
+                (site, "version", "0.8.0"), (site, "sky", "cloud"), (site, "device_key", "1"*64),
+                (dock, "ticks", 171499), (dock, "final_m", "(200, 6.5, 901)"), (dock, "skips", 1),
+                (dock["segments"][0], "end_tick", 74544), (dock["segments"][1], "id", "other"),
+                (routes["Estuary/loft"]["segments"][0], "id", "inconsistent"),
+                (site, "routes", dict(reversed(list(routes.items()))))):
+            with self.subTest(key=key), patch.dict(target, {key:value}):
+                rejected()
+        with patch.dict(dock):
+            del dock["segments"]
+            rejected()
+        with patch.dict(routes):
+            del routes["Estuary/drydock"]
+            rejected()
+        for version in ("0.8", "0.8.01", "0.8.1-preview", "0.8.0"):
+            for info in raw["locations"].values():
+                info["version"] = version
+            rejected()
+
     def test_require_comparable_segments_and_validate_summaries(self):
         status, output = self.run_fake("a", "--location", "Estuary")
         self.assertEqual(status, 0, output)
-        self.assertIn("turn through 741", output)
+        self.assertIn("fan_bridge through 43800", output)
         self.assertIn("at tick 740", output)
         old = self.work/"a"
         new = self.root/"candidate.json"
@@ -320,8 +411,8 @@ class SurveyFiles(unittest.TestCase):
         part = row["segments"][1]
         self.assertEqual(cli("compare", old, old)[0], 0)
         for target, key, value in (
-                (part, "id", "curve"), (part, "id", "entry"), (part, "id", "../private-label"),
-                (part, "end_tick", 743), (part, "max_tick", 747), (part, "memory", None),
+                (part, "id", "curve"), (part, "id", "copper_span"), (part, "id", "../private-label"),
+                (part, "end_tick", 43801), (part, "max_tick", 43802), (part, "memory", None),
                 (part, "end_offset_us", 101000), (part, "frames", 35), (part, "max_ms", 30),
                 (row, "segments", []), (row, "segments", row["segments"][:-1]),
                 (row, "contacts", True), (row, "max_tick", 745), (row, "gt8_33", 2),
