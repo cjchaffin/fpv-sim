@@ -192,6 +192,109 @@ void wizard() {
     }
 }
 
+void timedWizard() {
+    // No confirm events. A hold lasts two seconds of consecutive samples, even with jitter.
+    for (int hz : {20, 30, 60, 120, 144, 240, 1000}) {
+        Session rx;
+        Raw r = centered();
+        r.axes[6] = -1;
+        const auto neutral = r.axes;
+        REQUIRE(rx.feed(r) && rx.startCalibration());
+        for (int step = 0; step < 9; ++step) {
+            const int channel = step ? (step - 1) / 2 : 0;
+            const int axis = defaultOrder[channel];
+            r.axes = neutral;
+            if (channel) r.axes[defaultOrder[0]] = .83f;  // Keep inverted throttle low.
+            float target = step % 2 ? -.78f : .83f;
+            if (!step) target = neutral[axis];
+            for (int i = 0; i <= 2 * hz; ++i) {
+                r.axes[axis] = target + (i % 2 ? .008f : -.008f);
+                r.timestamp += 1. / hz;
+                REQUIRE(rx.feed(r));
+                REQUIRE(rx.advanceHold() == (step == 8 && i == 2 * hz));
+                if (i < 2 * hz) {
+                    REQUIRE(rx.step() == step && rx.calibrating() && rx.save().empty());
+                    REQUIRE(std::abs(rx.heldSeconds() - double(i) / hz) < 1e-8);
+                }
+            }
+            REQUIRE(rx.heldSeconds() == 0);
+        }
+        Profile p;
+        REQUIRE(!rx.calibrating() && rx.calibrated() && Profile::decode(rx.save(), p));
+        for (int i = 0; i < 4; ++i) {
+            const auto& c = p.channels[i];
+            REQUIRE(c.axis == defaultOrder[i]);
+            REQUIRE(std::abs(c.center - neutral[c.axis]) < .01f);
+            REQUIRE(std::abs(c.positive + .78f) < .01f && std::abs(c.negative - .83f) < .01f);
+        }
+    }
+    std::cout << "Hands-free calibration passed at 20-1000 Hz\n";
+}
+
+void interruptedHolds() {
+    Session rx;
+    Sticks output;
+    REQUIRE(!rx.startCalibration() && !rx.calibrating());
+    autocalibrate(rx);
+    const auto saved = rx.save();
+    Raw r = centered();
+    r.timestamp = 100;
+    auto poll = [&](int count, double dt = .05) {
+        for (int i = 0; i < count; ++i) {
+            r.timestamp += dt;
+            REQUIRE(rx.feed(r) && !rx.advanceHold());
+        }
+    };
+    poll(50);
+    REQUIRE(rx.calibrated() && !rx.calibrating());
+    REQUIRE(rx.startCalibration() && !rx.read(output) && !rx.calibrated());
+    poll(32);
+    REQUIRE(rx.heldSeconds() > 1.5);
+    poll(1, .3);  // A stalled frame cannot count toward a hold.
+    REQUIRE(rx.heldSeconds() == 0);
+    poll(24);
+    poll(1, -.25);
+    REQUIRE(rx.heldSeconds() == 0);
+    poll(24);
+    poll(60, 0);
+    REQUIRE(rx.heldSeconds() == 0 && rx.step() == 0);
+    poll(40);
+    REQUIRE(rx.step() == 1);
+    r.axes[2] = .55f;
+    poll(60);
+    REQUIRE(rx.step() == 1 && rx.heldSeconds() == 0);  // Not near the stop.
+    r.axes[2] = .81f;
+    poll(35);
+    r.axes[2] = .95f;
+    poll(20);
+    REQUIRE(rx.step() == 1 && rx.heldSeconds() < 1.);
+    r.axes[3] = .9f;
+    poll(43);
+    REQUIRE(rx.step() == 1 && rx.heldSeconds() == 0);  // Two possible axes.
+    r.axes[3] = centered().axes[3];
+    poll(85);
+    REQUIRE(rx.step() == 2 && rx.heldSeconds() == 0);  // Same stop held past two windows.
+    r.axes[2] = centered().axes[2];
+    r.axes[3] = -.97f;
+    poll(50);
+    REQUIRE(rx.step() == 2 && rx.heldSeconds() == 0);  // Opposite end of wrong axis.
+    r.axes[3] = centered().axes[3];
+    r.axes[2] = -.95f;
+    poll(25);
+    REQUIRE(rx.startCalibration() && rx.step() == 0 && rx.heldSeconds() == 0);
+    REQUIRE(rx.save() == saved && !rx.calibrated());
+    rx.cancel();
+    REQUIRE(rx.calibrated() && rx.read(output));
+    REQUIRE(rx.startCalibration());
+    poll(20);
+    r.key = "other-device";
+    poll(50);
+    REQUIRE(!rx.calibrating() && !rx.calibrated() && rx.save() == saved);
+    REQUIRE(rx.startCalibration());
+    poll(10);
+    REQUIRE(!rx.feed({}) && !rx.calibrating() && rx.heldSeconds() == 0 && rx.save() == saved);
+}
+
 void persistence() {
     Session rx;
     const Profile good = autocalibrate(rx);
@@ -420,6 +523,8 @@ void windowsFixtures() {
 
 int main(int argc, char** argv) {
     wizard();
+    timedWizard();
+    interruptedHolds();
     persistence();
     switches();
     gates();

@@ -41,3 +41,9 @@ Godot 4.8 stable (6b1d9928d) Windows release template with godot-cpp 10.0.1 and 
 ### 02:34 UTC · packaged firmware closed loop
 
 Scratch proof-bf-a Win64, isolated APPDATA and headless release executable, exit 0 and KILN_CHECK PASS. Betaflight 2025.12.0 beta through patched SimITL was the real controller with our own physics, one swept plane and 1 ms steps. At 34% throttle for 0.8 s after arming, altitude reached 1.694 m. Half roll requested 177.19 deg/s and reached 169.66 deg/s at 120 ms, then held a bank. Firmware reset 36.9 ms. Independent controller also passed. Standalone tests passed for contact (thin surface both sides, graze, gap, drop), synthetic radio and sound. No licensed physical measurements inferred. Next verify actual Configurator, render Northbank, test safety flows and ship an intermediate playable. No pilot measurements yet.
+
+## 2026-12-26 03:14 UTC · Radio calibration · 0.3.0 development
+
+`agent/stick-hold` from `88e0ac0` adds two-second automatic holds for center and eight end stops, a countdown, mouse reset and cancellation. Only the last hold commits the profile. Enter still captures short-range sticks. Independent review found that extra auxiliary axes could mask a low throttle. Known mappings now guard the center step and a newly discovered off-center throttle prompts for center again.
+
+In isolated Windows scratch, MSVC x64 passed 2,095,685 native assertions including seven hold schedules at 20–1,000 Hz. Godot 4.8 headless passed the firmware-required flight check and 194 checks in `tests/radio/integration.py` with synthetic joystick and mouse events. Physical Tango 2 travel and feel remain unverified. The integration lead owns the combined rerun, visual check and next package. The local 0.2.0 playable is unchanged.

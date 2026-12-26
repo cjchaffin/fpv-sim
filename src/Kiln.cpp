@@ -133,7 +133,6 @@ public:
         if(action=="scan")ok=radio.refresh(reinterpret_cast<void*>(value));
         else if(action=="cycle")ok=radio.cycle(int(value));
         else if(action=="load")ok=radio.load(raw_text(detail));
-        else if(action=="capture")ok=radio.capture();
         else if(action=="cancel")radio.cancel();
         else if(action=="off")ok=radio.markArmOff();
         else if(action=="bind")ok=radio.bindArm();
@@ -141,9 +140,14 @@ public:
         else if(action=="deadband")ok=radio.setDeadband(float(value)*.001f);
         if(!action.is_empty())gate.reset();
         radio.poll();
+        if(action=="calibrate")ok=radio.startCalibration();
+        else if(action=="hold")ok=radio.advanceHold();
+        else if(action=="capture")ok=radio.capture();
         Dictionary d;
         d["ok"]=ok;d["name"]=text(radio.name());d["count"]=radio.count();
         d["connected"]=radio.connected();d["calibrated"]=radio.calibrated();
+        d["calibrating"]=radio.calibrating();
+        d["held"]=radio.heldSeconds();d["hold_time"]=radio.holdSeconds;
         d["status"]=text(radio.status());d["prompt"]=String::utf8(radio.prompt());
         d["step"]=radio.step();d["mapping"]=text(radio.mapping());d["mask"]=int(radio.raw().mask);
         d["preset"]=text(radio.save());d["deadband"]=radio.deadband();

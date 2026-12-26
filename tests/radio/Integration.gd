@@ -141,6 +141,24 @@ func keyboard():
 	g.action("back")
 	print("QA_KEYBOARD ",g.aircraft.controller," ",passed)
 
+func click_radio_button(id):
+	# Use the actual hit boxes drawn for this step, including after an automatic capture.
+	g.deck.queue_redraw()
+	await process_frame
+	await process_frame
+	for target in g.deck.targets:
+		if target[1]!=id:continue
+		var event=InputEventMouseButton.new()
+		event.position=target[0].get_center()
+		event.button_index=MOUSE_BUTTON_LEFT
+		event.pressed=true
+		g._input(event)
+		return
+	expect(false,"missing radio button "+id)
+
+func polls(n):
+	for i in n:g._process(.01)
+
 func calibrate():
 	tap(KEY_R)
 	expect(g.page=="radio","R to radio")
@@ -160,11 +178,31 @@ func calibrate():
 		"1 0 1 0 -1 0 0",
 		"-1 0 1 0 -1 0 0"
 	]
+	sample(steps[0])
+	polls(230)
+	expect(not g.rx.calibrating and g.rx.step==0,"preview does not start on its own")
+	await click_radio_button("calibrate")
+	polls(210)
+	sample(steps[1])
+	polls(150)
+	expect(g.rx.step==1 and g.rx.held>1.4,"partial hold before reset")
+	await click_radio_button("calibrate")
+	expect(g.rx.calibrating and g.rx.step==0 and g.rx.held==0,"mouse reset clears draft and timer")
+	# An extra centered auxiliary channel can mask low throttle on an unknown radio.
+	sample(steps[2])
+	polls(220)
+	sample(steps[1])
+	polls(225)
+	expect(g.rx.step==0 and g.rx.held==0,"off-center first movement requests center again")
 	for i in 9:
-		hold(steps[i])
-		tap(KEY_ENTER)
-		if i<8:expect(g.rx.step==i+1 and not g.rx.calibrated,"wizard stage "+str(i))
+		sample(steps[i])
+		polls(200)
+		expect(g.rx.step==i and g.rx.held>1.9 and not g.rx.calibrated,"waiting for two seconds "+str(i))
+		g._process(.01)
+		if i<8:expect(g.rx.step==i+1 and g.rx.held==0 and not g.radio_active,"automatic stage "+str(i))
 	expect(g.rx.calibrated and g.radio_active and g.pilot.input=="radio","wizard commit")
+	var auto_save=Profiles.new()
+	expect(auto_save.restore() and auto_save.global_settings.radio==g.rx.preset,"last hold saves without a click")
 	hold("1 -1 -1 1 -1 0 0")
 	expect(g.rx.sticks==Vector4.ONE,"normalized sign and endpoints")
 	hold("0 0 1 0 -1 0 0")
@@ -200,10 +238,46 @@ func calibrate():
 	expect(g.rx.calibrated and g.radio_active and g.rx.bound and g.rx.preset==saved,"rescan exact receiver/profile")
 	hold("0 0 0 0 -1 0 0")
 	tap(KEY_ENTER)
-	expect(not g.rx.calibrated and g.rx.step==1,"recalibrate")
-	g.action("cancel")
-	expect(g.rx.calibrated and g.rx.preset==saved and g.rx.bound,"transactional cancel")
+	expect(not g.rx.calibrated and g.rx.step==1,"manual center")
+	hold("0 0 -.55 0 -1 0 0")
+	polls(215)
+	expect(g.rx.step==1 and g.rx.held==0,"partial travel waits")
+	tap(KEY_ENTER)
+	expect(g.rx.step==2,"manual short travel fallback")
+	await click_radio_button("cancel")
+	expect(g.rx.calibrated and g.rx.preset==saved and g.rx.bound and g.radio_active,"transactional mouse cancel")
+	sample(steps[2])
+	await click_radio_button("calibrate")
+	expect(not g.rx.calibrated and not g.radio_active and g.rx.calibrating,"saved profile suspended during center")
+	polls(220)
+	expect(g.rx.step==0 and g.rx.held==0,"known throttle at low stop cannot count as center")
+	sample(steps[0])
+	polls(155)
+	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	polls(220)
+	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_IN)
+	expect(not g.rx.calibrating and g.rx.preset==saved and g.rx.bound,"no background captures")
+	g.action("calibrate")
+	polls(225)
+	g.action("keys")
+	polls(240)
+	expect(not g.rx.calibrating and g.pilot.input=="keys" and g.pilot.radio==saved,"keyboard stops calibration")
+	g.action("calibrate")
+	polls(115)
+	g.action("cycle")
+	expect(not g.rx.calibrating and g.rx.held==0 and g.pilot.input=="keys","device change clears timer")
+	g.action("scan")
+	g.action("calibrate")
+	polls(115)
+	sample(steps[0],0,0)
+	expect(not g.rx.connected and not g.rx.calibrating and g.pilot.radio==saved,"loss cancels draft")
+	sample(steps[0])
+	g.action("scan")
+	g.action("use")
+	g.action("calibrate")
+	polls(210)
 	g.action("back")
+	expect(not g.rx.calibrating and g.radio_active and g.rx.preset==saved,"leaving setup restores prior profile")
 	print("QA_CALIBRATED ",g.rx.mapping," ",passed)
 	return saved
 
@@ -278,7 +352,7 @@ func exercise():
 	g.action("controller")
 	launch_pads()
 	keyboard()
-	var profile=calibrate()
+	var profile=await calibrate()
 	await close()
 	setup()
 	expect(g.rx.calibrated and g.radio_active and g.pilot.radio==profile and g.rx.bound,"new game object restored profile")
