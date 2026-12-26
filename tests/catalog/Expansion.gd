@@ -116,14 +116,17 @@ func matrix(ids: Dictionary, estimator: Object, level := 0, old := true) -> void
 		var key: String = AXES[level]
 		for part in Parts.options(key):
 			ids[key] = part.id
-			matrix(ids, estimator, level + 1, old and part.id not in NEW[key])
+			matrix(ids, estimator, level + 1, old and part.id not in NEW[key] and part.id not in ["micro140", "cruiser308", "m3800", "m2150", "m1300", "tri3028", "race5048", "tri7037", "p4s750", "p6s4200"])
 		return
 	examined += 1
-	var frame_ok: bool = ids.prop != "bi5240" or ids.frame in ["brace235", "relay242"]
+	var frame_ok: bool = (ids.prop != "bi5240" or ids.frame in ["brace235", "relay242", "cruiser308"]) and \
+			(ids.prop != "tri7037" or ids.frame == "cruiser308") and (ids.prop != "tri3028") and (ids.motor != "m3800")
 	if ids.frame == "dash212":
-		frame_ok = ids.prop in ["bi40", "hqv2", "tri5038", "quad5038"] and ids.fc == "f4" and \
-				ids.esc in ["compact", "mini45", "mini52"]
-	var cells_ok: bool = ids.battery == "p4s1500" or (ids.motor != "m2550" and ids.esc != "mini45")
+		frame_ok = ids.prop in ["bi40", "hqv2", "tri5038", "quad5038", "race5048"] and ids.motor != "m3800" and \
+				ids.fc == "f4" and ids.esc in ["compact", "mini45", "mini52"]
+	elif ids.frame == "micro140":
+		frame_ok = ids.prop == "tri3028" and ids.motor == "m3800" and ids.fc == "f4" and ids.esc in ["compact", "mini45", "mini52"]
+	var cells_ok: bool = ids.battery in ["p4s1500", "p4s750"] or (ids.motor not in ["m2550", "m3800"] and ids.esc != "mini45")
 	var data := Parts.spec(ids)
 	expect(data.compatible == (frame_ok and cells_ok), "raw fit")
 	if old:
@@ -142,10 +145,10 @@ func matrix(ids: Dictionary, estimator: Object, level := 0, old := true) -> void
 		min_hover = minf(min_hover, state.hover)
 		max_hover = maxf(max_hover, state.hover)
 	expect(data.inertia.is_finite() and data.cg.is_finite() and data.drag_area.is_finite(), "finite assembly")
-	expect(data.mass_kg > .25 and data.mass_kg < 1.8 and data.rotor_inertia > 1e-6 and data.rotor_inertia < 2e-5,
+	expect(data.mass_kg > .10 and data.mass_kg < 2.5 and data.rotor_inertia > 1e-7 and data.rotor_inertia < 6e-5,
 			"host mass and rotor limits")
 	for axis in 3:
-		expect(data.inertia[axis] > .0002 and data.inertia[axis] < .025 and data.drag_area[axis] > .001
+		expect(data.inertia[axis] > .00005 and data.inertia[axis] < .05 and data.drag_area[axis] > .001
 				and data.drag_area[axis] < .20, "body limits")
 
 
@@ -156,7 +159,7 @@ func envelope(estimator: Object) -> void:
 	loaded.merge({"action_cam": "full", "antenna": "long", "gps": "gnss", "accessory": "armor", "ballast": "b100"}, true)
 	for selection in [Parts.defaults(), light, loaded]:
 		matrix(selection, estimator)
-	expect(examined == 33075 and accepted == 18630 and legacy == 2592, "envelope counts")
+	expect(examined == 113400 and accepted == 46994 and legacy == 2592, "envelope counts")
 	print("COMPONENT_MATRIX ", accepted, " valid, ", examined-accepted, " rejected, ", legacy, " legacy")
 	if estimator != null:
 		print("COMPONENT_HOVER ", min_hover, " to ", max_hover)

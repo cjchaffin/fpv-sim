@@ -3,7 +3,7 @@ extends RefCounted
 ## Optional pilot inputs for one aircraft. Missing fields keep catalog behavior.
 
 const Parts := preload("res://catalog/Catalog.gd")
-const LIMITS := {"grams": [250, 1800], "milliohm": [3, 100], "charge": [10, 100]}
+const LIMITS := {"grams": [100, 2500], "milliohm": [3, 250], "charge": [10, 100]}
 
 
 static func normalize(raw: Variant) -> Dictionary:
@@ -30,7 +30,7 @@ static func spec(aircraft: Dictionary) -> Dictionary:
 		# body moments. Keep the same per-axis bounds as KilnCore::configure.
 		var scale: float = data.grams / result.grams
 		var inertia: Vector3 = result.inertia * scale
-		result.inertia = inertia.clampf(0.0002, 0.025)
+		result.inertia = inertia.clampf(0.00005, 0.05)
 		result.grams = float(data.grams)
 		result.mass_kg = data.grams * 0.001
 	if data.has("milliohm"):

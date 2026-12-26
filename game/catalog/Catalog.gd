@@ -60,9 +60,10 @@ static func _clearance(frame: Dictionary, prop: Dictionary) -> Vector2:
 	# Adjacent rotor discs and the closest front post in the prop plane.
 	# Keep post centers and radii in sync with Quad._chassis. All units mm.
 	var arm: float = frame.wheelbase_m * 1000.0 / sqrt(8.0)
+	var micro: bool = frame.wheelbase_m < 0.170
 	var compact: bool = frame.wheelbase_m < 0.220
-	var post := Vector2(11.7, 55.0) if compact else Vector2(12.25, 56.4)
-	var post_radius := 1.62 if compact else 2.09
+	var post := Vector2(8.5, 34.0) if micro else (Vector2(11.7, 55.0) if compact else Vector2(12.25, 56.4))
+	var post_radius := 1.25 if micro else (1.62 if compact else 2.09)
 	var radius: float = prop.prop_inches * 12.7
 	return Vector2(2.0 * (arm - radius), Vector2(arm, arm).distance_to(post) - post_radius - radius)
 
@@ -77,12 +78,17 @@ static func clearance(selection: Dictionary) -> Dictionary:
 
 static func _prop_fits(frame: Dictionary, prop: Dictionary) -> bool:
 	var gap := _clearance(frame, prop)
-	return prop.prop_inches <= frame.max_prop and gap.x > 0 and gap.y > 0
+	var min_prop := 4.5 if frame.max_prop >= 5.0 else 2.5
+	return prop.prop_inches >= min_prop and prop.prop_inches <= frame.max_prop and gap.x > 0 and gap.y > 0
 
 
 static func _board_fits(frame: Dictionary, board: Dictionary) -> bool:
 	# Dual-pattern frames accept mixed boards via an adapter.
 	return not frame.has("mount_mm") or frame.mount_mm == board.mount_mm
+
+
+static func _motor_fits(frame: Dictionary, motor: Dictionary) -> bool:
+	return float(frame.get("motor_mount_mm", 16.0)) == float(motor.get("motor_mount_mm", 16.0))
 
 
 static func change(selection: Dictionary, slot: String, id: String, preferred_hd := "") -> Dictionary:
@@ -106,21 +112,73 @@ static func change(selection: Dictionary, slot: String, id: String, preferred_hd
 	# Only an explicit edit can adapt its dependents. Do not repair unrelated
 	# conflicts while loading, comparing or changing an independent part.
 	if slot == "frame":
-		if not _prop_fits(entry, _lookup("prop", result.prop)):
-			result.prop = "tri5038" if entry.max_prop < 5.1 else "tri43"
-		if not _board_fits(entry, _lookup("fc", result.fc)):
-			result.fc = "f7_mini"
-		if not _board_fits(entry, _lookup("esc", result.esc)):
-			result.esc = "mini52"
+		if entry.max_prop <= 3.5:
+			if not _prop_fits(entry, _lookup("prop", result.prop)):
+				result.prop = "tri3028"
+			if _lookup("motor", result.motor).kv < 3000.0:
+				result.motor = "m3800"
+			if _lookup("battery", result.battery).cells > 4:
+				result.battery = "p4s750"
+			if not _board_fits(entry, _lookup("fc", result.fc)):
+				result.fc = "f7_mini"
+			if not _board_fits(entry, _lookup("esc", result.esc)):
+				result.esc = "mini45"
+		else:
+			if not _prop_fits(entry, _lookup("prop", result.prop)):
+				result.prop = "tri5038" if entry.max_prop < 5.1 else "tri43"
+			if _lookup("motor", result.motor).kv >= 3000.0:
+				result.motor = "m2550" if _lookup("battery", result.battery).cells == 4 else "m1850"
+			if not _board_fits(entry, _lookup("fc", result.fc)):
+				result.fc = "f7_mini"
+			if not _board_fits(entry, _lookup("esc", result.esc)):
+				result.esc = "mini52"
 	if slot == "prop" and not _prop_fits(_lookup("frame", result.frame), entry):
-		result.frame = "brace235" if entry.prop_inches > 5.1 else "yard225"
+		if entry.prop_inches <= 3.5:
+			result.frame = "micro140"
+			if not _board_fits(_lookup("frame", result.frame), _lookup("fc", result.fc)):
+				result.fc = "f7_mini"
+			if not _board_fits(_lookup("frame", result.frame), _lookup("esc", result.esc)):
+				result.esc = "mini45"
+			if _lookup("motor", result.motor).kv < 3000.0:
+				result.motor = "m3800"
+			if _lookup("battery", result.battery).cells > 4:
+				result.battery = "p4s750"
+		elif entry.prop_inches > 5.2:
+			result.frame = "cruiser308"
+			if _lookup("motor", result.motor).kv > 1600.0:
+				result.motor = "m1300"
+		else:
+			result.frame = "brace235" if entry.prop_inches > 5.1 else "yard225"
+			if _lookup("motor", result.motor).kv >= 3000.0:
+				result.motor = "m2550" if _lookup("battery", result.battery).cells == 4 else "m1850"
+	if slot == "motor" and not _motor_fits(_lookup("frame", result.frame), entry):
+		if float(entry.get("motor_mount_mm", 16.0)) == 12.0:
+			result.frame = "micro140"
+			result.prop = "tri3028"
+			if not _board_fits(_lookup("frame", result.frame), _lookup("fc", result.fc)):
+				result.fc = "f7_mini"
+			if not _board_fits(_lookup("frame", result.frame), _lookup("esc", result.esc)):
+				result.esc = "mini45"
+			result.battery = "p4s750"
+		else:
+			result.frame = "light215"
+			if not _prop_fits(_lookup("frame", result.frame), _lookup("prop", result.prop)):
+				result.prop = "tri43"
 	if slot in ["esc", "fc"] and not _board_fits(_lookup("frame", result.frame), entry):
 		result.frame = "light215"
+		if not _prop_fits(_lookup("frame", result.frame), _lookup("prop", result.prop)):
+			result.prop = "tri43"
+		if _lookup("motor", result.motor).kv >= 3000.0:
+			result.motor = "m2550" if _lookup("battery", result.battery).cells == 4 else "m1850"
 	if slot in ["esc", "fc", "motor"] and entry.max_cells < _lookup("battery", result.battery).cells:
-		result.battery = "p4s1500"
+		result.battery = "p4s750" if _lookup("frame", result.frame).max_prop <= 3.5 else "p4s1500"
 	if slot == "battery":
 		if entry.cells > _lookup("motor", result.motor).max_cells:
 			result.motor = "m1850"
+			if not _motor_fits(_lookup("frame", result.frame), _lookup("motor", result.motor)):
+				result.frame = "light215"
+				if not _prop_fits(_lookup("frame", result.frame), _lookup("prop", result.prop)):
+					result.prop = "tri43"
 		if entry.cells > _lookup("esc", result.esc).max_cells:
 			result.esc = "mini52"
 	return result
@@ -184,6 +242,9 @@ static func spec(selection: Dictionary) -> Dictionary:
 		if not _board_fits(p.frame, p[slot]):
 			compatible = false
 			warnings.append("%s needs a %.0f mm mount on this frame." % [label(slot), p.frame.mount_mm])
+	if not _motor_fits(p.frame, p.motor):
+		compatible = false
+		warnings.append("Motor mount pattern does not fit this frame.")
 	for slot in ["motor", "esc", "fc"]:
 		if p[slot].max_cells < p.battery.cells:
 			compatible = false

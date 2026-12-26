@@ -265,7 +265,7 @@ func damaged_rows() -> void:
 			0: row.match_data = {"grams":"700", "charge":85, "milliohm":2}
 			1: row.match_data = {"grams":777, "charge":false, "milliohm":27.5}
 			2: row.match_data = [1,2]
-			3: row.match_data = {"grams":1801, "charge":10, "milliohm":100, "junk":93}
+			3: row.match_data = {"grams":2501, "charge":10, "milliohm":100, "junk":93}
 	var path := "user://mixed.json"
 	var before := JSON.stringify(data,"\t")
 	put(path, before)

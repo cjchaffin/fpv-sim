@@ -27,11 +27,11 @@ func verify_components(ids: Dictionary) -> void:
 	check((moment / weight - spec.cg).length() < 1e-6, "centre of mass")
 	check(spec.motor_positions.size() == 4, "motor count")
 	check(absf(spec.motor_positions[0].distance_to(spec.motor_positions[3]) - spec.wheelbase_m) < 1e-6, "motor square")
-	check(spec.rotor_inertia > 1e-6 and spec.rotor_inertia < 2e-5, "rotor moment in range")
-	check(spec.mass_kg > 0.25 and spec.mass_kg < 1.8, "host mass bounds")
+	check(spec.rotor_inertia > 1e-7 and spec.rotor_inertia < 6e-5, "rotor moment in range")
+	check(spec.mass_kg > 0.10 and spec.mass_kg < 2.5, "host mass bounds")
 	check(spec.xing_5140_fit == (ids.motor == "xing2" and ids.prop == "p5140"), "bench fit gated by exact pairing")
 	for axis in range(3):
-		check(spec.inertia[axis] > 0.0002 and spec.inertia[axis] < 0.025, "inertia bounds")
+		check(spec.inertia[axis] > 0.00005 and spec.inertia[axis] < 0.05, "inertia bounds")
 		check(spec.drag_area[axis] > 0.001 and spec.drag_area[axis] < 0.2, "effective area bounds")
 		check(spec.inertia[axis] <= spec.inertia[(axis+1)%3]+spec.inertia[(axis+2)%3], "inertia triangle inequality")
 

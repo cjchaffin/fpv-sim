@@ -6,6 +6,7 @@ const BODY=preload("res://fonts/Barlow-Medium.ttf")
 const BOLD=preload("res://fonts/Barlow-SemiBold.ttf")
 const MONO=preload("res://fonts/IBMPlexMono-Medium.ttf")
 const Parts=preload("res://catalog/Catalog.gd")
+const Fleet=preload("res://catalog/Fleet.gd")
 const WHITE=Color("fffaf6")
 const MUTED=Color("e4dbd6")
 const LIME=Color("fff1dd")
@@ -197,7 +198,7 @@ func home():
 		if hover:tile(xx,flybot,107,2,LIME)
 		if i>0:line(xx-26,flybot+25,xx-26,flybot+90)
 		match i:
-			0:metric(xx,flybot+34,"AIRCRAFT",a.name,"%d g    /    %.1f″ props    /    %d KV"%[roundi(spec.grams),spec.prop_inches,spec.kv],width-14)
+			0:metric(xx,flybot+34,Fleet.badge(Fleet.detect_class(spec)),a.name,"%d g    /    %.1f″ props    /    %d KV"%[roundi(spec.grams),spec.prop_inches,spec.kv],width-14)
 			1:metric(xx,flybot+34,"FLIGHT PACK","%dS   %d mAh"%[spec.cells,spec.capacity_mah],"%s    /    %d° camera"%["HD" if spec.hd else "Analog",a.tilt],width-14)
 			2:metric(xx,flybot+34,"INPUT",("USB radio" if sim.radio_active else "Radio offline") if g.input=="radio" else "Keyboard","Open radio setup" if not sim.radio_active else str(sim.rx.name),width-14)
 			3:
@@ -237,7 +238,13 @@ func bench():
 	button(65+width-145,h-87,145,42,"browse","Browse   /   P")
 	var x=width+132
 	var ww=w-x-65
-	marker(x,127,"FIVE-INCH FREESTYLE    /    "+("HD" if s.hd else "ANALOG"))
+	var active_class=Fleet.detect_class(s)
+	marker(x,127,Fleet.badge(active_class)+"    /    "+("HD" if s.hd else "ANALOG"))
+	var fy=218.
+	var fw=(ww-24.)/4.
+	for ci in Fleet.ORDER.size():
+		var cid=Fleet.ORDER[ci]
+		button(x+ci*(fw+8.),fy,fw,36,"fleet/"+cid,Fleet.short_label(cid),cid==active_class,not sim.saves.allow_write and sim.saves.find_class(cid)<0)
 	label("%d g"%roundi(s.grams),x,194,69,WHITE,HEAD)
 	var source="PILOT MASS" if a.get("match_data",{}).has("grams") else "ALL-UP WEIGHT"
 	label(source,x+222,185,15,LIME if source=="PILOT MASS" else MUTED,MONO)

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGINE = "Godot_v4.8-stable_win64"
 CATALOG = ("catalog/Catalog.gd", "catalog/PartsData.gd")
 MATCH = CATALOG + ("aircraft/Match.gd",)
-HANGAR = MATCH + ("Profiles.gd", "aircraft/ModesView.gd", "catalog/Kit.gd")
+HANGAR = MATCH + ("Profiles.gd", "aircraft/ModesView.gd", "catalog/Kit.gd", "catalog/Fleet.gd")
 FONTS = ("fonts/Barlow-Medium.ttf", "fonts/Barlow-SemiBold.ttf", "fonts/IBMPlexMono-Medium.ttf")
 DLLS = ("kiln.dll", "bf_flight.dll")
 # Some successful summaries end in "0 failed". Godot can also exit zero

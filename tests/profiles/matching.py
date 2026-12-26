@@ -19,7 +19,7 @@ def exercise(work, scratch):
     game = scratch / "game"
     game.mkdir()
     for name in ("Profiles.gd", "aircraft/Match.gd", "aircraft/ModesView.gd",
-                 "catalog/Catalog.gd", "catalog/PartsData.gd", "catalog/Kit.gd"):
+                 "catalog/Catalog.gd", "catalog/PartsData.gd", "catalog/Kit.gd", "catalog/Fleet.gd"):
         target = game / name
         target.parent.mkdir(exist_ok=True)
         shutil.copy2(ROOT / "game" / name, target)

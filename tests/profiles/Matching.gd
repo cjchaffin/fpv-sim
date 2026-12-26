@@ -71,7 +71,7 @@ func assembly() -> void:
 				reference.grams = float(grams)
 				reference.mass_kg = grams * 0.001
 				for axis in 3:
-					reference.inertia[axis] = clampf(base.inertia[axis] * grams / base.grams, 0.0002, 0.025)
+					reference.inertia[axis] = clampf(base.inertia[axis] * grams / base.grams, 0.00005, 0.05)
 				expect(changed.inertia.is_equal_approx(reference.inertia), "body moments " + item.id)
 				# Compare every other field, including rotor inertia, CG, drag and compatibility.
 				reference.inertia = changed.inertia
