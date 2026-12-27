@@ -76,6 +76,7 @@ const AUX_CHOICES := [1, 0, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10,
 	11, -11, 12, -12, 13, -13, 14, -14, 15, -15, 16, -16]
 var arm_binding := AUTO_AUX
 var mode_binding := AUTO_AUX
+var turtle_binding: int = 0
 var loss_count := 0
 var last_loss := ""
 var stale_packets := 0
@@ -197,28 +198,49 @@ static func aux_label(binding: int, arm: bool) -> String:
 	return "AUX%d / CH%d%s" % [ch - 4, ch, suffix]
 
 
+static func turtle_label(binding: int) -> String:
+	return "Key U" if binding == 0 else aux_label(binding, false)
+
+
 func cycle_binding(arm: bool, direction: int) -> int:
 	var pos := AUX_CHOICES.find(arm_binding if arm else mode_binding)
 	var taken := aux_channel(mode_binding if arm else arm_binding, not arm)
 	for i in AUX_CHOICES.size():
 		pos = posmod(pos + direction, AUX_CHOICES.size())
 		var choice: int = AUX_CHOICES[pos]
-		if choice == 0 or aux_channel(choice, arm) != taken:
+		if choice == 0 or aux_channel(choice, arm) not in [taken, absi(turtle_binding)]:
 			return choice
 	return AUTO_AUX
 
 
-func set_bindings(arm: int, flight_mode: int) -> bool:
+func next_turtle_binding(direction: int) -> int:
+	var pos := AUX_CHOICES.find(turtle_binding)
+	var arm := aux_channel(arm_binding, true)
+	var mode_ch := aux_channel(mode_binding, false)
+	for i in AUX_CHOICES.size():
+		pos = posmod(pos + direction, AUX_CHOICES.size())
+		var choice: int = AUX_CHOICES[pos]
+		if choice == 0 or (choice != AUTO_AUX and absi(choice) not in [arm, mode_ch]):
+			return choice
+	return 0
+
+
+func set_bindings(arm: int, flight_mode: int, turtle: int = 0) -> bool:
 	if arm not in AUX_CHOICES or flight_mode not in AUX_CHOICES:
 		return false
 	if arm != 0 and aux_channel(arm, true) == aux_channel(flight_mode, false):
 		return false
-	if arm != arm_binding or flight_mode != mode_binding:
+	if turtle not in AUX_CHOICES or turtle == AUTO_AUX:
+		return false
+	if turtle != 0 and absi(turtle) in [aux_channel(arm, true), aux_channel(flight_mode, false)]:
+		return false
+	if arm != arm_binding or flight_mode != mode_binding or turtle != turtle_binding:
 		loss_count += 1
 		if arm != arm_binding: _seen_arm = false
 		if flight_mode != mode_binding: _seen_mode = false
 		arm_binding = arm
 		mode_binding = flight_mode
+		turtle_binding = turtle
 		connected = false
 		_reset_channels()
 	return true
@@ -230,6 +252,11 @@ func arm_required() -> bool:
 
 func mode_required() -> bool:
 	return _seen_mode if mode_binding == AUTO_AUX else mode_binding != 0
+
+
+func turtle_required() -> bool:
+	return turtle_binding != 0
+
 
 ## Discovery / activation state (read-only for callers).
 var discovered_ip: String = ""
@@ -258,6 +285,8 @@ var axes: PackedFloat32Array = PackedFloat32Array()
 var sticks: Vector4 = Vector4.ZERO
 var arm_switch_on: bool = false
 var arm_switch_safe: bool = true
+var turtle_switch_on: bool = false
+var turtle_switch_safe: bool = true
 var aux_mode: int = 1000
 
 
@@ -610,6 +639,8 @@ func _reset_channels() -> void:
 	sticks = Vector4.ZERO
 	arm_switch_on = false
 	arm_switch_safe = true
+	turtle_switch_on = false
+	turtle_switch_safe = not turtle_required()
 	aux_mode = 1000
 	channel_count = 0
 
@@ -711,6 +742,10 @@ func has_aux_mode() -> bool:
 	return connected and mode_binding != 0 and channel_count >= aux_channel(mode_binding, false)
 
 
+func has_aux_turtle() -> bool:
+	return connected and turtle_required() and channel_count >= absi(turtle_binding)
+
+
 func aux_mode_us() -> int:
 	return aux_mode
 
@@ -739,6 +774,8 @@ func _expire(reason: String) -> void:
 	sticks = Vector4.ZERO
 	arm_switch_on = false
 	arm_switch_safe = true
+	turtle_switch_on = false
+	turtle_switch_safe = not turtle_required()
 	_rate_stamps.clear()
 	packet_rate_hz = 0.
 
@@ -773,8 +810,11 @@ func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	sticks = Vector4(roll, pitch, yaw, throttle)
 	var arm_ch := aux_channel(arm_binding, true)
 	var mode_ch := aux_channel(mode_binding, false)
+	var turtle_ch := absi(turtle_binding)
 	# Record losses even when a later frame in this poll restores the channel.
-	var missing := (arm_required() and channel_count < arm_ch) or (mode_required() and channel_count < mode_ch)
+	var missing := ((arm_required() and channel_count < arm_ch)
+			or (mode_required() and channel_count < mode_ch)
+			or channel_count < turtle_ch)
 	if missing and not _missing_aux:
 		_record_loss("Assigned switch missing · %d channels" % channel_count)
 	_missing_aux = missing
@@ -797,6 +837,13 @@ func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 			aux_mode = 1500
 	else:
 		aux_mode = 1000
+	if turtle_ch > 0 and channel_count >= turtle_ch:
+		var value := channels[turtle_ch - 1] * signi(turtle_binding)
+		turtle_switch_on = value >= ARM_ON_THRESHOLD
+		turtle_switch_safe = value <= ARM_SAFE_THRESHOLD
+	else:
+		turtle_switch_on = false
+		turtle_switch_safe = not turtle_required()
 	if tango: _observe_tango(now)
 	detected_protocol = str(parsed.get("protocol", ""))
 	if not ip.is_empty():
@@ -929,6 +976,8 @@ func snapshot() -> Dictionary:
 		"axes": axes,
 		"arm_on": arm_switch_on,
 		"arm_safe": arm_switch_safe,
+		"turtle_on": turtle_switch_on,
+		"turtle_safe": turtle_switch_safe,
 		"aux_mode": aux_mode,
 		"packet_count": packet_count,
 		"dropped_packets": dropped_packets,
