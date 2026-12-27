@@ -820,6 +820,10 @@ func _update_rate(now: int) -> void:
 	packet_rate_hz = float(_rate_stamps.size())
 
 
+func _queue_depth() -> int:
+	return _peer.get_available_packet_count()
+
+
 func poll(now_ms: int = -1) -> bool:
 	var now: int = Time.get_ticks_msec() if now_ms < 0 else now_ms
 	if not _listening:
@@ -836,7 +840,13 @@ func poll(now_ms: int = -1) -> bool:
 		_expire(_gap_reason(now - last_packet_ms))
 	_last_poll_ms = now
 	var drained: int = 0
-	while _peer.get_available_packet_count() > 0 and drained < MAX_DRAIN_PER_POLL:
+	# Keep the observation that stopped the drain. A second read after
+	# seeing zero can mistake the next fresh datagram for a backlog.
+	var remaining := 0
+	while true:
+		remaining = _queue_depth()
+		if remaining == 0 or drained >= MAX_DRAIN_PER_POLL:
+			break
 		var packet: PackedByteArray = _peer.get_packet()
 		var err: int = _peer.get_packet_error()
 		drained += 1
@@ -873,11 +883,11 @@ func poll(now_ms: int = -1) -> bool:
 			_invalid_since_good += 1
 			_last_bad_channel = int(parsed.get("bad_channel", 0))
 		dropped_packets += 1
-	_discard_queue = _peer.get_available_packet_count() > 0
+	_discard_queue = remaining > 0
 	_update_rate(now)
 	_service_activation(now)
 	if _discard_queue and connected:
-		_expire("Backlog · %d packets left after %d" % [_peer.get_available_packet_count(),drained])
+		_expire("Backlog · processed %d · queued %d" % [drained,remaining])
 	return is_active()
 
 

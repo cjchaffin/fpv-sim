@@ -5,6 +5,20 @@ extends SceneTree
 const Radio = preload("res://input/UdpJoystick.gd")
 const LOCAL := "127.0.0.1"
 const STEP_HZ := 93
+
+# Release a real loopback packet immediately after observing an empty queue.
+# This forces the boundary interleaving without relying on thread timing.
+class Arrival extends Radio:
+	var after_empty: Callable
+
+	func _queue_depth() -> int:
+		var depth := super._queue_depth()
+		if depth == 0 and after_empty.is_valid():
+			var callback := after_empty
+			after_empty = Callable()
+			callback.call()
+		return depth
+
 var failed := 0
 var rx := Radio.new()
 var tx := PacketPeerUDP.new()
@@ -125,12 +139,50 @@ func run_case(label: String, frames: int, accepted: int, dropped: int, losses: i
 	rx.stop()
 
 
+func send_late() -> void:
+	send(tx)
+	wait_queue(1)
+
+
+func queue_boundary(mode: String) -> void:
+	var listener := Arrival.new()
+	rx = listener
+	rx.auto_activate = false
+	check(rx.start_test_listener(mode), "boundary listener")
+	check(tx.set_dest_address(LOCAL, rx.bound_port) == OK,"boundary sender")
+	now = 1000
+	send_late()
+	check(poll_gate(), "initial frame")
+	for count in [0, 1, Radio.MAX_DRAIN_PER_POLL]:
+		for i in count: send(tx)
+		wait_queue(count)
+		var total := rx.packet_count
+		var stamp := rx.last_packet_ms
+		listener.after_empty = send_late
+		now += 10
+		check(poll_gate() and rx.loss_count == 0 and rx.last_loss.is_empty(), "late arrival after %d" % count)
+		check(rx.packet_count == total + count and rx.last_packet_ms == (stamp if count == 0 else now), "no early consumption")
+		now += 5
+		check(poll_gate() and rx.packet_count == total + count + 1 and rx.dropped_packets == 0, "next poll accepts late packet")
+	for i in Radio.MAX_DRAIN_PER_POLL + 1: send(tx)
+	wait_queue(Radio.MAX_DRAIN_PER_POLL + 1)
+	now += 11
+	check(not poll_gate() and rx.failsafe and rx.loss_count == 1 and rx.last_loss.contains("Backlog"), "real backlog freezes")
+	now += 11
+	check(not poll_gate() and rx.stale_packets == 1, "discard stale remainder")
+	now += 11
+	send_late()
+	check(poll_gate() and rx.loss_count == 1, "fresh packet after real backlog")
+	rx.stop()
+
+
 func _init() -> void:
 	if tx.bind(0, LOCAL) != OK or alternate.bind(0, "127.0.0.2") != OK:
 		printerr("Cannot bind loopback peers")
 		quit(1)
 		return
 	for mode in ["auto", "tbs"]:
+		queue_boundary(mode)
 		rx.mode = mode
 		run_case("silence", 23, 0, 0, 0, true)
 		run_case("silence", 24, 0, 0, 1, false)
