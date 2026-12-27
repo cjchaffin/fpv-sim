@@ -4,6 +4,8 @@ root=$PWD
 cd "$1"
 mkdir project out
 cp "$root"/tests/ios/app/* project/
+# Godot disables Vulkan and Metal in Simulator. Keep device defaults in source.
+sed -i '' 's/="mobile"/="gl_compatibility"/g' project/project.godot
 url=https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable
 fetch(){
     curl -fsSL --retry 3 "$url$1" -o "$2"
@@ -39,8 +41,12 @@ unzip -jo templates.zip templates/ios.zip
 echo "custom_template/release=\"$PWD/ios.zip\"" >> project/export_presets.cfg
 "$editor" --headless --path project --export-release iOS "$PWD/out/Kiln.ipa"
 cd out
+source "$root/tests/ios/engine.sh"
 xcodebuild -project Kiln.xcodeproj -target Kiln -configuration Release -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/bin" > build.log 2>&1 || {
-    tail -50 build.log
+    inspect bin/libgodot.a || true
+    grep -E "error:|undefined|Undefined" build.log | tail -20 || true
+    tail -20 build.log
     exit 1
 }
+inspect bin/libgodot.a
 ls bin/Kiln.app

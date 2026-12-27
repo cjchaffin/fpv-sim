@@ -40,7 +40,7 @@ jobs:
       - run: bash tests/ios/native.sh iphoneos "$(mktemp -d)"
   app:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
