@@ -22,7 +22,8 @@ xcrun vtool -show-build "$binary" | grep -E "platform[[:space:]]+$platform$"
 xcrun nm "$binary" > "$stage/nm"
 grep ' T _kiln_init$' "$stage/nm"
 grep ' T _bf_step$' "$stage/nm"
-if grep -E '(_bind$|_listen$|_socket$|_connect$|_lws_|_dyad_)' "$stage/nm"; then exit 3; fi
+# Match the complete POSIX symbol, never Godot classdb_get_method_bind.
+if grep -E '[[:space:]](_bind$|_listen$|_socket$|_connect$|_lws_|_dyad_)' "$stage/nm"; then exit 3; fi
 xcrun size -m "$binary" | grep __pg_registry
 summary "Linked ARM64 native flight extension for $platform."
 

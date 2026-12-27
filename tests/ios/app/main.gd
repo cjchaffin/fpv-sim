@@ -140,6 +140,12 @@ func _process(_delta):
 		return
 	credit += span if demo else mini(span,100000)
 	var ticks := mini(100, int(credit / 1000))
+	if demo:
+		# Split batches at synthetic input edges, regardless of frame duration.
+		for boundary in [400,600,900,1600]:
+			if elapsed < boundary:
+				ticks = mini(ticks,boundary-elapsed)
+				break
 	credit -= ticks * 1000
 	if ticks < 1:
 		return
