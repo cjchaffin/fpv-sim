@@ -45,7 +45,7 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
 
 ---
 
-## Release 1.5.1 — Flight, Race & UX Polish · Pilot testing
+## Release 1.5.1 — Flight, Race & UX Polish · Included in 1.6
 
 - **Solid Race Gates:** Physical collision hitboxes on race gate posts, crossbars and flag poles.
 - **Clearer Race Cues:** Directional entry cues on gates, sharp-turn next-gate cues, cleared-gate dimming with a start/finish lap reset, inside-apex flags, and removal of the double split-S gate.
@@ -56,16 +56,16 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
 
 ---
 
-## Release 1.6 — Platform preparation · Windows preview
+## Release 1.6.0 — Turtle Mode and platform preparation · Windows release
 
-The [Windows preview](Release-1.6.md) separates input, storage and controller loading from the shared flight loop. Preview 2 adds in-app Tango II Wi-Fi throttle calibration. Gate C returned 12 exact traces from macOS ARM64 and the iOS Simulator using the original closed-loop harness. Next, verify the shared controller session on Apple and measure a signed device separately. Rendering, touch and sustained performance remain open for the [iOS feasibility prototype](#ios-flight-feasibility).
+The [Windows release](Release-1.6.md) adds Turtle Mode, in-app Tango II throttle calibration and Wi-Fi recovery. It separates input, storage and controller loading from the shared flight loop. Gate C returned 12 exact traces from macOS ARM64 and the iOS Simulator using the original closed-loop harness. The [iOS prototype](#ios-flight-feasibility) now targets an interactive K5 flight in the Simulator. Check the shared controller session on each new baseline and measure a signed device separately.
 
-### First sprint
+### Regression checks
 
 1. Freeze the 1.5.1 K5 reference and its three closed-loop replay cases. Repeat each in a fresh process and retain the existing comparison criteria.
 2. Start with controller loading. Keep the Win64 DLL path working and test the same lifecycle with a statically linked test provider. Preserve the 1 kHz step, reset behavior and failure reporting. Inventory input and profile dependencies in parallel.
 3. Compare two runs per case on each Apple target. Report the first divergent tick and signal for any mismatch. Track physical device evidence separately.
-4. Verify a Windows preview against the reference, save and restart tests, radio recovery and Northbank frame times. Keep 1.5.1 available for comparison. The first Apple scene targets K5 launch, flight, disarm and reset with synthetic input.
+4. Verify the Windows package against the reference, save and restart tests, radio recovery and Northbank frame times. Keep 1.5.1 available for comparison. The first Apple scene targets K5 launch, flight, disarm and reset with touch and synthetic input.
 
 ### Optional community flight tracer
 

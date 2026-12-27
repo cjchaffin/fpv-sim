@@ -1,12 +1,16 @@
 # FPV Sim · build ledger
 
-## Current playable · Kiln FPV 1.0.0
+## Current playable · Kiln FPV 1.6.0
 
 Press **G** in the hangar to watch a stock line, then use **←** and **→** to jump between cues or hold **Shift** with an arrow to step a tenth of a second. Press **J** during a flight to review, retry or follow your own ghost. If Kiln asks about unsaved changes when you quit, **Esc** keeps the session open.
 
 [First flight lesson](../docs/First-Flight.md) · [Handling checks](../docs/Handling-Release.md) · [Live recording](../docs/Live-Recording.md) · [Practice guide](../docs/Practice.md) · [Earlier 0.9.0 game](Play/0.9.0/Kiln.exe)
 
-**Local installation only** · [Run Win64](Play/1.0.0/Kiln.exe) · [Pilot card](Play/1.0.0/Flight%20card.txt) · [Checksums](Play/1.0.0/Checksums.sha256)
+**Local installation only** · [Run Win64](Play/1.6.0/Kiln.exe) · [Pilot card](Play/1.6.0/Flight%20card.txt) · [Checksums](Play/1.6.0/Checksums.sha256)
+
+### 2026-12-27 04:09 UTC · 1.6.0 · Windows release
+
+The [Windows release](../docs/Release-1.6.md) carries forward Preview 5 with the final version label. It includes the open-prop fleet, racing, wind, Wi-Fi input, Tango II throttle calibration and Turtle Mode. See the [radio guide](../docs/Radio.md) for the separate Arm and Turtle switch sequence. The [iOS prototype](../docs/Roadmap-1.5.md#ios-flight-feasibility) is a separate milestone.
 
 ### 2026-12-26 17:10 UTC · 1.0.0 · Release installed and checked
 
