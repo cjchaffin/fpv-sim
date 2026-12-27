@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/apple-gates.yml'
       - 'tests/ios/**'
+      - 'game/input/**'
+      - 'tests/input/**'
       - 'firmware/**'
       - 'src/**'
       - 'tests/flight/**'
@@ -16,7 +18,7 @@ permissions:
 jobs:
   parity:
     name: Gates A-D / ${{ matrix.sdk }}
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -29,7 +31,7 @@ jobs:
       - name: Build and replay on ARM64
         run: bash tests/ios/ci.sh "${{ matrix.sdk }}"
   device:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -37,7 +39,7 @@ jobs:
           persist-credentials: false
       - run: bash tests/ios/native.sh iphoneos "$(mktemp -d)"
   app:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -45,3 +47,11 @@ jobs:
           persist-credentials: false
       - run: bash tests/ios/native.sh iphonesimulator "$RUNNER_TEMP"
       - run: bash tests/ios/export.sh "$RUNNER_TEMP"
+
+      - run: bash tests/ios/demo.sh "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Simulator-evidence
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 7

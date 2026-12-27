@@ -12,12 +12,23 @@ fetch(){
 fetch _macos.arm64.zip editor.zip dfeed8673bc0795672fd895cec7ec0b0a7fe11185b1bff75cfe9883af6f1868a
 unzip -q editor.zip
 editor="$PWD/Godot.app/Contents/MacOS/Godot"
-touch _sc_
+touch Godot.app/Contents/MacOS/_sc_ _sc_
+export HOME="$PWD/home"
+mkdir -p "$HOME"
+cp "$root/tests/ios/Gestures.gd" .
+"$editor" --headless --path project --script "$PWD/Gestures.gd"
+mkdir radio
+cp -R "$root/game/" radio/
+echo config_version=5 > radio/project.godot
+cp "$root/tests/input/UdpInputCheck.gd" radio/
+"$editor" --headless --path radio --script UdpInputCheck.gd
 "$editor" --headless --path project --import
 fetch _export_templates.tpz templates.zip b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78
 unzip -Z1 templates.zip | grep -Ei 'ios|apple'
-mkdir -p editor_data/export_templates/4.8.stable
-unzip -jo templates.zip 'templates/*ios*.zip' -d editor_data/export_templates/4.8.stable
+templates="$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
+mkdir -p "$templates" editor_data/export_templates/4.8.stable
+unzip -jo templates.zip 'templates/*ios*.zip' -d "$templates"
+cp "$templates"/* editor_data/export_templates/4.8.stable/
 "$editor" --headless --path project --export-release iOS "$PWD/out/Kiln.ipa"
 cd out
 xcodebuild -project Kiln.xcodeproj -target Kiln -configuration Release -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/bin" > build.log 2>&1 || {

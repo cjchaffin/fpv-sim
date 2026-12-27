@@ -1,0 +1,67 @@
+#!/bin/bash
+set -euo pipefail
+cd "$1"
+udid=$(cat udid)
+app="$PWD/out/bin/Kiln.app"
+id=org.kiln.practice
+fw="$app/Frameworks/Pilot.framework"
+mkdir -p "$fw" evidence
+cp iphonesimulator "$fw/Pilot"
+cat > "$fw/Info.plist" <<'PLIST'
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>org.kiln.practice.pilot</string>
+<key>CFBundleExecutable</key><string>Pilot</string>
+<key>CFBundlePackageType</key><string>FMWK</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+</dict></plist>
+PLIST
+# Local Simulator ad hoc signatures only. No identity, provisioning or device.
+codesign --force --sign - "$fw"
+codesign --force --sign - "$app"
+sim(){ xcrun simctl "$@"; }
+sim install "$udid" "$app"
+data=$(sim get_app_container "$udid" "$id" data)
+trap 'tail -60 "$PWD"/app*.txt || true' EXIT
+wait_for(){
+    for _ in {1..90}; do
+        file=$(find "$data" -name "$1.json" -size +0c | head -1)
+        if [[ -n "$file" ]]; then
+            cp "$file" "evidence/$2.json"
+            cat "$file"
+            return
+        fi
+        sleep 1
+    done
+    sim io "$udid" screenshot evidence/failure.png
+    exit 1
+}
+SIMCTL_CHILD_KILN_DEMO=1 sim launch --stdout="$PWD/app.txt" --stderr="$PWD/app-error.txt" "$udid" "$id"
+wait_for start first
+wait_for flight flight
+sleep 1
+sim io "$udid" screenshot evidence/k5.png
+sim launch "$udid" com.apple.Preferences
+wait_for suspended suspended
+sim launch "$udid" "$id"
+wait_for resumed resumed
+sim terminate "$udid" "$id"
+sim launch "$udid" "$id"
+sleep 6
+wait_for start second
+python3 - <<'PY'
+import json
+def read(key):
+    with open("evidence/" + key + ".json") as f:
+        data = json.load(f)
+    assert data["ok"]
+    return data
+assert read("first")["launch"] == 1
+f = read("flight")
+assert f["ticks"] >= 1600 and f["peak"] > 1 and f["armed"]
+for key in ("suspended","resumed","second"):
+    d = read(key)
+    assert d["paused"] and not d["armed"]
+assert read("second")["launch"] == 2
+print("PASS Simulator K5 flight, suspension, resume and cold load")
+PY
