@@ -4,7 +4,7 @@ mkdir -p "$fw"
 cp "$sdk" "$fw/Pilot"
 cat > "$fw/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>org.kiln.practice.pilot</string>
+<key>CFBundleIdentifier</key><string>org.kiln.practice.northbank.pilot</string>
 <key>CFBundleExecutable</key><string>Pilot</string>
 <key>CFBundlePackageType</key><string>FMWK</string>
 <key>CFBundleVersion</key><string>1</string>

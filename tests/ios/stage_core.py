@@ -1,8 +1,9 @@
 """Fetch the six pinned public trees into a disposable Apple build directory."""
 from pathlib import Path
 import re
-import subprocess
 import sys
+
+from pinned import fetch, git
 
 stage = Path(sys.argv[1]).resolve(strict=True)
 sdk = sys.argv[2]
@@ -12,26 +13,6 @@ modules = dict(re.findall(r"'(\w+)' = '([0-9a-f]{40})'", pins))
 modules["."] = re.search(r"\$pin = '([0-9a-f]{40})'", pins)[1]
 if len(modules) != 6:
     raise SystemExit("Review firmware pins")
-
-
-def git(folder, *args):
-    return subprocess.check_output(["git", "--no-optional-locks", "-C", str(folder),
-                                    *args], text=True).strip()
-
-
-def fetch(folder, url, pin):
-    if not re.fullmatch(r"https://github.com/[\w-]+/[\w-]+\.git", url):
-        raise SystemExit("Unexpected module URL")
-    folder.mkdir(parents=True, exist_ok=True)
-    if any(folder.iterdir()):
-        raise SystemExit("Need a fresh source directory")
-    git(folder, "init", "-q")
-    git(folder, "remote", "add", "origin", url)
-    git(folder, "fetch", "--quiet", "--no-tags", "--depth=1", "origin", pin)
-    git(folder, "checkout", "--quiet", "--detach", "FETCH_HEAD")
-    if git(folder, "rev-parse", "HEAD") != pin:
-        raise SystemExit("Wrong revision for " + folder.name)
-    print(folder.name, pin, flush=True)
 
 
 if sdk not in ("macosx", "iphonesimulator", "iphoneos") or root in (stage, *stage.parents):

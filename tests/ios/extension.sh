@@ -1,8 +1,6 @@
 # Sourced after an independent SDK-specific firmware build.
 cpp="$stage/cpp"
-git init -q "$cpp"
-git -C "$cpp" fetch -q --depth=1 https://github.com/godotengine/godot-cpp.git 7d69bf214ce5f4bd2a75ce9047f606bdd536e679
-git -C "$cpp" checkout -q FETCH_HEAD
+python3 -B "$src/pinned.py" "$cpp" https://github.com/godotengine/godot-cpp.git 7d69bf214ce5f4bd2a75ce9047f606bdd536e679
 echo '{"enabled_classes":["RefCounted","OS"]}' > "$stage/profile.json"
 sim=no
 if [[ $sdk = iphonesimulator ]]; then
@@ -15,7 +13,7 @@ fi
     exit 1
 }
 binary="$APP_STAGE/$sdk"
-cxx -DIOS_ENABLED -DUNIX_ENABLED -DTHREADS_ENABLED -DBF_STATIC -I"$PWD" -I"$cpp/include" -I"$cpp/gen/include" -I"$cpp/gdextension" \
+cxx -DIOS_ENABLED -DUNIX_ENABLED -DTHREADS_ENABLED -DBF_STATIC -I"$PWD" -I"$PWD/src" -I"$cpp/include" -I"$cpp/gen/include" -I"$cpp/gdextension" \
     -dynamiclib -Wl,-install_name,@rpath/Pilot.framework/Pilot -Wl,-no_adhoc_codesign \
     "$src/Pilot.cpp" "$stage/bridge.o" "$cpp"/bin/*.a -Xlinker -force_load -Xlinker "$lib" -o "$binary"
 xcrun vtool -show-build "$binary" | grep -E "platform[[:space:]]+$platform$"

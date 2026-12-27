@@ -6,7 +6,7 @@ sdk=${2:-iphonesimulator}
 cd "$1"
 mkdir project out
 cp "$root"/tests/ios/app/* project/
-cp "$root/game/input/UdpJoystick.gd" project/
+cp "$root/game/input/UdpJoystick.gd" "$root/game/site/Boundary.gd" "$root/game/fonts/BarlowCondensed-Bold.ttf" project/
 # Godot disables Vulkan and Metal in Simulator. Keep device defaults in source.
 if [[ $sdk = iphonesimulator ]]; then
     sed -i '' 's/="mobile"/="gl_compatibility"/g' project/project.godot
@@ -22,6 +22,21 @@ editor="$PWD/Godot.app/Contents/MacOS/Godot"
 touch _sc_
 export HOME="$PWD/home"
 mkdir -p "$HOME"
+# The private handoff uses the pre-exported device project and skips this
+# entire editor step. Full source checkouts may supply the verified bake.
+assets=${KILN_NORTHBANK_ASSETS:-}
+if [[ -z "$assets" ]]; then
+    assets="$PWD/northbank"
+    mkdir "$assets"
+    "$PWD/env/bin/python" -m pip install 'numpy>=1.26,<3'
+    python3 -B "$root/tools/site/generate.py" "$assets/Northbank.site"
+    xcrun --sdk macosx clang++ -std=c++17 -O2 -ffp-contract=off "$root/tools/site/Skylight.cpp" -o "$assets/skylight"
+    "$assets/skylight" "$assets/Northbank.site" "$assets/Northbank-light.site"
+    xcrun --sdk macosx clang++ -std=c++17 -O2 -ffp-contract=off "$root/tools/ios/sun.cpp" -o "$assets/sun"
+    "$editor" --headless --path "$assets" --script "$root/tools/ios/textures.gd" -- "$root" "$assets"
+    "$PWD/env/bin/python" -B "$root/tools/ios/northbank.py" "$assets" "$assets/sun"
+fi
+cp "$assets/Northbank.nbk" "$assets/NorthbankBuild.gd" project/
 if [[ $sdk = iphonesimulator ]]; then
     cp "$root/tests/ios/Gestures.gd" .
     "$editor" --headless --path project --script "$PWD/Gestures.gd"
@@ -47,22 +62,6 @@ unzip -Z1 templates.zip | grep -Ei 'ios|apple'
 unzip -jo templates.zip templates/ios.zip
 echo "custom_template/release=\"$PWD/ios.zip\"" >> project/export_presets.cfg
 "$editor" --headless --path project --export-release iOS "$PWD/out/Kiln.ipa"
-cd out
-plist=$(find Kiln -name '*Info.plist' -type f | head -1)
-test -f "$plist"
-/usr/libexec/PlistBuddy -c 'Add :NSLocalNetworkUsageDescription string Kiln connects to your selected Wi-Fi transmitter for local flight controls.' "$plist" || \
-    /usr/libexec/PlistBuddy -c 'Set :NSLocalNetworkUsageDescription Kiln connects to your selected Wi-Fi transmitter for local flight controls.' "$plist"
-if [[ $sdk = iphonesimulator ]]; then source "$root/tests/ios/engine.sh"; fi
-xcodebuild -project Kiln.xcodeproj -target Kiln -configuration Release -sdk "$sdk" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/bin" > build.log 2>&1 || {
-    if [[ $sdk = iphonesimulator ]]; then inspect bin/libgodot.a || true; fi
-    grep -E "error:|undefined|Undefined" build.log | tail -20 || true
-    tail -20 build.log
-    exit 1
-}
-if [[ $sdk = iphonesimulator ]]; then
-    inspect bin/libgodot.a
-else
-    cd ..
-    app="$PWD/out/bin/Kiln.app"
-    source "$root/tests/ios/embed.sh"
-fi
+stage=$PWD
+cd "$root"
+bash tests/ios/xcode.sh "$stage" "$sdk"

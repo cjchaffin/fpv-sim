@@ -1,5 +1,15 @@
 extends Node3D
 
+const Boundary = preload("res://Boundary.gd")
+const CAMERA_LIFT := .095
+const LENS_RADIUS := .045
+const TILT := Quaternion(Vector3.RIGHT,deg_to_rad(12.))
+var site = preload("res://northbank.gd").new()
+var pads = preload("res://pads.gd").new()
+var quality = preload("res://quality.gd").new()
+var warning := ""
+var impact_until := 0
+var impact_speed := 0.
 var sticks = preload("res://sticks.gd").new()
 var camera := Camera3D.new()
 var hud := Control.new()
@@ -22,30 +32,10 @@ var pose := Vector3.ZERO
 
 func _ready():
 	add_child(camera)
-	camera.near = .025
 	camera.fov = 92
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	var sky := Environment.new()
-	sky.background_mode = Environment.BG_COLOR
-	sky.background_color = Color("78bbdc")
-	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.ambient_light_color = Color.WHITE
-	sky.ambient_light_energy = .72
-	camera.environment = sky
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48,-30,0)
-	add_child(sun)
-	box(Vector3(0,-.12,0), Vector3(500,.24,500), "47685a")
-	for i in range(-12,13):
-		box(Vector3(i*5,.002,0),Vector3(.036,.004,140),"94aa87")
-		box(Vector3(0,.002,i*5),Vector3(140,.004,.036),"94aa87")
-	for i in 8:
-		var z := -8.0 - i*9
-		var x := sin(i*.9)*4
-		for side in [-1,1]:
-			box(Vector3(x+side*2,2,z),Vector3(.24,4,.4),"ff693d")
-			box(Vector3(side*(13+i%3),3,z),Vector3(4,6,5),"385268")
-		box(Vector3(x,4,z),Vector3(4.25,.28,.42),"ffdf87")
+	camera.far = 2000.
+	add_child(site)
 	add_child(hud)
 	hud.draw.connect(draw_hud)
 	get_viewport().size_changed.connect(layout)
@@ -59,19 +49,30 @@ func _ready():
 		status = "Save failed"
 		return
 	var file := FileAccess.open("user://pilot.gdextension",FileAccess.WRITE)
-	file.store_string('[configuration]\nentry_symbol="kiln_init"\ncompatibility_minimum="4.8"\n[libraries]\nios.arm64="res://Pilot.dylib"\n')
+	if not file:
+		status = "Cannot initialize the controller"
+		return
+	file.store_string('[configuration]\nentry_symbol="kiln_init"\ncompatibility_minimum="4.8"\n[libraries]\nios.arm64="res://Pilot.dylib"\nwindows.x86_64="res://Pilot.dll"\n')
 	file.close()
 	if GDExtensionManager.load_extension("user://pilot.gdextension") != OK:
 		status = "Native controller unavailable"
 		return
 	pilot = ClassDB.instantiate("KilnPilot")
+	if not pilot or not site.build(pilot):
+		status = "Northbank unavailable   /   "+site.error
+		pilot = null
+		return
 	rx.setup()
 	hud.add_child(menu)
 	menu.setup(self)
 	menu.arrange(sticks.bounds)
+	hud.add_child(pads)
+	pads.setup(self)
+	menu.visibility_changed.connect(func(): pads.visible = menu.visible)
 	menu.hide()
-	initialized = true
 	restart()
+	if not initialized:
+		return
 	demo = OS.get_environment("KILN_DEMO") == "1"
 	if demo:
 		sticks.paused = false
@@ -101,20 +102,23 @@ func _exit_tree():
 		rx.disconnect_radio()
 	pilot = null
 
-func box(p: Vector3, size: Vector3, tint: String):
-	var node := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(tint)
-	shape.material = mat
-	node.mesh = shape
-	node.position = p
-	add_child(node)
+func change_pad(step: int):
+	if not initialized or not menu.visible or sticks.armed or not sticks.paused:
+		return
+	var index: int = wrapi(site.pad_index+step,0,site.meta.pads.size())
+	if site.select(pilot,index):
+		restart()
+		pads.refresh()
 
 func layout():
 	var rect := get_viewport().get_visible_rect()
 	hud.size = rect.size
+	quality.configure(get_viewport(),rect.size)
+	# Enclose all four near-plane corners in the clearance sphere, including
+	# the long edge in landscape. Keep the flown K5 field of view and tilt.
+	var aspect := rect.size.x / maxf(rect.size.y,1.)
+	var half_height := tan(deg_to_rad(camera.fov*.5))
+	camera.near = minf(.025,(LENS_RADIUS-.001)/sqrt(1.+half_height*half_height*(1.+aspect*aspect)))
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	var screen := Vector2(DisplayServer.screen_get_size())
 	if safe.has_area() and screen.x >= screen.y:
@@ -123,6 +127,7 @@ func layout():
 	sticks.layout(rect.grow(-8))
 	if initialized:
 		menu.arrange(sticks.bounds)
+		pads.arrange(sticks.bounds)
 		restart()
 
 func restart():
@@ -131,12 +136,25 @@ func restart():
 	credit = 0
 	elapsed = 0
 	peak = 0.0
-	last = Time.get_ticks_usec()
+	impact_until = 0
+	impact_speed = 0.
+	warning = ""
 	initialized = pilot.restart()
 	status = "DISARMED" if initialized else "Controller reset failed"
-	camera.position = Vector3(0,.16,0)
-	camera.rotation_degrees = Vector3(12,0,0)
+	var launch: Transform3D = pilot.launch_pose()
+	pose = launch.origin
+	place_camera(launch.basis.get_rotation_quaternion())
+	last = Time.get_ticks_usec()
 	hud.queue_redraw()
+
+func place_camera(attitude: Quaternion):
+	# The regular offset is above the swept body. At a low ceiling the body
+	# can rebound while the lens looks through the roof. Pull only the view
+	# inward, leaving a millimetre of clearance from the first solid hit.
+	var desired := pose+Vector3.UP*CAMERA_LIFT
+	var hit: float = pilot.sweep(pose,desired,LENS_RADIUS)
+	camera.position = desired if hit < 0. else pose+Vector3.UP*maxf(0.,CAMERA_LIFT*hit-.001)
+	camera.quaternion = attitude*TILT
 
 func _notification(what):
 	if initialized and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
@@ -200,6 +218,7 @@ func _process(_delta):
 			menu.show()
 		record("overrun")
 		return
+	quality.sample(get_viewport(),span)
 	credit += span if demo else mini(span,100000)
 	var ticks := mini(100, int(credit / 1000))
 	if demo:
@@ -226,10 +245,23 @@ func _process(_delta):
 		status = "Flight interrupted"
 		return
 	elapsed += ticks
+	present(result)
+
+func present(result: Array):
 	pose = result[0]
+	if Boundary.outside(pose):
+		restart()
+		warning = "Outside Northbank   /   Returned to launch"
+		impact_until = Time.get_ticks_msec()+1800
+		return
+	if result[7] > 1.0:
+		impact_speed = maxf(impact_speed,result[7])
+		impact_until = Time.get_ticks_msec()+1400
+	if Time.get_ticks_msec() >= impact_until:
+		impact_speed = 0.
+		warning = Boundary.cue(pose,result[6])
 	peak = maxf(peak,pose.y)
-	camera.position = pose + Vector3.UP*.095
-	camera.quaternion = result[1] * Quaternion(Vector3.RIGHT,deg_to_rad(12))
+	place_camera(result[1])
 	sticks.ready = result[5]
 	status = "%s   %.1f V   %.1f m   %d ms" % ["ARMED" if result[2] else "SAFE",result[3],pose.y,result[4]]
 	if demo and elapsed >= 1600 and result[2] and peak > 1 and not captured:
@@ -251,10 +283,25 @@ func draw_hud():
 	var r: float = sticks.radius
 	var fs := maxi(13,int(r*.19))
 	var c: Vector2 = sticks.bounds.get_center()
-	if menu.visible:
-		hud.draw_rect(sticks.bounds,Color("112537eb"))
-		hud.draw_string(font,Vector2(0,c.y-r*1.4),"KILN   /   K5     /     WI-FI RADIO",HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs*2)
+	if not initialized:
+		hud.draw_rect(Rect2(Vector2.ZERO,hud.size),Color("102332"))
+		hud.draw_string(font,Vector2(0,c.y),status,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
 		return
+	if menu.visible:
+		pads.backdrop(hud,font,fs)
+		return
+	var bar := Color("0a1829c9")
+	hud.draw_rect(Rect2(0,sticks.bounds.end.y-fs*(3.86 if use_radio else 2.),hud.size.x,hud.size.y),bar)
+	if impact_speed > 1. or warning != "":
+		var hint := "IMPACT   %.1f m/s     /     RESET to pad" % impact_speed if impact_speed > 1. else warning
+		var line := Vector2(0,sticks.bounds.position.y+r*1.19)
+		hud.draw_string_outline(font,line,hint,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs,5,Color("172532"))
+		hud.draw_string(font,line,hint,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs,Color("ffca70"))
+	if use_radio:
+		var ident := "%02d    %s" % [site.pad_index+1,site.meta.pads[site.pad_index][1].to_upper()]
+		var label_pos: Vector2 = sticks.bounds.position+Vector2(fs*.45,fs*1.3)
+		hud.draw_string_outline(font,label_pos,ident,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,4,Color("102536"))
+		hud.draw_string(font,label_pos,ident,HORIZONTAL_ALIGNMENT_LEFT,-1,fs)
 	if use_radio:
 		hud.draw_string(font,Vector2(0,sticks.bounds.end.y-fs*2.6),rx.summary(),HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
 	for i in range(0 if use_radio else 2):

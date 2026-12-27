@@ -5,7 +5,7 @@ cd "$1"
 udid=$(cat udid)
 xcrun simctl bootstatus "$udid" -b
 app="$PWD/out/bin/Kiln.app"
-id=org.kiln.practice
+id=org.kiln.practice.northbank
 mkdir -p evidence
 sdk=iphonesimulator
 source "$src/embed.sh"

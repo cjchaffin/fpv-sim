@@ -30,7 +30,9 @@ The expected digests in [vectors.py](../tests/ios/vectors.py) come from the froz
 These are synthetic flight-core checks. They do not validate a signed iPhone build, sustained device performance, the game renderer, touch or radio input.
 
 
-## K5 practice prototype
+## K5 Northbank Works
+
+The NB1 branch uses the [Northbank device kit and verification guide](iOS-Northbank.md). The pre-exported kit skips the editor, map generation, and Simulator. The full-checkout commands below can use a verified bake through an absolute KILN_NORTHBANK_ASSETS directory containing Northbank.nbk and NorthbankBuild.gd. A fresh source bake must reproduce the three frozen 1.6.0 input digests.
 
 Run in an isolated macOS account with a disposable iPhone Simulator, Xcode, SCons prerequisites and the tools above. Use a fresh directory for each build. The export script downloads the official Godot 4.8 editor and template archive and verifies both SHA-256 values. It also builds a separate input-only macOS test host for the real UDP backend and interlock. No radio or network code is linked into the firmware by these tests.
 
@@ -45,9 +47,9 @@ bash tests/ios/demo.sh "$sim"
 ```
 
 - **E** builds independent ARM64 libraries and GDExtensions. The device job embeds its native library in the unsigned mobile-renderer app, verifies the app and framework are ARM64 iOS Mach-O files, checks that neither has a signature command, and checks the game pack. The Simulator app embeds an ad hoc signed framework. The placeholder team string satisfies the project generator only. Xcode signing is disabled.
-- **F** uses a flat launch surface and visual gates without collision geometry. The FPV camera follows K5 attitude with a 12 degree uptilt. The project specifies the mobile renderer. Simulator export selects GL Compatibility because [Godot 4.8 disables Metal and Vulkan for Simulator](https://github.com/godotengine/godot/blob/6b1d9928daae3867beddb1110a99468b4b09cf34/platform/ios/detect.py). The meshes use basic materials. The [official 4.8 template issue](https://github.com/godotengine/godot/issues/126450) can leave the Simulator library without ARM64 code. The export checks for ARM64 main and builds only the replacement Simulator engine from the exact Godot release commit when needed. The engine accumulates elapsed microseconds and runs one Betaflight step and one flight step per millisecond in batches on the main thread. It cannot guarantee real-time scheduling. Interactive gaps over 100 ms while armed interrupt the flight.
-- **G** starts paused. Tap Fly, wait for 300 idle ticks and tap Arm with both sticks released. Left controls yaw and throttle, right controls roll and pitch. Start throttle at the bottom of the left circle. Releasing it cuts throttle. Cancel, reset, pause and loss of focus clear both fingers and disarm. Disarm and pause also return the K5 to the pad. Resume requires a fresh arm action. Use Reset after a crash.
-- **H** uses only synthetic loopback traffic in the separate input suite. It exercises ELRS and TBS, nominal and calibrated Tango ranges, stale packets, sender changes, link loss and held-high reconnect. The practice app itself accepts touch only.
+- **F** uses Northbank's real solid faces and eleven starts. K5 retains a 12 degree camera tilt. The lens draws inward near obstacles. Device export uses the mobile renderer. The Simulator path selects GL Compatibility and retains the conditional ARM64 Simulator engine rebuild in [engine.sh](../tests/ios/engine.sh). The pilot steps real Betaflight and the flight model once per millisecond. Interactive gaps above 100 ms while armed interrupt the flight.
+- **G** opens the K5 radio screen. Arrows change the starting pad only while paused and disarmed. Touch Debug keeps the two-stick path. Reset, pause and loss of focus clear the arm state. Resuming requires an explicit arm action.
+- **H** uses synthetic loopback traffic. The app retains K5's Tango II input, calibration, selected sender checks, switch binding, timeout and held-high reconnect interlocks. The contact tests use the separate Northbank test host.
 - **I** uses the Simulator app sandbox. Only the launch counter persists. The automation checks a real armed climb above one metre, backgrounds through Settings, checks safe resume and terminates and relaunches to verify the counter. The scripted flight freezes the view at 1.6 s and resets the controller. The second launch leaves the app at the manual menu. Inspect the screenshot and JSON in `$sim/evidence`. Batch times are measured in microseconds and exclude rendering. No flight state or pilot profile is restored.
 
 ### Local launch after the demo
@@ -57,11 +59,11 @@ The ad hoc Simulator bundle stays at `$sim/out/bin/Kiln.app` on the building Mac
 ```sh
 udid=$(cat "$sim/udid")
 open -a Simulator --args -CurrentDeviceUDID "$udid"
-xcrun simctl terminate "$udid" org.kiln.practice
-env -u SIMCTL_CHILD_KILN_DEMO -u SIMCTL_CHILD_KILN_CHECK xcrun simctl launch "$udid" org.kiln.practice
+xcrun simctl terminate "$udid" org.kiln.practice.northbank
+env -u SIMCTL_CHILD_KILN_DEMO -u SIMCTL_CHILD_KILN_CHECK xcrun simctl launch "$udid" org.kiln.practice.northbank
 ```
 
-Tap Fly, wait half a second with both sticks released, then tap Arm. Start at the **bottom** of the left circle and slide up gradually. Touching its center gives half throttle. Release to cut throttle. Tap Disarm or Reset to return to the pad. After leaving the app, verify that it stays paused and requires an explicit arm.
+In Touch Debug, tap Fly, wait half a second with both sticks released, then tap Arm. Start at the **bottom** of the left circle and slide up gradually. Touching its center gives half throttle. Release to cut throttle. Tap Disarm or Reset to return to the pad. After leaving the app, verify that it stays paused and requires an explicit arm.
 
 ### Local-only iPhone handoff
 
