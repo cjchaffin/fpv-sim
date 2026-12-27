@@ -77,10 +77,19 @@ const AUX_CHOICES := [1, 0, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10,
 var arm_binding := AUTO_AUX
 var mode_binding := AUTO_AUX
 var loss_count := 0
+var last_loss := ""
+var stale_packets := 0
+var invalid_packets := 0
+var other_packets := 0
+var _invalid_since_good := 0
+var _last_bad_channel := 0
+var _missing_aux := false
 
-# Calibration belongs to one uninterrupted Tango stream. Never learn from
+# Calibration belongs to one Tango sender in this listener. Never learn from
 # startup, switch travel or an arbitrary lowest value seen during flight.
 const TANGO_MAX := 33151
+const RANGE_GRACE_MS := 30000
+var _resume_range := Vector2i.ZERO
 const HOLD_MS := 350
 const FRESH_MS := 80
 const JITTER := 160
@@ -502,7 +511,7 @@ static func parse_tango_wifi(packet: PackedByteArray) -> Dictionary:
 		var word := packet.decode_u16(2 + 2 * i)
 		# Reject missing-input markers (0xf26a) and corrupt words before ingest.
 		if word > TANGO_MAX:
-			return {"ok": false}
+			return {"ok": false, "bad_channel": i+1}
 		out[i] = 2.0 * float(word) / TANGO_MAX - 1.0
 	return {"ok": true, "protocol": "tbs", "channels": out, "count": 16, "tango_raw": packet.decode_u16(6)}
 
@@ -512,6 +521,10 @@ static func parse_packet(packet: PackedByteArray, active_mode: String) -> Dictio
 		return {"ok": false}
 	var norm_mode: String = normalize_mode(active_mode)
 	if norm_mode == "off":
+		return {"ok": false}
+	# Some discovery messages are padded to the exact size of a raw
+	# 8/16-channel packet. They must never update sticks or their timestamp.
+	if packet.size() in [16,32] and _starts_with_ascii(packet, BEACON_TBS):
 		return {"ok": false}
 	if packet.size() == 34 and norm_mode in ["auto", "tbs"] and not _has_elrs_magic(packet):
 		return parse_tango_wifi(packet)
@@ -584,6 +597,10 @@ static func encode_elrs_packet(channels_norm: Array, fmt: int = ELRS_FMT_US, hea
 
 func _reset_channels() -> void:
 	_clear_tango()
+	_resume_range = Vector2i.ZERO
+	_invalid_since_good = 0
+	_last_bad_channel = 0
+	_missing_aux = false
 	channels.resize(MAX_CHANNELS)
 	for i in range(MAX_CHANNELS):
 		channels[i] = -1.0 if i == 2 else 0.0
@@ -698,13 +715,50 @@ func aux_mode_us() -> int:
 	return aux_mode
 
 
+func _gap_reason(age: int) -> String:
+	if _invalid_since_good > 0:
+		var channel := " (CH%d)" % _last_bad_channel if _last_bad_channel else ""
+		return "No valid input for %d ms · %d invalid%s" % [age,_invalid_since_good,channel]
+	return "No stick packets for %d ms" % age
+
+
+func _record_loss(reason: String) -> void:
+	loss_count += 1
+	last_loss = reason
+	print("KILN_UDP_LOSS ",reason," · invalid=",invalid_packets," stale=",stale_packets," other=",other_packets)
+
+
+func _expire(reason: String) -> void:
+	_record_loss(reason)
+	connected = false
+	failsafe = true
+	# Cache only confirmed endpoints. Invalidate all live controls and drafts.
+	# The next valid packet must still pass source, format and age checks.
+	_resume_range = tango_range
+	_clear_tango()
+	sticks = Vector4.ZERO
+	arm_switch_on = false
+	arm_switch_safe = true
+	_rate_stamps.clear()
+	packet_rate_hz = 0.
+
+
 func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	var ch_data: PackedFloat32Array = parsed["channels"]
 	var protocol := str(parsed.get("protocol", ""))
 	var tango := parsed.has("tango_raw")
-	if connected and (ip != source_ip or protocol != detected_protocol or tango != (tango_raw >= 0) or now - last_packet_ms > failsafe_ms):
-		loss_count += 1
+	if connected and now - last_packet_ms > failsafe_ms:
+		_expire(_gap_reason(now - last_packet_ms))
+	if connected and (ip != source_ip or protocol != detected_protocol or tango != (tango_raw >= 0)):
+		var reason := "Sender changed" if ip != source_ip else "Packet format changed"
+		_record_loss(reason)
 		_clear_tango()
+	if _resume_range.y > 0:
+		if tango and ip == source_ip and not ip.is_empty() and now >= last_packet_ms and now - last_packet_ms <= RANGE_GRACE_MS:
+			tango_range = _resume_range
+		_resume_range = Vector2i.ZERO
+	_invalid_since_good = 0
+	_last_bad_channel = 0
 	tango_raw = int(parsed.get("tango_raw", -1))
 	for i in range(MAX_CHANNELS):
 		channels[i] = ch_data[i] if i < ch_data.size() else (-1.0 if i == 2 else 0.0)
@@ -720,8 +774,10 @@ func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	var arm_ch := aux_channel(arm_binding, true)
 	var mode_ch := aux_channel(mode_binding, false)
 	# Record losses even when a later frame in this poll restores the channel.
-	if (arm_required() and channel_count < arm_ch) or (mode_required() and channel_count < mode_ch):
-		loss_count += 1
+	var missing := (arm_required() and channel_count < arm_ch) or (mode_required() and channel_count < mode_ch)
+	if missing and not _missing_aux:
+		_record_loss("Assigned switch missing · %d channels" % channel_count)
+	_missing_aux = missing
 	if arm_ch > 0 and channel_count >= arm_ch:
 		_seen_arm = true
 		var value := channels[arm_ch - 1] * signi(arm_binding)
@@ -770,8 +826,14 @@ func poll(now_ms: int = -1) -> bool:
 		return false
 	# The socket has no per-packet arrival times. After a render stall
 	# discard queued frames until the queue is empty, then wait for new input.
-	if _last_poll_ms >= 0 and now - _last_poll_ms > failsafe_ms and connected:
+	var gap := now - _last_poll_ms
+	if _last_poll_ms >= 0 and gap > failsafe_ms and connected:
 		_discard_queue = true
+		_expire("App paused polling for %d ms · %d queued" % [gap,_peer.get_available_packet_count()])
+	elif connected and now - last_packet_ms > failsafe_ms:
+		# Expire before handling a new discovery beacon, even when valid
+		# input is also queued. The flight gate observes loss_count.
+		_expire(_gap_reason(now - last_packet_ms))
 	_last_poll_ms = now
 	var drained: int = 0
 	while _peer.get_available_packet_count() > 0 and drained < MAX_DRAIN_PER_POLL:
@@ -779,12 +841,22 @@ func poll(now_ms: int = -1) -> bool:
 		var err: int = _peer.get_packet_error()
 		drained += 1
 		if _discard_queue or err != OK or packet.is_empty():
+			if _discard_queue: stale_packets += 1
+			else: invalid_packets += 1
 			dropped_packets += 1
 			continue
 		var ip: String = _peer.get_packet_ip()
+		# Stick traffic, like beacons, cannot displace a healthy sender.
+		# Expiration above permits reselection only after a real loss.
+		if connected and ip != source_ip:
+			other_packets += 1
+			dropped_packets += 1
+			continue
 		# Short Tango frames otherwise look like 8/16 legacy raw channels.
 		if tango_raw >= 0 and ip == source_ip and packet.size() in [16, 32] and packet[0] == 1 and packet[1] == 16:
 			_hold_start = -1
+			invalid_packets += 1
+			_invalid_since_good += 1
 			dropped_packets += 1
 			continue
 		var parsed: Dictionary = parse_packet(packet, mode)
@@ -795,21 +867,17 @@ func poll(now_ms: int = -1) -> bool:
 		if bool(beacon.get("ok", false)):
 			_on_beacon(str(beacon.get("protocol", "")), ip, now)
 			continue
-		if ip == source_ip: _hold_start = -1
+		invalid_packets += 1
+		if ip == source_ip:
+			_hold_start = -1
+			_invalid_since_good += 1
+			_last_bad_channel = int(parsed.get("bad_channel", 0))
 		dropped_packets += 1
 	_discard_queue = _peer.get_available_packet_count() > 0
 	_update_rate(now)
 	_service_activation(now)
-	if _discard_queue or (last_packet_ms >= 0 and (now - last_packet_ms) > failsafe_ms):
-		if connected:
-			loss_count += 1
-			connected = false
-			failsafe = true
-			_clear_tango()
-			sticks = Vector4.ZERO
-			arm_switch_on = false
-			arm_switch_safe = true
-			packet_rate_hz = 0.0
+	if _discard_queue and connected:
+		_expire("Backlog · %d packets left after %d" % [_peer.get_available_packet_count(),drained])
 	return is_active()
 
 
@@ -854,6 +922,10 @@ func snapshot() -> Dictionary:
 		"aux_mode": aux_mode,
 		"packet_count": packet_count,
 		"dropped_packets": dropped_packets,
+		"invalid_packets": invalid_packets,
+		"stale_packets": stale_packets,
+		"other_packets": other_packets,
+		"last_loss": last_loss,
 		"bind_error": bind_error,
 		"discovered_ip": discovered_ip,
 		"discovered_protocol": discovered_protocol,

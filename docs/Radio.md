@@ -19,7 +19,13 @@ Select **Radio → Wi-Fi UDP**, port **11000**, with **Auto** or **TBS**. Wait f
 3. At full throttle click **Record high**. Return to the bottom and click **Confirm low**. Hold each stop still. Cancel or leave Radio to discard an incomplete capture.
 4. Verify approximately 0% and 100% through the full travel. **Clear range** restores the nominal scale. Allow a fresh low hold with Arm OFF before arming. Never use a partial stop to compensate for a raised stick.
 
-Only CH3 changes. Calibration requires endpoints in the lower and upper 15% of the nominal range, at least 75% travel and a repeated low within 160 counts. No trim or fixed offset is added. The normal 5% arm limit applies to the resulting throttle. The range stays in memory for this link and clears on loss, a new sender or format, binding changes, receiver restart or game exit. Recheck after a long loading pause. No pilot save fields change.
+Only CH3 changes. Calibration requires endpoints in the lower and upper 15% of the nominal range, at least 75% travel and a repeated low within 160 counts. No trim or fixed offset is added. The normal 5% arm limit applies to the resulting throttle.
+
+Preview 3 remembers confirmed endpoints in memory during a short interruption. A fresh Tango II frame from the same IP within 30 seconds of the last valid packet restores the range. A different sender or format, longer outage, binding change, listener restart or game exit clears it. The address is a hint, not a device identifier. If you change radios at the same address, click **Clear range** and recalibrate. Recheck low before a fresh hold with Arm OFF. Unfinished captures and arm requests never carry over.
+
+### If the Wi-Fi link drops
+
+Open **Radio → Wi-Fi UDP** and read **Last interruption**. The reason stays visible after a quick reconnect. A polling pause means the app did not service input in time. A backlog means it had more queued packets than it could safely drain. No stick packets means Kiln received no usable stick traffic from that sender during the gap. Invalid input includes the rejected channel when available. These observations alone cannot isolate the sender, network or PC as the cause. A switch warning means the assigned channel was missing from a received packet.
 
 ## USB pilot setup
 

@@ -113,7 +113,9 @@ Tango II Wi-Fi on UDP 11000 uses Auto or TBS. Once 34 B appears,
 verify that throttle moves CH3. Keep Arm OFF and the other axes centered.
 Hold each physical stop still for 0.35 s and click Record low, Record high,
 then Confirm low. Check for 0% and 100%. The T bar shows raw movement.
-Clear range restores the default. Repeat after signal loss or restart.
+Clear range restores the default. A Tango returning from the same IP
+within 30 seconds retains the range. Verify idle and rearm manually.
+For interruptions, check Radio for the last reason after reconnecting.
 
 For Tango 2 USB, use a data cable and select joystick mode. In Radio,
 click Rescan, then Next device if needed until all four axes follow your

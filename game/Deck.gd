@@ -334,7 +334,7 @@ func radio():
 			label("CH3   %d    /    Throttle   %.2f%%"%[u.tango_raw,u.sticks.w*100]+range_text,x,717,18,LIME if applied else WHITE,MONO,0,span)
 			button(x,736,span*.58,46,"tango/"+step,caption,not applied,hint!="")
 			if u.calibrating():button(x+span*.60,736,span*.40,46,"tango/cancel","Cancel")
-			if applied:hint="Calibrated for this link. Recheck after signal loss."
+			if applied:hint="Range set. Same Tango address keeps it for 30 s on loss."
 			elif hint=="":hint="At the physical stop? Click "+caption+"."
 			label(hint,x,810,17,MUTED,BODY,0,span)
 		else:
@@ -414,6 +414,10 @@ func radio():
 				stepper(right+len_x-width,y,width,"udp_arm" if i==0 else "udp_flight_mode",value)
 			else:label(value,right+len_x,y+7,19,MUTED,BOLD,2)
 		label("Set Angle and Horizon in Controller → Modes.",right,729,18,MUTED,BODY,0,len_x)
+		if u.last_loss!="":
+			label("Last interruption   /   "+u.last_loss,right,759,17,AMBER,BOLD,0,len_x)
+		else:
+			label("Invalid %d    Stale %d    Other senders %d"%[u.invalid_packets,u.stale_packets,u.other_packets],right,759,16,MUTED,MONO,0,len_x)
 		var u_guidance:String="Lower throttle, center the sticks and switch OFF before arming." if u.is_active() else "Enable Wi-Fi Joystick on your ELRS 3.4+ or TBS transmitter."
 		if u.is_active() and not u.has_aux_arm():u_guidance="Lower throttle and center the sticks before pressing F."
 		if u.is_active() and not sim.udp_ready():u_guidance="A selected channel is missing. Check the switch assignments."

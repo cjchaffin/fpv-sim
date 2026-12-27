@@ -9,7 +9,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="1.6.0-preview2"
+const BUILD="1.6.0-preview3"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -943,7 +943,8 @@ func flight(dt):
 	if not sampled.ok:
 		radio_active=false
 		udp_active=false
-		pause_flight("Wi-Fi UDP signal or assigned channel lost. Flight frozen." if wants_udp else "Radio disconnected. Flight frozen.")
+		var reason:String=udp.last_loss if udp.last_loss!="" else "Signal or assigned channel lost"
+		pause_flight("Wi-Fi UDP · "+reason+". Flight frozen." if wants_udp else "Radio disconnected. Flight frozen.")
 		return
 	if (wants_radio or wants_udp) and modes_enabled() and not stick_menu.active:
 		var position:int=sampled.get("mode_us",0) if wants_radio else (udp.aux_mode_us() if udp.has_aux_mode() else 0)
