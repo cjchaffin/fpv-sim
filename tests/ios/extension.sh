@@ -20,6 +20,8 @@ xcrun vtool -show-build "$binary" | grep -E "platform[[:space:]]+$platform$"
 xcrun nm "$binary" > "$stage/nm"
 grep ' T _kiln_init$' "$stage/nm"
 grep ' T _bf_step$' "$stage/nm"
+grep ' T _bf_step_mode$' "$stage/nm"
+grep ' T _bf_get_settings$' "$stage/nm"
 # Match the complete POSIX symbol, never Godot classdb_get_method_bind.
 if grep -E '[[:space:]](_bind$|_listen$|_socket$|_connect$|_lws_|_dyad_)' "$stage/nm"; then exit 3; fi
 xcrun size -m "$binary" | grep __pg_registry

@@ -68,6 +68,7 @@ func run():
 		quit(2)
 		return
 	host.menu.test_only=true
+	host.open_radio()
 	host.change_pad(4)
 	origin=host.pose
 	if host.site.meta.pads[4][0]!="field" or not host.rx.start_test_listener("tbs",0,"127.0.0.1"):
@@ -128,12 +129,44 @@ func run():
 			print("CONTINUOUS ",host.status," / ",snappedf(path,.01)," m path")
 	var seconds := (stamp-start)/1000000.
 	var final_status: String = host.status
+	var skips: int = host.rotors.skips
+	var samples: int = host.rotors.produced
 	if fail=="" and (path<dur or max_error>10.):
 		fail="tracking"
-	if fail=="":
+	if fail=="" and OS.get_environment("KILN_RETRY")=="1":
+		host.pause_session()
+		var s = host.session
+		if s.live.start_tick<=0 or not s.watch(s.live) or not s.can_retry():
+			printerr("RETRY_FAIL run with KILN_SECONDS=135")
+			quit(8)
+			return
+		s.seek(s.live.end_tick-8625)
+		var begin_replay := Time.get_ticks_usec()
+		if not s.start_retry():
+			printerr("RETRY_FAIL ",s.error)
+			quit(9)
+			return
+		while s.rebuilding:s.rebuild_slice()
+		print("REBUILT ",s.rewind_tick,"ms in ",(Time.get_ticks_usec()-begin_replay)/1000.,"ms error=",s.error)
+		if not s.error.is_empty() or not host.need_edge or host.elapsed!=s.rewind_tick:
+			fail="resimulation"
+		host.resume_session()
+		var pose: Vector3 = host.pose
+		await idle(24,true)
+		if not host.need_edge or pose.distance_to(host.pose)>.001:fail="rearm guard"
+		await idle(44,false)
+		if host.sticks.armed or not host.rx.radio_ready:fail="off"
+		await idle(15,true)
+		if not host.status.begins_with("ARMED"):fail="rearm"
+	elif fail=="":
 		await idle(53,false)
-		if host.sticks.armed or host.pose.distance_to(origin)>.02 or not host.rx.radio_ready:
+		if host.sticks.armed or host.pilot.instruments().armed or not host.rx.radio_ready:
 			fail="switch off"
+		# Disarming lets a crashed aircraft settle for Turtle. Reset separately.
+		host.restart()
+		await idle(53,false)
+		if host.pose.distance_to(origin)>.02 or not host.rx.radio_ready:
+			fail="reset"
 		await idle(12,true)
 		if not host.status.begins_with("ARMED"):
 			fail="rearm"
@@ -141,7 +174,7 @@ func run():
 	print("NB_CONTINUOUS ",JSON.stringify({"seconds":seconds,"sim_s":t,"real_time":realtime,"height_min":lowest,
 		"height_max":highest,"distance_m":path,"max_error":max_error,"last":final_status,"packets":number,
 		"max_us":spans.back(),"p99_us":spans[ceili(spans.size()*.99)-1],"frames":spans.size(),
-		"scale":root.scaling_3d_scale,"fps":(spans.size()/maxf(.001,seconds) if realtime else null),"failure":fail}))
+		"scale":root.scaling_3d_scale,"audio_skips":skips,"samples":samples,"fps":(spans.size()/maxf(.001,seconds) if realtime else null),"failure":fail}))
 	tx.close()
 	host.rx.disconnect_radio()
 	host.open_radio()

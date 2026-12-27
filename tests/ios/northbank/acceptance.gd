@@ -123,6 +123,7 @@ func run():
 		quit(2)
 		return
 	host.menu.test_only=true
+	host.open_radio()
 	await placements()
 	quality()
 	recovery()

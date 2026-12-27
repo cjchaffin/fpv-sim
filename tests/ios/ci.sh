@@ -84,7 +84,7 @@ lib="$stage/$sdk-core.a"
 test -s "$lib"
 cc -DKILN_CORE -c "$src/probe.c" -o "$stage/probe.o"
 cc -I"$src" -c "$stage/replay.c" -o "$stage/replay.o"
-cxx -DFMT_HEADER_ONLY=1 -I"$fpv/include" -I"$fpv/src/server" -I"$fpv/src/shared" \
+cxx -DBF_STATIC -DFMT_HEADER_ONLY=1 -I"$fpv/include" -I"$fpv/src/server" -I"$fpv/src/shared" \
   -I"$fpv/src/client" -I"$fpv/third_party/SimITL/src" -I"$fpv/third_party/SimITL/lib" \
   -I"$fpv/third_party/fmt/include" -c "$stage/apple_bridge.cpp" -o "$stage/bridge.o"
 echo "::endgroup::"

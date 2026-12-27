@@ -6,6 +6,7 @@ sdk=${2:-iphonesimulator}
 cd "$1"
 mkdir project out
 cp "$root"/tests/ios/app/* project/
+python3 -B "$root/tools/ios/shared.py" "$PWD/project"
 cp "$root/game/input/UdpJoystick.gd" "$root/game/site/Boundary.gd" "$root/game/fonts/BarlowCondensed-Bold.ttf" project/
 # Godot disables Vulkan and Metal in Simulator. Keep device defaults in source.
 if [[ $sdk = iphonesimulator ]]; then

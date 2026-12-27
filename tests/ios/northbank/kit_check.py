@@ -1,4 +1,4 @@
-"""Exercise NB1 verifier failure paths on in-memory parser fixtures.
+"""Exercise NB4 verifier failure paths on in-memory parser fixtures.
 
 No executable code, signing operation, packaged app or hardware is involved.
 The actual archives and static libraries are checked separately by verify.py.
@@ -35,14 +35,14 @@ def header(kind, platform=2, minimum=17, cpu=0x0100000C, signature=False):
     if signature:
         commands.append(struct.pack("<4I",0x1D,16,0,0))
     raw=b"".join(commands)
-    return struct.pack("<8I",0xFEEDFACF,cpu,0,kind,len(commands),len(raw),0,0)+raw+b"_kiln_init\0_bf_step\0"
+    return struct.pack("<8I",0xFEEDFACF,cpu,0,kind,len(commands),len(raw),0,0)+raw+b"_kiln_init\0_bf_step\0_bf_step_mode\0_bf_get_settings\0"
 
 
 def member_checks(spec, pck):
     app,fw=verify.APP,verify.FW
     info=dict(CFBundleIdentifier=verify.ID, CFBundlePackageType="APPL",
               CFBundleSupportedPlatforms=["iPhoneOS"], CFBundleExecutable="Kiln",
-              CFBundleShortVersionString="1.0.1", CFBundleDisplayName="Kiln Northbank",
+              CFBundleShortVersionString="1.0.4", CFBundleDisplayName="Kiln NB4",
               UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft"],
               MinimumOSVersion="17.0", NSLocalNetworkUsageDescription=verify.RADIO)
     pilot=dict(CFBundleIdentifier=verify.ID+".pilot",CFBundleExecutable="Pilot",CFBundlePackageType="FMWK")
@@ -66,6 +66,10 @@ def member_checks(spec, pck):
     if h!=verify.digest(binary):
         raise AssertionError("Fixture readback")
     negative("identity",lambda:inspect(meta=dict(CFBundleIdentifier="org.kiln.practice")))
+    negative("identity",lambda:inspect(meta=dict(CFBundleIdentifier="org.kiln.practice.northbank")))
+    negative("NB4 version",lambda:inspect(meta=dict(CFBundleShortVersionString="1.0.1")))
+    negative("native entry",lambda:inspect({fw+"Pilot":binary.replace(b"_bf_step_mode",b"_old_stepmode")}))
+    negative("native entry",lambda:inspect({fw+"Pilot":binary.replace(b"_bf_get_settings",b"_old_parameters_")}))
     negative("permission",lambda:inspect(meta=dict(NSLocalNetworkUsageDescription="")))
     negative("landscape",lambda:inspect(meta=dict(UISupportedInterfaceOrientations=[])))
     negative("Unexpected provisioning",lambda:inspect({app+"embedded.mobileprovision":b""}))
@@ -85,7 +89,7 @@ def member_checks(spec, pck):
     corrupt[112]^=1
     negative("PCK checksum",lambda:verify.pack(corrupt,spec["map"]))
     negative("Trailing PCK",lambda:verify.pack(pck+b"\0",spec["map"]))
-    print("PASS verifier fixtures, 18 rejected cases. No compiled Apple executable was tested.")
+    print("PASS verifier fixtures, 22 rejected cases. No compiled Apple executable was tested.")
 
 
 if __name__=="__main__":

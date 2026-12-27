@@ -13,14 +13,16 @@ import re
 import shutil
 import zipfile
 
+import shared
 from kit import verify
 
 ROOT = Path(__file__).resolve().parents[2]
 KIT = ROOT / "tools/ios/kit"
-BUILD = "Kiln-Northbank-NB1"
+BUILD = "Kiln-Northbank-NB4"
 NATIVE = """
 firmware/bf_flight.cpp firmware/bf_flight.h firmware/bf_access.c
 firmware/BfTargets.cmake firmware/Build-Firmware.ps1
+src/Sound.hpp src/flight/Turtle.hpp tests/ios/VirtualTune.hpp
 src/flight/Flight.hpp src/flight/PadRest.hpp src/world/Collision.hpp src/radio/Input.hpp
 tests/flight/K5.hpp tests/ios/Pilot.cpp tests/ios/RadioGate.hpp tests/ios/ci.sh
 tests/ios/extension.sh tests/ios/native.sh tests/ios/xcode.sh tests/ios/embed.sh
@@ -30,6 +32,7 @@ game/input/UdpJoystick.gd game/site/Boundary.gd game/fonts/BarlowCondensed-Bold.
 """.split()
 SCENE = {"export_presets.cfg", "kiln.svg", "main.tscn", "project.godot"} | verify.SHADERS | {
     name + ".gd" for name in verify.SCRIPTS - {"Boundary", "NorthbankBuild", "UdpJoystick"}}
+SCENE = {name for name in SCENE if "/" not in name}
 NOTICES = "Godot-COPYRIGHT.txt Godot-LICENSE.txt godot-cpp.txt barlow_OFL.txt Poly-Haven.txt".split()
 FIRMWARE = "GPL-3.0.txt libfpv-MIT.txt fmt.txt zstd.txt Open-Location-Code.txt SimplexNoise.txt".split()
 XCODE = {
@@ -105,6 +108,7 @@ def write_sources(root, opt, offline):
     for path in NATIVE + ["tests/ios/app/" + x for x in sorted(SCENE)]:
         copy_file(ROOT / path, root / "source" / path)
     copy_file(opt.bake / "NorthbankBuild.gd", root / "source/tests/ios/app/NorthbankBuild.gd")
+    shared.stage(root / "source/tests/ios/app")
     for path in NOTICES:
         copy_file(ROOT / "licenses" / path, root / "licenses" / path)
     for path in FIRMWARE:
@@ -149,7 +153,7 @@ def assemble(opt):
         offline = mode == "offline"
         libraries = write_project(root, opt, offline)
         write_sources(root, opt, offline)
-        spec = dict(mode=mode, build="NB1", base=verify.REVISION, app=verify.ID, sdk="iphoneos",
+        spec = dict(mode=mode, build="NB4", base=verify.REVISION, app=verify.ID, sdk="iphoneos",
                     platform="arm64", minimum="17.0", engine="4.8-stable",
                     pack=verify.sha(root / "Xcode/Kiln.pck"),
                     map=verify.sha(opt.bake / "Northbank.nbk"), libraries=libraries)

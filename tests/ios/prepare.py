@@ -23,11 +23,13 @@ def write(name, content):
 
 # The shared ABI header already selects static linkage on Apple.
 write("bf_flight.h", (fw / "bf_flight.h").read_text(encoding="utf8"))
+write("VirtualTune.hpp", (here / "VirtualTune.hpp").read_text(encoding="utf8"))
 write("bf_access.c", (fw / "bf_access.c").read_text(encoding="utf8"))
 write("replay.c", (here / "replay.c").read_text().replace("../../firmware/", ""))
 s = (fw / "bf_flight.cpp").read_text(encoding="utf8")
 bridge = r'''
 #include "bf_flight.h"
+#include "VirtualTune.hpp"
 #include "core/bf_bridge.h"
 #include "config/bf_config.h"
 #include "sim/bf.h"
@@ -72,7 +74,24 @@ void bf_close() {
     controller().active = false;
 }
 int bf_port() { return 0; }
-''' + cut(s, "int bf_reset()", "int bf_step_mode(")
+''' + cut(s, "int bf_reset()", "int bf_osd(").replace("c.demo || c.listener", "c.listener") + r"""
+// This process has only a virtual, memory-backed controller. Apply a fixed
+// set of numeric controls while disarmed and roll back on a rejected value.
+int northbank::apply_memory(const northbank::Tune &t) {
+    auto &c=controller();
+    if(!c.active || bfb_is_armed() || c.listener || !northbank::valid(t)) return BF_BUSY;
+    const auto prior=c.image;
+    if(runCli(northbank::commands(t)+"save noreboot") && bf_reset()==BF_OK) {
+        bf_settings read{};
+        sim_read_settings(&read);
+        if(northbank::values(read)==t)return BF_OK;
+    }
+    c.image=prior;
+    c.pending=false;
+    bf_reset();
+    return BF_REJECTED;
+}
+"""
 for token in ("__wrap_", "fs::", "DWORD", "GetCurrentThreadId", "renderer", "windows.h"):
     if token in bridge:
         raise ValueError(token)

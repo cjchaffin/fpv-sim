@@ -30,11 +30,18 @@ var captured := false
 var initialized := false
 var pose := Vector3.ZERO
 
+var prefs = preload("res://profile.gd").new()
+var rotors = preload("res://rotors.gd").new()
+var session = preload("res://session.gd").new()
+var flight_ui = preload("res://osd.gd").new()
+var deck = preload("res://deck.gd").new()
+var telemetry := {}
+var live_result := []
+var need_edge := false
+var lens := TILT
+
 func _ready():
 	add_child(camera)
-	camera.fov = 92
-	camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	camera.far = 2000.
 	add_child(site)
 	add_child(hud)
 	hud.draw.connect(draw_hud)
@@ -62,6 +69,9 @@ func _ready():
 		status = "Northbank unavailable   /   "+site.error
 		pilot = null
 		return
+	if not session.setup(self):
+		status = "Course unavailable"
+		return
 	rx.setup()
 	hud.add_child(menu)
 	menu.setup(self)
@@ -70,55 +80,131 @@ func _ready():
 	pads.setup(self)
 	menu.visibility_changed.connect(func(): pads.visible = menu.visible)
 	menu.hide()
-	restart()
-	if not initialized:
+	pads.hide()
+	add_child(rotors)
+	hud.add_child(deck)
+	deck.setup(self)
+	if not pilot.restart() or not prefs.initialize(pilot,rx,menu):
+		status = "Flight instruments unavailable"
 		return
+	rotors.enable(prefs.volume)
+	if not prefs.apply(pilot,false):
+		prefs.choose(1)
+		prefs.sets[prefs.key()] = prefs.factory.duplicate()
+		prefs.draft = prefs.factory.duplicate()
+		prefs.warning = "Could not restore the tune. Reverted to stock K5."
+		if not prefs.apply(pilot,false):
+			status = "Stock firmware unavailable"
+			return
+	if not site.select(pilot,prefs.pad) and not site.select(pilot,0):
+		status = "No clear launch pad."
+		return
+	pads.refresh()
+	restart()
+	if not initialized:return
 	demo = OS.get_environment("KILN_DEMO") == "1"
-	if demo:
-		sticks.paused = false
+	if demo:sticks.paused = false
 	record("start")
-	if initialized and OS.get_environment("KILN_CHECK") == "1":
+	if OS.get_environment("KILN_CHECK") == "1":
 		if preload("res://check.gd").new().run(self):
 			record("gestures")
 			if preload("res://radio_check.gd").new().run(self):
 				record("radio")
 	elif not demo:
-		open_radio()
+		open_hangar()
+
+func open_hangar(tab := "home"):
+	menu.hide()
+	pads.hide()
+	sticks.stop()
+	sticks.paused = true
+	rx.interrupt()
+	rotors.silence()
+	if not pilot.restart():
+		initialized = false
+		status = "Controller reset failed"
+		return
+	if session.racing:
+		if not session.select_course(false) or not prefs.apply(pilot,false):
+			initialized = false
+			status = "Free-flight reset failed"
+			return
+		session.clear_spot()
+		site.select(pilot,prefs.pad)
+	restart()
+	deck.page(tab)
+
+func prepare_flight(race: bool) -> bool:
+	if not sticks.paused:return false
+	if not pilot.restart() or not session.select_course(race) or not prefs.apply(pilot,race):
+		return false
+	if race or session.spot.is_empty():
+		if not site.select(pilot,0 if race else prefs.pad): return false
+	elif not pilot.select_pad(session.spot.p,session.spot.yaw):
+		session.clear_spot()
+		if not site.select(pilot,prefs.pad):return false
+		deck.toast("Spot too narrow for this aircraft. Using launch pad.")
+	pads.refresh()
+	restart()
+	return initialized
 
 func open_radio():
 	use_radio = true
 	sticks.paused = true
 	restart()
 	menu.show()
+	pads.show()
+	pads.previous.disabled = session.racing
+	pads.next.disabled = session.racing
+	pads.refresh()
+	deck.page("radio")
 
 func begin_radio():
+	prefs.remember_radio(rx)
 	use_radio = true
 	menu.hide()
+	deck.close()
 	sticks.paused = false
 	restart()
 
+func begin_touch(paused := false):
+	rx.disconnect_radio()
+	menu.hide()
+	deck.close()
+	use_radio = false
+	sticks.paused = paused
+	restart()
+
 func _exit_tree():
-	if rx.gate != null:
-		rx.disconnect_radio()
+	if rx.gate != null:rx.disconnect_radio()
+	rotors.silence()
 	pilot = null
 
 func change_pad(step: int):
-	if not initialized or not menu.visible or sticks.armed or not sticks.paused:
-		return
+	if not initialized or sticks.armed or not sticks.paused or session.racing:return
+	if not menu.visible and deck.tab!="home":return
 	var index: int = wrapi(site.pad_index+step,0,site.meta.pads.size())
 	if site.select(pilot,index):
+		session.clear_spot()
+		prefs.pad = index
+		prefs.save()
 		restart()
 		pads.refresh()
+
+func set_lens(view: Dictionary):
+	var aspect := hud.size.x / maxf(hud.size.y,1.)
+	var vertical: bool = view.get("legacy",false)
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT if vertical else Camera3D.KEEP_WIDTH
+	camera.fov = 92. if vertical else float(view.fov)
+	camera.far = 2000.
+	var half_height := tan(deg_to_rad(camera.fov*.5))/(1. if vertical else maxf(.5,aspect))
+	camera.near = minf(.025,(LENS_RADIUS-.001)/sqrt(1.+half_height*half_height*(1.+aspect*aspect)))
+	lens = Quaternion(Vector3.RIGHT,deg_to_rad(float(view.tilt)))
 
 func layout():
 	var rect := get_viewport().get_visible_rect()
 	hud.size = rect.size
 	quality.configure(get_viewport(),rect.size)
-	# Enclose all four near-plane corners in the clearance sphere, including
-	# the long edge in landscape. Keep the flown K5 field of view and tilt.
-	var aspect := rect.size.x / maxf(rect.size.y,1.)
-	var half_height := tan(deg_to_rad(camera.fov*.5))
-	camera.near = minf(.025,(LENS_RADIUS-.001)/sqrt(1.+half_height*half_height*(1.+aspect*aspect)))
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	var screen := Vector2(DisplayServer.screen_get_size())
 	if safe.has_area() and screen.x >= screen.y:
@@ -128,11 +214,17 @@ func layout():
 	if initialized:
 		menu.arrange(sticks.bounds)
 		pads.arrange(sticks.bounds)
+		if not deck.visible and not menu.visible:sticks.paused=true
 		restart()
+		if deck.visible and deck.tab in ["home","radio","aircraft","tune","view","wind","practice","race"]:
+			deck.page(deck.tab)
+		elif not menu.visible:deck.page("pause")
 
 func restart():
 	rx.interrupt()
 	sticks.stop()
+	rotors.silence()
+	need_edge = false
 	credit = 0
 	elapsed = 0
 	peak = 0.0
@@ -141,46 +233,101 @@ func restart():
 	warning = ""
 	initialized = pilot.restart()
 	status = "DISARMED" if initialized else "Controller reset failed"
+	if not initialized:return
+	telemetry = pilot.instruments()
+	live_result = []
+	set_lens(prefs.view())
 	var launch: Transform3D = pilot.launch_pose()
 	pose = launch.origin
 	place_camera(launch.basis.get_rotation_quaternion())
+	session.reset()
 	last = Time.get_ticks_usec()
 	hud.queue_redraw()
 
 func place_camera(attitude: Quaternion):
-	# The regular offset is above the swept body. At a low ceiling the body
-	# can rebound while the lens looks through the roof. Pull only the view
-	# inward, leaving a millimetre of clearance from the first solid hit.
 	var desired := pose+Vector3.UP*CAMERA_LIFT
 	var hit: float = pilot.sweep(pose,desired,LENS_RADIUS)
 	camera.position = desired if hit < 0. else pose+Vector3.UP*maxf(0.,CAMERA_LIFT*hit-.001)
-	camera.quaternion = attitude*TILT
+	camera.quaternion = attitude*lens
+
+func show_frame(state: Dictionary,view: Dictionary):
+	if state.is_empty():return
+	set_lens(view)
+	pose = state.p
+	place_camera(state.q)
+
+func restore_live_view():
+	set_lens(prefs.view())
+	if live_result.size()==9:
+		pose = live_result[0]
+		place_camera(live_result[1])
+	else:
+		var launch: Transform3D = pilot.launch_pose()
+		pose = launch.origin
+		place_camera(launch.basis.get_rotation_quaternion())
+
+func pause_session(tab := "pause"):
+	need_edge = need_edge or sticks.armed
+	sticks.stop()
+	sticks.paused = true
+	rx.interrupt()
+	rotors.silence()
+	session.ghost.visible = false
+	credit = 0
+	deck.page(tab)
+
+func resume_session():
+	if session.rebuilding:return
+	session.viewer = null
+	session.playing = false
+	restore_live_view()
+	deck.close()
+	sticks.stop()
+	sticks.paused = false
+	rx.interrupt()
+	last = Time.get_ticks_usec()
+	credit = 0
+	sticks.ready = need_edge
 
 func _notification(what):
 	if initialized and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		demo = false
 		rx.disconnect_radio()
-		if use_radio:
-			menu.show()
 		sticks.paused = true
-		restart()
+		if use_radio:open_radio()
+		else:open_hangar()
 		record("suspended")
 	if initialized and what == NOTIFICATION_APPLICATION_RESUMED:
 		sticks.paused = true
 		restart()
+		if not menu.visible:deck.page("home")
 		record("resumed")
 
+func switch_flip(on: bool) -> bool:
+	if sticks.armed:
+		if not on:pilot.cut_recovery()
+		return false
+	if not pilot.recovery(on):return false
+	session.invalidate_retry()
+	rx.interrupt()
+	sticks.stop()
+	telemetry = pilot.instruments()
+	return true
+
 func _input(event):
-	if not initialized:
+	if not initialized or menu.visible:return
+	if deck.visible:
 		return
-	if menu.visible:
-		return
+	if event is InputEventScreenTouch and event.pressed:
+		if sticks.buttons[2].has_point(event.position) and not sticks.paused and not demo:
+			pause_session()
+			return
+		if flight_ui.flip_button(self).has_point(event.position) and (telemetry.ready or telemetry.turtle) and (not use_radio or rx.turtle_binding==0):
+			switch_flip(not telemetry.turtle)
+			return
 	if use_radio:
-		if event is InputEventScreenTouch and event.pressed:
-			if sticks.buttons[2].has_point(event.position):
-				open_radio()
-			elif sticks.buttons[1].has_point(event.position) or sticks.buttons[0].has_point(event.position):
-				restart()
+		if event is InputEventScreenTouch and event.pressed and (sticks.buttons[1].has_point(event.position) or sticks.buttons[0].has_point(event.position)):
+			restart()
 		return
 	if event is InputEventScreenTouch:
 		if sticks.paused and event.pressed and sticks.buttons[1].has_point(event.position):
@@ -188,64 +335,102 @@ func _input(event):
 			return
 		demo = false
 		var action = sticks.touch(event.index,event.position,event.pressed,event.canceled)
-		if action != "":
-			restart()
+		if action=="disarm":
+			need_edge = false
+		elif action!="":restart()
 		hud.queue_redraw()
 	elif event is InputEventScreenDrag:
 		sticks.drag(event.index,event.position)
 
-func _process(_delta):
+func _process(delta):
 	var now := Time.get_ticks_usec()
 	var span := now-last
 	last = now
-	if initialized and use_radio:
+	if not initialized:return
+	var count_in: bool = session.countdown()
+	if use_radio:
 		var stamp := radio_clock if radio_clock >= 0 else Time.get_ticks_msec()
-		rx.sample_radio(stamp,not sticks.paused,sticks.ready)
-		if menu.visible:
-			menu.refresh()
-		if sticks.armed and not rx.radio_armed:
-			restart()
-			return
-		sticks.armed = rx.radio_armed
-		sticks.axes = rx.sticks if rx.radio_armed else Vector4.ZERO
-	if not initialized or sticks.paused:
+		var losses: int = rx.loss_count
+		rx.sample_radio(stamp,not sticks.paused and not count_in,sticks.ready or need_edge,telemetry.turtle)
+		if menu.visible:menu.refresh()
+		if not sticks.paused:
+			if sticks.armed and not rx.radio_armed and (not rx.is_active() or losses!=rx.loss_count or not rx.arm_switch_safe):
+				restart()
+				return
+			sticks.armed = rx.radio_armed
+			sticks.axes = rx.sticks if rx.radio_armed else Vector4.ZERO
+			if rx.turtle_required() and rx.has_aux_turtle():
+				if telemetry.turtle and not rx.turtle_switch_on:
+					switch_flip(false)
+				elif rx.turtle_switch_on and not telemetry.turtle:
+					if not sticks.armed and rx.arm_switch_safe and telemetry.ready:
+						switch_flip(true)
+					elif not sticks.armed:rx.interrupt()
+			if need_edge and not rx.is_active():
+				restart()
+				return
+	if deck.visible:
+		deck.update_view(delta)
+	if sticks.paused:
 		hud.queue_redraw()
 		return
-	if span > 100000 and sticks.armed and not demo:
+	if span > 100000 and (sticks.armed or need_edge) and not demo:
 		sticks.paused = true
-		restart()
-		if use_radio:
-			menu.show()
+		if use_radio:open_radio()
+		else:
+			restart()
+			deck.page("pause")
 		record("overrun")
 		return
+	if count_in:
+		sticks.stop()
+		session.loop.step(minf(delta,.1),pose,Vector3.ZERO,false)
+		hud.queue_redraw()
+		return
+	if need_edge:
+		if not sticks.armed:
+			sticks.ready = true
+			hud.queue_redraw()
+			return
+		if sticks.axes.w>.03 or Vector3(sticks.axes.x,sticks.axes.y,sticks.axes.z).length()>.15:
+			rx.interrupt()
+			sticks.stop()
+			return
+		need_edge = false
 	quality.sample(get_viewport(),span)
 	credit += span if demo else mini(span,100000)
-	var ticks := mini(100, int(credit / 1000))
+	var ticks := mini(100,int(credit / 1000))
 	if demo:
-		# Split batches at synthetic input edges, regardless of frame duration.
 		for boundary in [400,600,900,1600]:
 			if elapsed < boundary:
 				ticks = mini(ticks,boundary-elapsed)
 				break
-	credit -= ticks * 1000
-	if ticks < 1:
-		return
+	credit -= ticks*1000
+	if ticks<1:return
 	if demo:
-		if elapsed >= 400 and sticks.ready:
-			sticks.armed = true
-		if elapsed >= 600:
-			sticks.axes.w = .45 if elapsed < 900 else .27
+		if elapsed>=400 and sticks.ready:sticks.armed = true
+		if elapsed>=600:sticks.axes.w = .45 if elapsed<900 else .27
+	var mode: int = prefs.mode
+	if use_radio and rx.has_aux_mode():
+		mode = 0 if rx.aux_mode_us()<1300 else 1 if rx.aux_mode_us()<1700 else 2
+	pilot.level(mode)
 	var result: Array = pilot.advance(ticks,sticks.axes,sticks.armed)
 	worst = maxi(worst,Time.get_ticks_usec()-now)
 	if result.is_empty():
 		sticks.paused = true
-		restart()
-		if use_radio:
-			menu.show()
+		if use_radio:open_radio()
+		else:
+			restart()
+			deck.page("pause")
 		status = "Flight interrupted"
 		return
 	elapsed += ticks
+	live_result = result
+	telemetry = pilot.instruments()
 	present(result)
+	if not live_result.is_empty() and not sticks.paused:
+		session.tick(ticks,result,sticks.axes,sticks.armed,mode,telemetry)
+		if not sticks.paused:rotors.mix(pilot)
 
 func present(result: Array):
 	pose = result[0]
@@ -275,56 +460,20 @@ func present(result: Array):
 
 func record(event: String):
 	var f := FileAccess.open("user://"+event+".json",FileAccess.WRITE)
+	if not f:return
 	f.store_string(JSON.stringify({"event":event,"launch":flights,"ticks":elapsed,"peak":peak,"max_batch_us":worst,"armed":sticks.armed,"paused":sticks.paused,"ok":initialized}))
 	f.close()
 
 func draw_hud():
 	var font := ThemeDB.fallback_font
-	var r: float = sticks.radius
-	var fs := maxi(13,int(r*.19))
-	var c: Vector2 = sticks.bounds.get_center()
+	var fs := maxi(13,int(sticks.radius*.19))
 	if not initialized:
 		hud.draw_rect(Rect2(Vector2.ZERO,hud.size),Color("102332"))
-		hud.draw_string(font,Vector2(0,c.y),status,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
+		hud.draw_string(font,Vector2(0,sticks.bounds.get_center().y),status,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
 		return
 	if menu.visible:
 		pads.backdrop(hud,font,fs)
 		return
-	var bar := Color("0a1829c9")
-	hud.draw_rect(Rect2(0,sticks.bounds.end.y-fs*(3.86 if use_radio else 2.),hud.size.x,hud.size.y),bar)
-	if impact_speed > 1. or warning != "":
-		var hint := "IMPACT   %.1f m/s     /     RESET to pad" % impact_speed if impact_speed > 1. else warning
-		var line := Vector2(0,sticks.bounds.position.y+r*1.19)
-		hud.draw_string_outline(font,line,hint,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs,5,Color("172532"))
-		hud.draw_string(font,line,hint,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs,Color("ffca70"))
-	if use_radio:
-		var ident := "%02d    %s" % [site.pad_index+1,site.meta.pads[site.pad_index][1].to_upper()]
-		var label_pos: Vector2 = sticks.bounds.position+Vector2(fs*.45,fs*1.3)
-		hud.draw_string_outline(font,label_pos,ident,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,4,Color("102536"))
-		hud.draw_string(font,label_pos,ident,HORIZONTAL_ALIGNMENT_LEFT,-1,fs)
-	if use_radio:
-		hud.draw_string(font,Vector2(0,sticks.bounds.end.y-fs*2.6),rx.summary(),HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
-	for i in range(0 if use_radio else 2):
-		var p: Vector2 = sticks.centers[i]
-		hud.draw_circle(p,r,Color(0,0,0,.23))
-		hud.draw_arc(p,r,0,TAU,64,Color.WHITE,2,true)
-		var axis := Vector2(sticks.axes.z,1-2*sticks.axes.w) if i==0 else Vector2(sticks.axes.x,-sticks.axes.y)
-		hud.draw_circle(p+axis*r,r*.14,Color("ffcd67"))
-	for i in 3:
-		var b: Rect2 = sticks.buttons[i]
-		hud.draw_rect(b.grow(-3),Color("122735dd"))
-		var arm_title := "WAIT"
-		if sticks.armed:
-			arm_title = "DISARM"
-		elif sticks.ready and not sticks.paused:
-			arm_title = "ARM" if sticks.axes.length() < .03 else "CENTER"
-		var title = [arm_title,"RESET","FLY" if sticks.paused else "PAUSE"][i]
-		if use_radio:
-			title = ["STOP","RESET","MENU"][i]
-		elif sticks.paused and i == 1:
-			title = "RADIO"
-		hud.draw_string(font,Vector2(b.position.x,b.get_center().y+fs*.32),title,HORIZONTAL_ALIGNMENT_CENTER,b.size.x,fs)
-	hud.draw_string(font,Vector2(0,sticks.bounds.end.y-fs),status,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
-	hud.draw_line(c-Vector2(12,0),c+Vector2(12,0),Color.WHITE,2)
-	if sticks.paused:
-		hud.draw_string(font,Vector2(0,c.y-r*.48),"KILN   /   K5     •     ACRO",HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,int(fs*1.45))
+	if deck.visible:
+		return
+	flight_ui.draw(self)

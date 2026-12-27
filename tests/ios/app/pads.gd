@@ -27,7 +27,7 @@ func setup(scene):
 
 func refresh():
 	var i: int = host.site.pad_index
-	title.text = "%02d    /    %s" % [i+1,host.site.meta.pads[i][1].to_upper()]
+	title.text = ("%02d    /    " % (i+1) if host.session.spot.is_empty() else "CUSTOM    /    ")+host.session.pad_name().to_upper()
 
 func panel(tint: Color, h: float) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -86,4 +86,4 @@ func backdrop(hud: Control,font: Font,fs: int):
 	hud.draw_style_box(panel(Color("0b1d2aeb"),h),rect)
 	var at := area.position+area.size*Vector2(.05,.096)
 	hud.draw_string(DISPLAY,at,"KILN     /     NORTHBANK WORKS",HORIZONTAL_ALIGNMENT_LEFT,-1,int(h*.058),AMBER)
-	hud.draw_string(font,at,"K5    •    WI-FI RADIO",HORIZONTAL_ALIGNMENT_RIGHT,area.size.x*.9,fs,MUTED)
+	hud.draw_string(font,at,host.prefs.info().name.to_upper()+"    •    WI-FI RADIO",HORIZONTAL_ALIGNMENT_RIGHT,area.size.x*.9,fs,MUTED)

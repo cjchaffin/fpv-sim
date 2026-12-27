@@ -25,7 +25,7 @@ def compile_host(work: Path, dll: Path):
     obj = work / "nb-obj"
     obj.mkdir(exist_ok=True)
     shutil.copy2(dll, obj / "bf_flight.dll")
-    exports = ["bf_open", "bf_close", "bf_port", "bf_abi", "bf_reset", "bf_step"]
+    exports = ["bf_open", "bf_close", "bf_port", "bf_abi", "bf_reset", "bf_step", "bf_step_mode", "bf_get_settings", "bf_apply"]
     (obj / "bf.def").write_text("LIBRARY bf_flight.dll\nEXPORTS\n" + "\n".join(exports) + "\n")
     flags = ["/nologo", "/EHsc", "/std:c++20", "/Zc:__cplusplus", "/utf-8", "/MT", "/O2",
              "/permissive-", "/bigobj", "/W3", "/external:anglebrackets", "/external:W0",
@@ -57,6 +57,9 @@ def stage(work: Path):
         shutil.copy2(work / "bake" / name, target)
     for file in ("game/input/UdpJoystick.gd", "game/site/Boundary.gd", "game/fonts/BarlowCondensed-Bold.ttf"):
         shutil.copy2(ROOT / file, target)
+    sys.path.insert(0,str(ROOT / "tools/ios"))
+    import shared
+    shared.stage(target)
     return target
 
 

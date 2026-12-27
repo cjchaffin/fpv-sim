@@ -1,5 +1,5 @@
 #!/bin/bash
-# Kiln Northbank NB1. Run from the extracted private kit on Apple silicon.
+# Kiln Northbank NB4. Run from the extracted private kit on Apple silicon.
 set -euo pipefail
 umask 077
 kit=$(cd "$(dirname "$0")" && pwd -P)
@@ -23,7 +23,7 @@ python3 -B verify.py
 mode=$(python3 -B -c 'import json; print(json.load(open("build.json"))["mode"])')
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
-base=$(mktemp -d "${TMPDIR:-/tmp}/kiln-nb1.XXXXXXXX")
+base=$(mktemp -d "${TMPDIR:-/tmp}/kiln-nb4.XXXXXXXX")
 echo "Temporary workspace $base"
 mkdir "$base/stage" "$base/home" "$base/return"
 export TMPDIR="$base/" RUNNER_TEMP="$base/stage" HOME="$base/home"
@@ -58,11 +58,11 @@ cd "$RUNNER_TEMP/out/bin"
 test -s Kiln.app/Frameworks/Pilot.framework/Pilot
 mkdir Payload
 cp -R Kiln.app Payload/
-archive="$base/return/Kiln-Northbank-NB1-unsigned.ipa"
+archive="$base/return/Kiln-Northbank-NB4-unsigned.ipa"
 zip -q -r "$archive" Payload
 cd "$base/return"
 {
-    echo "Kiln Northbank Works NB1 / $mode / K5 base 65009b2dce798205468b2624da43949f5022b351"
+    echo "Kiln Northbank Works NB4 / $mode / NB1 base 232be5ab176c68e0b530d3c42b8b6f1fe8077bfd"
     xcodebuild -version
     echo "iPhoneOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
     python3 -B "$kit/verify.py" --ipa "$archive"

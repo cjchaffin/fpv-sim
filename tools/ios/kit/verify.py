@@ -1,4 +1,4 @@
-"""Read-only verifier for the private Northbank NB1 engineering kit and unsigned IPA."""
+"""Read-only verifier for the private Northbank NB4 engineering kit and unsigned IPA."""
 from __future__ import annotations
 
 import argparse
@@ -13,16 +13,19 @@ import sys
 import zipfile
 
 BASE = Path(__file__).resolve().parent
-ID = "org.kiln.practice.northbank"
-REVISION = "65009b2dce798205468b2624da43949f5022b351"
+ID = "org.kiln.practice.northbank4"
+REVISION = "232be5ab176c68e0b530d3c42b8b6f1fe8077bfd"
 APP = "Payload/Kiln.app/"
 FW = APP + "Frameworks/Pilot.framework/"
 RADIO = "Kiln connects to your selected Wi-Fi transmitter for local flight controls."
 MODES = ("offline", "compact")
 SCRIPTS = {"Boundary", "NorthbankBuild", "UdpJoystick", "check", "main", "northbank",
-           "pads", "quality", "radio_check", "radio_menu", "sticks", "transmitter"}
+           "pads", "quality", "radio_check", "radio_menu", "sticks", "transmitter",
+           "deck", "osd", "profile", "rotors", "session", "aircraft/ModesView", "catalog/Catalog",
+           "catalog/Fleet", "catalog/PartsData", "practice/Ghost", "practice/Library", "practice/Recording",
+           "practice/Spots", "race/Course", "race/GateRenderer", "race/RaceLoop", "race/StockCourses", "site/World"}
 SHADERS = {"works.gdshader", "yard.gdshader", "leaves.gdshader", "light.gdshader",
-           "daylight.gdshaderinc"}
+           "daylight.gdshaderinc", "practice/Ghost.gdshader"}
 TEMPLATE = "03c70ecf0ae27885ca93ce942e74dd4c0d5f7354370f7fa2152ba68c24174d1e"
 WHEEL = "d2db1a22eb6039e97cbbb0106f18f435af033d0aad190299c9688378e2810a5e"
 
@@ -57,7 +60,7 @@ def pack(data, expected_map):
     base, directory = head[-2:]
     f.seek(directory)
     count, = struct.unpack("<I",f.read(4))
-    require(30 <= count <= 64,"Unexpected PCK resource count")
+    require(count == 77,"Unexpected PCK resource count")
     records, seen = [], set()
     for _ in range(count):
         size, = struct.unpack("<I",f.read(4))
@@ -120,7 +123,7 @@ def macho(blob, kind):
     require(at==32+total and platforms==[2],"Expected physical iOS rather than Simulator")
     if kind==6:
         require(install==[b"@rpath/Pilot.framework/Pilot"],"Pilot install name")
-        for symbol in (b"_kiln_init\0",b"_bf_step\0"):
+        for symbol in (b"_kiln_init\0",b"_bf_step\0",b"_bf_step_mode\0",b"_bf_get_settings\0"):
             require(symbol in blob,"Missing native entry symbol")
 
 
@@ -142,8 +145,8 @@ def inspect_ipa(path, spec):
         app = plistlib.loads(z.read(APP+"Info.plist"))
         fw = plistlib.loads(z.read(FW+"Info.plist"))
         require(app["CFBundleIdentifier"]==ID and app["CFBundlePackageType"]=="APPL","Incorrect app identity")
-        require(app["CFBundleShortVersionString"]=="1.0.1","Incorrect NB1 version")
-        require(app["CFBundleDisplayName"]=="Kiln Northbank","Wrong app display name")
+        require(app["CFBundleShortVersionString"]=="1.0.4","Incorrect NB4 version")
+        require(app["CFBundleDisplayName"]=="Kiln NB4","Wrong app display name")
         require(any("Landscape" in x for x in app.get("UISupportedInterfaceOrientations",[])),
                 "Expected landscape UI")
         require("iPhoneOS" in app["CFBundleSupportedPlatforms"] and
@@ -165,8 +168,8 @@ def inspect_ipa(path, spec):
 
 def project(path, spec, complete=True):
     conf=(path/"Kiln.xcodeproj/project.pbxproj").read_text("utf8")
-    for token in ("PRODUCT_BUNDLE_IDENTIFIER = "+ID+";",'INFOPLIST_KEY_CFBundleDisplayName = "Kiln Northbank";',
-                  "IPHONEOS_DEPLOYMENT_TARGET = 17.0;","MARKETING_VERSION = 1.0.1;","Kiln.pck in Resources"):
+    for token in ("PRODUCT_BUNDLE_IDENTIFIER = "+ID+";",'INFOPLIST_KEY_CFBundleDisplayName = "Kiln NB4";',
+                  "IPHONEOS_DEPLOYMENT_TARGET = 17.0;","MARKETING_VERSION = 1.0.4;","Kiln.pck in Resources"):
         require(token in conf, "Incorrect Xcode settings "+token)
     require("shellScript" not in conf and "C:/" not in conf and "C:\\" not in conf,"Unexpected project path or script")
     info=plistlib.loads((path/"Kiln/Kiln-Info.plist").read_bytes())
@@ -203,7 +206,7 @@ def source_inputs(root, spec):
 
 def verify(root, spec):
     mode = spec["mode"]
-    require(mode in MODES and spec["build"]=="NB1" and spec["base"]==REVISION and spec["app"]==ID
+    require(mode in MODES and spec["build"]=="NB4" and spec["base"]==REVISION and spec["app"]==ID
             and spec["platform"]=="arm64" and spec["sdk"]=="iphoneos","Unsupported kit")
     checked=set()
     for line in (root/"SHA256SUMS").read_text("utf8").splitlines():

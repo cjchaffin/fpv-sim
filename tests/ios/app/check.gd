@@ -49,7 +49,7 @@ func run(host) -> bool:
 	check(s.armed and scene.status.begins_with("ARMED"),"warm re-arm")
 	tap(2)
 	check(s.paused and not s.armed and not s.ready,"pause interlock")
-	tap(2)
+	scene.resume_session()
 	simulate(35)
 	tap(0)
 	tap(1)

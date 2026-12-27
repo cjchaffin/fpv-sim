@@ -1,12 +1,23 @@
-# Northbank Works on native K5 · NB1
+# Northbank Works on iPhone · NB4
 
-NB1 is a private engineering candidate for iPhoneOS 17 on ARM64. Godot 4.8 exports the project on Windows. Completing the unsigned device build requires Apple silicon, Xcode and the iPhoneOS SDK. This branch leaves the Windows 1.6.0 package, desktop source and shared flight code unchanged. It uses the K5 baseline at `65009b2dce798205468b2624da43949f5022b351`. The separate `org.kiln.practice.northbank` identity protects the original app and profile.
+NB4 is a private engineering candidate for ARM64 iPhones on iOS 17 or later. It keeps the flown K5 controller baseline `65009b2` and the NB1 Northbank conversion `232be5a`. The separate app identity `org.kiln.practice.northbank4` and display name **Kiln NB4** keep the existing installations and pilot data separate. Godot 4.8 can export the project from Windows. Completing the device build requires Apple silicon, Xcode and the iPhoneOS SDK. The Windows 1.6.0 release, shared solver, fleet, contacts, practice and timing sources are unchanged.
 
 ## Flight behavior
 
-The app opens on the K5 radio screen. The arrows cycle through the 11 Northbank starts only while paused and disarmed. Reset returns to the chosen position and heading. The existing shared Wi-Fi path retains AETR, Auto and TBS modes, binding, calibration and the arm interlock. With throttle low, the switch must be OFF before READY and a fresh ON edge. Pause, signal loss, reset and a sustained overrun clear the active arm state. The existing Touch Debug entry exercises the two-stick path. No direct-link or USB work is included.
+The hangar opens on Northbank Works. Pick a launch pad, then **Fly with radio** or **Touch**. The default is K5 Freestyle, Acro, calm air, normal battery drain and the flown NB1 camera. The radio page keeps the original shared Wi-Fi AETR path, Auto and TBS modes, Tango calibration and low-throttle arm interlock. Reconnecting requires an explicit Connect action. A stored Tango range applies only to the matching address after a disarmed sample at the saved low endpoint. Optional, distinct channel assignments provide a three-position flight mode and a Turtle switch.
 
-`KilnPilot` installs the ordered solid faces once. Each 1 ms step feeds the virtual Betaflight core, advances the unchanged K5 model with ground effect and runs the shared swept contacts and pad rest logic. The HUD shows impact speed. A boundary violation returns to the selected start. The default 95 mm camera offset, 12 degree tilt and 92 degree vertical field of view remain. A 45 mm sphere sweeps from the body to the lens to keep the near plane inside the hall during ceiling strikes. Camera correction does not change the simulated state.
+- **Reset** returns the aircraft to the chosen position and heading. Disarm lets the aircraft coast and settle. Signal loss, an interrupted app or a sustained overrun clears flight authorization. Pause freezes the simulated flight, mutes the motors and requires a fresh arm edge on return to an armed position. Lower throttle and center both sticks before rearming.
+- **Camera + OSD** provides the NB1 view at 12° tilt and 92° vertical FOV, the Windows per-aircraft view and fine adjustments. Adjusting FOV converts the current view to its horizontal equivalent. The OSD includes voltage, consumption, armed time, speed, altitude, mode and impact cues. Radio stick graphics are optional.
+- **Aircraft** provides K3 Micro, K5 Freestyle, K5 Spec Racer and K7 LR Cruiser. Four local slots hold an aircraft, tune and camera. The editable settings are Actual center sensitivity, max rate, expo, P, I, D and feedforward per axis. The virtual controller reads them back after applying changes. Acro, Angle and Horizon are supported. Conditions adds wind direction, wind speed, turbulence and optional infinite battery in free flight.
+- **Turtle** is available after disarming and settling inverted on a surface. Select recovery, arm at idle and use roll or pitch with throttle at zero. The reverse model runs with firmware disarmed. Disarm and deselect after recovery, then rearm. Throttle, loss of support, excess rotation, timeout or returning upright cuts reverse drive.
+- **Practice** keeps the last two minutes of flight. Pause for **Replay / Retry**. Save a clip, change playback speed or move the timeline. Retry Here works in the current free flight through five minutes from reset, subject to the 48,000 input-batch limit. It replays stick inputs at 1 ms, validates pose, velocity and arm state, then pauses for deliberate resumption. Recovery mode, saved clips and racing disable retry. Use a named pad recording as a ghost. Mark Spot projects to a safe landing surface and rechecks clearance for each aircraft. Storage permits 24 clips and 24 spots.
+- **Race** enables only the eight-gate, three-lap Northbank Apron Circuit. It selects Turbine Apron and normal battery drain. Wait for GO before arming. Gate one starts the lap clock. Total time includes the launch to the first crossing, as on Windows. The course uses the Windows gate model, including solid posts, dive angle and the outside of the flag. Records and race ghosts are per aircraft. The Windows recording window limits long ghost runs. Gate collision is removed when leaving the course.
+
+## Native integration
+
+[The staging tool](../tools/ios/shared.py) copies the Windows fleet, practice and race resources and extracts only the Northbank stock course. The app uses the original contact triangles, solver, virtual Betaflight and Windows motor sound model. [Pilot.cpp](../tests/ios/Pilot.cpp) advances one millisecond per tick, including ground effect, contact sweeps and pad rest. A 45 mm sphere sweeps to the lens at a 95 mm offset to keep the near plane clear of the surroundings. Camera correction does not alter flight state. Recovery uses the shared reverse rotor model. The audio player budgets for the output mixer's block interval plus two video frames.
+
+Apple uses an in-memory firmware image. The host emits only bounded numeric settings through [VirtualTune.hpp](../tests/ios/VirtualTune.hpp) while disarmed. No user-entered command text, hardware interface or Configurator endpoint is exposed. The Windows tests use a separate disposable firmware profile. Saved settings never include live sticks, arming or an active radio session.
 
 ## Map provenance
 
@@ -21,7 +32,7 @@ Only Northbank Works is packed. The source seed is 198604. The original release 
 
 [The independent audit](../tests/ios/northbank/audit.py) reads the two binary formats separately. It compares every near-detail face including winding, normal, scaled UVs, vertex tint, surface class and multiplicity. It compares the ordered contact bytes separately. Both formats contain the original launch, label, view, probe and lighting metadata. The active scene checks 205 probes and validates every start before opening the virtual controller. A missing or corrupted asset leaves flight disabled.
 
-| Coverage | NB1 |
+| Coverage | NB1 and NB4 |
 | --- | ---: |
 | Full-detail render triangles | 760,726 |
 | Ordered solid triangles | 425,480 |
@@ -49,7 +60,7 @@ Preserve the digest guard if another toolchain differs. The approved pre-exporte
 
 ## Device project and private handoff
 
-Use [the full export path](../tests/ios/export.sh) with `KILN_NORTHBANK_ASSETS` set to the verified bake. For cross-export, copy only `tests/ios/app` files, `game/input/UdpJoystick.gd`, `game/site/Boundary.gd`, `game/fonts/BarlowCondensed-Bold.ttf`, `NorthbankBuild.gd` and `Northbank.nbk` into a new external project. Set `custom_template/release` in the staged preset to the absolute path of the official 4.8 iOS template. Import the project, then export the iOS Release project to a fresh `out/Kiln.ipa` path. A non-Mac editor leaves `out/Kiln.xcodeproj` and the pack. A build on a Mac uses `native.sh`, `xcode.sh` and `embed.sh` to finish the device app.
+Use [the full export path](../tests/ios/export.sh) with `KILN_NORTHBANK_ASSETS` set to the verified bake. For cross-export, copy only `tests/ios/app` files, `game/input/UdpJoystick.gd`, `game/site/Boundary.gd`, `game/fonts/BarlowCondensed-Bold.ttf`, `NorthbankBuild.gd` and `Northbank.nbk` into a new external project. Run `python3 -B tools/ios/shared.py "$PROJECT"` on that project directory to stage the additional resources. Set `custom_template/release` in the staged preset to the absolute path of the official 4.8 iOS template. Import the project, then export the iOS Release project to a fresh `out/Kiln.ipa` path. A non-Mac editor leaves `out/Kiln.xcodeproj` and the pack. A build on a Mac uses `native.sh`, `xcode.sh` and `embed.sh` to finish the device app.
 
 To prepare an offline kit, use `prepare.py` to create an empty Apple build stage and `stage_core.py` with `iphoneos` to populate it. Run `tests/ios/pinned.py` for the exact godot-cpp URL and revision in `extension.sh` with destination `$STAGE/cpp`. Put the official `ios.zip` and `scons-4.9.1-py3-none-any.whl` in the external `$APPLE` directory. The kit tools validate their hashes. Run from the checkout root with `OUT` pointing at the clean exported project directory, `FW_NOTICES` at the 1.6.0 firmware license directory, and `KITS` at a new external path.
 
@@ -57,20 +68,25 @@ To prepare an offline kit, use `prepare.py` to create an empty Apple build stage
 python3 -B tools/ios/dependencies.py "$STAGE" "$APPLE/inputs"
 python3 -B tools/ios/handoff.py --xcode "$OUT" --apple "$APPLE" --bake "$W/bake" \
     --notices "$FW_NOTICES" --out "$KITS"
-python3 -B tests/ios/northbank/kit_check.py "$KITS/Kiln-Northbank-NB1-offline"
+python3 -B tests/ios/northbank/kit_check.py "$KITS/Kiln-Northbank-NB4-offline"
 ```
 
-Use the [offline kit instructions](../tools/ios/kit/README.md) for the private build. The separate compact fallback restores pinned public inputs. Both kits use the same game pack. Generated kits, binaries and local logs stay out of source control. The verifier checks the embedded pack and Mach-O structure. A trusted builder is still required. No signing, installation, hardware session or publication is part of this milestone.
+Use the [kit instructions](../tools/ios/kit/README.md) for the private build. The compact ZIP restores pinned public inputs and fits a 100 MB upload limit. The offline kit includes those inputs. Both kits use the same game pack. Generated kits, binaries and local logs stay out of source control. The verifier checks the embedded pack and Mach-O structure. A trusted builder is still required. No signing, installation, hardware session or publication is part of this milestone.
 
 ## Host regression tests
 
-[windows.py](../tests/ios/northbank/windows.py) links the test extension against a hash-checked copy of the 1.6.0 virtual BF DLL. It expects the Windows godot-cpp template release library in `$W/cpp` from the same pin, 4.8 API and RefCounted/OS profile as the Apple build. Use `--compile` with the copied DLL and `--stage` with a fresh work folder. Keep all controller and pilot data isolated. Only synthetic input and loopback are used.
+[windows.py](../tests/ios/northbank/windows.py) links the test extension against a hash-checked copy of the 1.6.0 virtual BF DLL. It expects the Windows godot-cpp template release library in `$W/cpp` from the same pin, 4.8 API and RefCounted/OS profile as the Apple build. Use `--compile` with the copied DLL and `--stage` with a fresh work folder. Set `KILN_NB4_PROFILE` to a fresh absolute scratch directory for each Windows process. Without a profile the read-only Windows demo cannot apply settings. Point the user profile, app data and temporary paths at isolated scratch directories. Only synthetic input and loopback are used.
 
 For a packaged test, place the export's Kiln.pck and the test-only Pilot.dll and bf_flight.dll together in a separate scratch directory. Pass its path and PCK to the Windows Godot host via `--path` and `--main-pack`. Keep the test scripts external. Never add the Windows DLLs or QA recordings to the Apple export.
 
 - A fresh `KILN_DEMO=1` launch checks arm and climb. A subsequent `KILN_CHECK=1` launch checks touch and synthetic radio behavior. Clear both flags for the remaining tests.
 - Run `tapes.py` with a new external directory. Its `flights.gd` compares the original three input tapes against the [recorded Windows endpoints](Route-Contacts.md) at 30, 60 and 120 Hz. It checks the 100 ms state samples, all pads and the turbine hall rebound. Its `benchmark.gd` measures actual rendered frame intervals while playing the tapes at 60 Hz.
 - Use Vulkan Mobile with a fresh `KILN_SHOTS` directory for `views.gd` and `benchmark.gd`. The remaining tests live in [northbank](../tests/ios/northbank). `acceptance.gd` exercises safe rectangles, adaptive scale, focus, overrun and boundary recovery. `invalid_asset.gd` tests damaged disposable copies with the matching `KILN_EXPECT_ERROR`.
-- Set `KILN_TBS=1` and `KILN_SECONDS=600` for `soak.gd`. For a continuous single-battery test, run `endurance.gd` separately with `KILN_REALTIME=1` and `KILN_SECONDS=305`. It flies a synthetic figure eight using only loopback sticks and checks the switch-off and rearm sequence. Accelerated headless runs provide no frame-rate evidence.
+- Set `KILN_TBS=1` and `KILN_SECONDS=600` for `soak.gd`. For a continuous single-battery test, run `endurance.gd` separately with `KILN_REALTIME=1` and `KILN_SECONDS=305`. It flies a synthetic figure eight using only loopback sticks and checks switch-off, reset and rearm. With `KILN_RETRY=1` and `KILN_SECONDS=135`, omit `KILN_REALTIME` to check retry after the two-minute recording buffer rolls over. Accelerated headless runs provide no frame-rate evidence.
+
+- `nb4_checks.gd` exercises the hangar, all 44 aircraft and pad combinations, all twelve aircraft and mode combinations, tune readback, motor samples, practice, synthetic crossings, race restart and application interruption.
+- `nb4_taps.gd` requires a windowed renderer. It injects twenty screen presses through the normal input dispatcher. `nb4_radio.gd` uses loopback TBS to exercise switch mapping, calibration, a flight into an actual inverted landing, reverse assist and cutoff.
+- `nb4_circuit.gd` uses the loopback radio and position feedback to fly three laps without setting poses or motor outputs. Repeat with `NB4_AIRCRAFT` equal to 0, 1, 2 and 3 and a clean profile each time. The test checks total time, holeshot, laps, solid hits, misses, records and ghost restart. Its lap times are synthetic test data.
+- `nb4_profile.gd` uses phases `create`, `read`, `recover` and `default` via `NB4_PHASE`. Keep the same disposable app profile but a fresh firmware directory between processes. Before recover, truncate the test profile's hangar-v1.json, retaining its backup. Before default, supply a version 1 dictionary containing invalid channel and aircraft values.
 
 The Windows host cannot establish iPhone frame pacing, thermals, OS network permission behavior or signed-device operation. Keep those separate from the host evidence.
