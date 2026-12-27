@@ -9,7 +9,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="1.6.0-preview4"
+const BUILD="1.6.0-preview5"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -73,6 +73,7 @@ var pad_save_warning=""
 var pad_index=0
 var preview_clock=0.
 var arm_edge=false
+var turtle_key:=false
 var arm_repeated=false
 var armed_once=false
 var lifting=false
@@ -331,7 +332,7 @@ func _ready():
 		await preload("res://Film.gd").new().capture(self)
 
 func configure_udp():
-	if not udp.set_bindings(pilot.get("udp_arm",1),pilot.get("udp_flight_mode",1)):
+	if not udp.set_bindings(pilot.get("udp_arm",1),pilot.get("udp_flight_mode",1),pilot.get("udp_turtle",0)):
 		udp.stop()
 		udp_active=false
 		if pilot.input=="udp":radio_active=false
@@ -388,7 +389,7 @@ func usb_mode_action(command:String):
 	var saved:String=pilot.radio
 	var source:String=pilot.input
 	rx=core.receiver(command,"",1)
-	if not rx.ok or not rx.calibrated or command=="mode_low":
+	if not rx.ok or not rx.calibrated or command in ["mode_low","turtle_low"]:
 		radio_active=pilot.input=="radio" and rx.connected and rx.calibrated
 		notify(rx.status)
 		return
@@ -406,6 +407,10 @@ func usb_mode_action(command:String):
 func mode_switch_assigned() -> bool:
 	if pilot.input=="udp":return udp.mode_required()
 	return pilot.input=="radio" and rx.get("mode_bound",false)
+
+func turtle_switch_assigned() -> bool:
+	if pilot.input=="udp":return udp.turtle_required()
+	return pilot.input=="radio" and rx.get("turtle_bound",false)
 
 func rebuild():
 	aircraft=saves.active()
@@ -521,6 +526,7 @@ func triple(t):
 	return Vector3(t[0],t[1],t[2])
 
 func reset_craft():
+	turtle_key=false
 	if trail_clip!=null and trail_clip.recording:_trail_clear()
 	stick_menu.cancel()
 	aux_position=1000
@@ -686,6 +692,7 @@ func navigate(next):
 	if was=="radio" and next!="radio":
 		udp.cancel_capture()
 		if rx.get("mode_pending",false):update_radio("mode_cancel")
+		if rx.get("turtle_pending",false):update_radio("turtle_cancel")
 		if rx.calibrating or rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!="":update_radio("cancel")
 	page=next
 	if next=="fc":tuning.enter()
@@ -714,7 +721,7 @@ func navigate(next):
 	deck.queue_redraw()
 
 func udp_ready() -> bool:
-	return udp.is_active() and not udp.calibrating() and (not udp.arm_required() or udp.has_aux_arm()) and (not udp.mode_required() or udp.has_aux_mode())
+	return udp.is_active() and not udp.calibrating() and (not udp.arm_required() or udp.has_aux_arm()) and (not udp.mode_required() or udp.has_aux_mode()) and (not udp.turtle_required() or udp.has_aux_turtle())
 
 func clear_udp_key():
 	_udp_stamp=-1
@@ -722,6 +729,7 @@ func clear_udp_key():
 	_udp_key_pending=false
 
 func interrupt_input():
+	turtle_key=false
 	clear_udp_key()
 	core.interrupt()
 
@@ -747,6 +755,10 @@ func sample_udp(dt:float,edge:bool) -> Dictionary:
 	if _udp_key_pending and stamp!=_udp_stamp:
 		edge=true
 		_udp_key_pending=false
+	if udp.turtle_required():
+		core.turtle_switch(udp.turtle_switch_on,udp.turtle_switch_safe)
+	else:
+		core.turtle_switch(turtle_key,not turtle_key)
 	var result:Dictionary=core.sample_udp(dt,udp.sticks,edge,bound,udp.arm_switch_on,udp.arm_switch_safe,stamp)
 	_udp_ready_for_key=result.ready and not bound
 	_udp_stamp=stamp
@@ -937,6 +949,7 @@ func flight(dt):
 	# an arm, including when a bound switch rises in the same sample.
 	var use_edge:bool=arm_edge and (not arm_repeated or sampled.armed or sampled.get("bound",false))
 	var requested:bool=arm_edge or key_down(KEY_F)
+	if not wants_udp:core.turtle_switch(turtle_key,not turtle_key)
 	sampled=sample_udp(dt,use_edge) if wants_udp else core.sample(dt,wants_radio,values,use_edge)
 	arm_edge=false
 	arm_repeated=false
@@ -950,18 +963,25 @@ func flight(dt):
 		var position:int=sampled.get("mode_us",0) if wants_radio else (udp.aux_mode_us() if udp.has_aux_mode() else 0)
 		if position>0 and position!=aux_position:set_aux(position)
 	requested=requested or sampled.armed or state.armed or not sampled.get("safe",true)
-	if (fc.get("active",false) or stick_menu.active) and stick_input(dt,requested,wants_radio or wants_udp):
+	var recovering:bool=sampled.get("turtle",false)
+	if (stick_menu.active or (fc.get("active",false) and not recovering)) and stick_input(dt,requested,wants_radio or wants_udp):
 		last_us=Time.get_ticks_usec()
 		return
 	if pending_hold and not sampled.armed:return
 	var resume_sound=pending_hold
 	pending_hold=false
-	if sampled.armed:armed_once=true
+	if sampled.armed and not recovering:armed_once=true
 	var bench=Time.get_ticks_usec()
 	# While disarmed, keep firmware stick commands neutral. The displayed
 	# sticks still show the pilot input, including the simulator menu chord.
 	var channels=sampled.sticks
-	if fc.get("active",false) and not sampled.armed:channels=Vector4.ZERO
+	if recovering and sampled.armed:
+		if not state.get("turtle_armed",false):
+			practice.journal.invalidate("Turtle Mode used. Reset for a fresh retry.")
+		# Recovery needs full deflection and immediate release on the keyboard.
+		if not wants_udp and not wants_radio:
+			channels=Vector4(float(key_down(KEY_D))-float(key_down(KEY_A)),float(key_down(KEY_W))-float(key_down(KEY_S)),0,0)
+	elif fc.get("active",false) and not sampled.armed:channels=Vector4.ZERO
 	core.tick(dt,channels,sampled.armed,false)
 	state=core.telemetry()
 	_trail_advance()
@@ -981,6 +1001,9 @@ func render_flight(dt,bench,bench2):
 		practice.project_ghost()
 		if remote_fleet and remote_fleet.peer_count()>0:remote_fleet.step(float(state.get("tick",0)),dt)
 	feed.update_link(self,dt)
+	# Disarmed Betaflight shows post-flight stats across the camera.
+	# Keep the ground visible while the pilot chooses a recovery direction.
+	if page=="flight":glyphs.visible=fc.active and pilot.osd and not state.get("turtle",false)
 	osd_clock+=dt
 	if fc.active and pilot.osd and osd_clock>=.0333 and (page=="demo" or state.get("tick",0)>=osd_first_tick):
 		osd_clock=fmod(osd_clock,.0333)
@@ -1073,6 +1096,9 @@ func _notification(what):
 		if page=="radio" and rx.get("mode_pending",false):
 			update_radio("mode_cancel")
 			notify("Focus lost. Flight mode setup canceled.")
+		if page=="radio" and rx.get("turtle_pending",false):
+			update_radio("turtle_cancel")
+			notify("Focus lost. Turtle setup canceled.")
 
 func _trail_prepare():
 	if trail_world!=null or studio==null:return
@@ -1217,6 +1243,11 @@ func _input(event):
 				if page=="flight":
 					arm_repeated=arm_edge
 					arm_edge=true
+			KEY_U:
+				if page=="flight" and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+					if turtle_switch_assigned():notify("Use the assigned Turtle switch.")
+					elif pending_hold or sampled.armed or state.armed or stick_menu.active:notify("Disarm before changing Turtle Mode.")
+					else:turtle_key=not turtle_key
 			KEY_R:
 				if page=="flight" or page=="pause":action("reset")
 				elif page=="home":open_menu("radio")
@@ -1387,6 +1418,8 @@ func action(id:String):
 		return
 	if page=="radio" and rx.get("mode_pending",false) and id not in ["mode_low","mode_high","mode_clear"]:
 		update_radio("mode_cancel")
+	if page=="radio" and rx.get("turtle_pending",false) and id not in ["turtle_low","turtle_high","turtle_clear"]:
+		update_radio("turtle_cancel")
 	if id.begins_with("saved/"):
 		if page!="aircraft":return
 		navigate("bench")
@@ -1552,6 +1585,12 @@ func action(id:String):
 			pilot.input="udp"
 			configure_udp()
 			notify(udp.bind_error if not udp.bind_error.is_empty() else "Wi-Fi UDP joystick selected.")
+		"udp_turtle-","udp_turtle+":
+			if page!="radio" or pilot.input!="udp" or not saves.allow_write:return
+			var binding:=udp.next_turtle_binding(dir)
+			if binding==0:pilot.erase("udp_turtle")
+			else:pilot.udp_turtle=binding
+			configure_udp()
 		"udp_arm-","udp_arm+","udp_flight_mode-","udp_flight_mode+":
 			if page!="radio" or pilot.input!="udp" or not saves.allow_write:return
 			var is_arm:=id.begins_with("udp_arm")
@@ -1596,7 +1635,7 @@ func action(id:String):
 				notify(saves.warning)
 			return
 		"scan":refresh_radio()
-		"mode_low","mode_high","mode_clear":
+		"mode_low","mode_high","mode_clear","turtle_low","turtle_high","turtle_clear":
 			usb_mode_action(id)
 			return
 		"scan_usb":

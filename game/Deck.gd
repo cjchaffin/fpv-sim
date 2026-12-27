@@ -386,7 +386,7 @@ func radio():
 	var show_udp_axes:bool=is_udp
 	label("LIVE UDP CHANNELS" if show_udp_axes else "LIVE AXES",right,205,17,WHITE,MONO)
 	for i in 8:
-		var y=248+i*35 if show_udp_axes else 239+i*30
+		var y=248+i*35 if show_udp_axes else 233+i*25
 		var enabled:bool=u.is_active() if show_udp_axes else (r.connected and (int(r.mask)&(1<<i))!=0)
 		var amount:float=(u.axes[i] if enabled and i<u.axes.size() else 0.) if show_udp_axes else (r.axes[i] if enabled else 0.)
 		var slot_label:String=["R","P","T","Y","A1","A2","A3","A4"][i] if show_udp_axes else ["X","Y","Z","R","U","V","S1","S2"][i]
@@ -403,17 +403,18 @@ func radio():
 			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[uv.x,uv.y,uv.z,roundi(100*uv.w)],right,529,16,LIME,MONO,0,len_x)
 		var arm_state:String=("ON" if u.arm_switch_on else ("OFF" if u.arm_switch_safe else "MID")) if u.has_aux_arm() else ("Missing" if u.arm_required() else ("F" if u.is_active() or u.arm_binding==0 else "—"))
 		var mode_state:String="%d µs"%u.aux_mode_us() if u.has_aux_mode() else ("Missing" if u.mode_required() else ("7 / 8 / 9" if u.is_active() or u.mode_binding==0 else "—"))
+		var turtle_state:String=("ON" if u.turtle_switch_on else ("OFF" if u.turtle_switch_safe else "MID")) if u.has_aux_turtle() else ("Missing" if u.turtle_required() else "U")
 		var width=minf(308.,len_x*.49)
-		for i in 2:
-			var y=584+i*72
-			var binding:int=u.arm_binding if i==0 else u.mode_binding
-			var value=sim.UdpJoystick.aux_label(binding,i==0)
-			label("Arm" if i==0 else "Flight mode",right,y+7,21,WHITE,BOLD)
-			label(arm_state if i==0 else mode_state,right+len_x-width-16,y+7,17,MUTED,MONO,2)
+		for i in 3:
+			var y=568+i*58
+			var binding:int=[u.arm_binding,u.mode_binding,u.turtle_binding][i]
+			var value=sim.UdpJoystick.turtle_label(binding) if i==2 else sim.UdpJoystick.aux_label(binding,i==0)
+			label(["Arm","Flight mode","Turtle"][i],right,y+7,21,WHITE,BOLD)
+			label([arm_state,mode_state,turtle_state][i],right+len_x-width-16,y+7,17,MUTED,MONO,2)
 			if sim.saves.allow_write:
-				stepper(right+len_x-width,y,width,"udp_arm" if i==0 else "udp_flight_mode",value)
+				stepper(right+len_x-width,y,width,["udp_arm","udp_flight_mode","udp_turtle"][i],value)
 			else:label(value,right+len_x,y+7,19,MUTED,BOLD,2)
-		label("Set Angle and Horizon in Controller → Modes.",right,729,18,MUTED,BODY,0,len_x)
+		label("Disarm, select Turtle, then arm to flip with roll or pitch.",right,729,18,MUTED,BODY,0,len_x)
 		if u.last_loss!="":
 			label("Last interruption   /   "+u.last_loss,right,759,17,AMBER,BOLD,0,len_x)
 		else:
@@ -426,29 +427,32 @@ func radio():
 	else:
 		if r.calibrated:
 			var v=r.sticks
-			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[v.x,v.y,v.z,roundi(100*v.w)],right,490,16,LIME,MONO,0,len_x)
-		label("Deadband",right,542,22,WHITE if r.calibrated else MUTED)
-		if r.calibrated:stepper(right+len_x-287,533,287,"dead","%.1f %%"%(r.deadband*100))
-		else:label("Available after calibration",right+len_x,542,19,MUTED,BODY,2)
-		label("Arm switch",right,585,21,WHITE if r.calibrated else MUTED)
+			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[v.x,v.y,v.z,roundi(100*v.w)],right,443,16,LIME,MONO,0,len_x)
+		label("Deadband",right,486,22,WHITE if r.calibrated else MUTED)
+		if r.calibrated:stepper(right+len_x-287,478,287,"dead","%.1f %%"%(r.deadband*100))
+		else:label("Available after calibration",right+len_x,486,19,MUTED,BODY,2)
+		label("Arm switch",right,524,21,WHITE if r.calibrated else MUTED)
 		if r.calibrated:
-			label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,585,19,LIME,BOLD,2)
-		for i in 3:button(right+i*len_x/3,598,len_x/3-9,44,["off","bind","unbind"][i],["Record off","Bind on","Clear"][i],false,not r.calibrated)
-		var draft:bool=r.get("mode_pending",false)
-		var mapped:bool=r.get("mode_bound",false)
+			label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,524,19,LIME,BOLD,2)
+		for i in 3:button(right+i*len_x/3,534,len_x/3-9,42,["off","bind","unbind"][i],["Record off","Bind on","Clear"][i],false,not r.calibrated)
 		var editable:bool=r.calibrated and r.connected and not r.calibrating and sim.saves.allow_write and not (r.get("checking",false) or r.get("checked",false) or r.get("center_hint","")!="")
-		label("Flight mode",right,679,21,WHITE if r.calibrated else MUTED)
-		if r.calibrated:
-			var mode_text:="Keys 7 / 8 / 9"
-			if mapped:mode_text="%s   /   %d µs"%[r.mode_mapping,r.mode_us] if r.mode_us else "Unavailable"
-			if draft:mode_text="Move switch to high"
-			label(mode_text,right+len_x,679,19,AMBER if draft else LIME,BOLD,2,len_x-165)
-		for i in 3:
-			var disabled:bool=not editable or (i==1 and not draft) or (i==2 and not mapped)
-			button(right+i*len_x/3,692,len_x/3-9,44,["mode_low","mode_high","mode_clear"][i],["Record low","Bind high","Clear"][i],draft and i==1,disabled)
+		for key in ["mode","turtle"]:
+			var y=610 if key=="mode" else 696
+			var draft:bool=r.get(key+"_pending",false)
+			var mapped:bool=r.get(key+"_bound",false)
+			label("Flight mode" if key=="mode" else "Turtle",right,y,21,WHITE if r.calibrated else MUTED)
+			if r.calibrated:
+				var mode_text:="Keys 7 / 8 / 9" if key=="mode" else "Key U"
+				if mapped and key=="mode":mode_text="%s   /   %d µs"%[r.mode_mapping,r.mode_us] if r.mode_us else "Unavailable"
+				elif mapped:mode_text=r.turtle_mapping+"   /   "+("ON" if r.turtle_on else ("OFF" if r.turtle_safe else "MID"))
+				if draft:mode_text="Move switch to high"
+				label(mode_text,right+len_x,y,19,AMBER if draft else LIME,BOLD,2,len_x-165)
+			for i in 3:
+				var disabled:bool=not editable or (i==1 and not draft) or (i==2 and not mapped)
+				button(right+i*len_x/3,y+10,len_x/3-9,42,key+["_low","_high","_clear"][i],["Record low","Bind high","Clear"][i],draft and i==1,disabled)
 		var guidance="Calibrate to enable radio input." if r.connected else "Connect your radio before calibration."
 		if r.calibrating:guidance="Keep the arm switch off during calibration."
-		elif draft:guidance="Keep arm OFF. Move only the mode switch, then bind high."
+		elif r.get("mode_pending",false) or r.get("turtle_pending",false):guidance="Keep arm OFF. Move only the selected switch, then bind high."
 		elif r.calibrated:guidance="For setup, switch arm OFF, lower throttle and center the sticks."
 		label(guidance,right,789,18,MUTED,BODY,0,len_x)
 
@@ -527,7 +531,7 @@ func help():
 		button(66,633,242,52,"radio","Radio setup")
 	else:
 		help_column(66,w*.46,[["Arm or disarm","F"],["Pitch forward or back","W  /  S"],["Roll left or right","A  /  D"],["Yaw left or right","Q  /  E"],["Raise or lower throttle","Space  /  Ctrl"],["Hold throttle at zero","X"],["Fine keyboard control","Shift"]])
-	help_column(w*.54,w-66,[["Instant reset","R"],["Pause or resume","Esc"],["Camera tilt","[    ]"],["Horizontal FOV","−   ="],["Sticks   /   OSD","I   /   H"],["Flight DVR","J"],["Fullscreen","F11"]])
+	help_column(w*.54,w-66,[["Reset   /   Turtle","R   /   Switch" if sim.turtle_switch_assigned() else "R   /   U"],["Pause or resume","Esc"],["Camera tilt","[    ]"],["Horizontal FOV","−   ="],["Sticks   /   OSD","I   /   H"],["Flight DVR","J"],["Fullscreen","F11"]])
 	if sim.fc.active:
 		var chord="Mid throttle + yaw left + pitch forward" if radio_selected else "Space + Q + W"
 		label("Disarmed tuning    /    Hold "+chord+" for 0.8 s, then release.",67,724,20,WHITE,BODY,0,w-136)
@@ -631,6 +635,16 @@ func flight():
 		var sub="Radio   •   Direct throttle     /     R reset     /     Esc pause" if sim.radio_active else "W S pitch   •   A D roll   •   Q E yaw   •   R reset   •   Esc pause"
 		if sim.fc.active and not sim.pending_hold and live.ready:
 			sub=sim.StickMenu.hint(sim.radio_active)+"    /    Esc pauses"
+		if s.get("turtle",false):
+			var off="Switch Turtle OFF" if sim.turtle_switch_assigned() else "Press U to exit"
+			if s.get("turtle_armed",false):
+				heading="Turtle stopped   /   Disarm" if s.turtle_cut else "Turtle armed   /   Roll or pitch"
+				sub="Disarm before leaving Turtle Mode" if s.turtle_cut else ("Use full stick, then release and disarm" if sim.radio_active else "Hold A, D, W or S, then release and press F")
+			else:
+				heading="Turtle   /   "+heading if s.can_turtle else "Turtle   /   Rest upside down to arm"
+				sub="Arm to flip   •   "+off if s.can_turtle else off+" for normal flight"
+		elif s.get("can_turtle",false):
+			sub="Flip over   /   Select Turtle on your radio, then arm" if sim.turtle_switch_assigned() else "Flip over   /   Press U to select Turtle, then arm"
 		if s.get("soc",1.)<=0:
 			heading="Battery empty"
 			sub="R resets the aircraft and restores its starting charge"
