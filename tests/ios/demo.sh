@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$1"
 udid=$(cat udid)
+xcrun simctl bootstatus "$udid" -b
 app="$PWD/out/bin/Kiln.app"
 id=org.kiln.practice
 fw="$app/Frameworks/Pilot.framework"
@@ -46,8 +47,8 @@ wait_for suspended suspended
 sim launch "$udid" "$id"
 wait_for resumed resumed
 sim terminate "$udid" "$id"
-sim launch "$udid" "$id"
-sleep 6
+SIMCTL_CHILD_KILN_CHECK=1 sim launch "$udid" "$id"
+wait_for gestures gestures
 wait_for start second
 python3 - <<'PY'
 import json
@@ -59,9 +60,9 @@ def read(key):
 assert read("first")["launch"] == 1
 f = read("flight")
 assert f["ticks"] >= 1600 and f["peak"] > 1 and f["armed"]
-for key in ("suspended","resumed","second"):
+for key in ("suspended","resumed","second","gestures"):
     d = read(key)
     assert d["paused"] and not d["armed"]
-assert read("second")["launch"] == 2
+assert read("second")["launch"] == read("gestures")["launch"] == 2
 print("PASS Simulator K5 flight, suspension, resume and cold load")
 PY

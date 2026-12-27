@@ -30,8 +30,10 @@ choices = [(tuple(map(int, runtime.split(".iOS-")[1].split("-"))), device["udid"
 if not choices:
     sys.exit("No available iPhone Simulator")
 print(max(choices)[1])')
-    xcrun simctl bootstatus "$udid" -b
-    xcrun simctl list devices booted
+    if [[ -z "${APP_STAGE:-}" ]]; then
+        xcrun simctl bootstatus "$udid" -b
+        xcrun simctl list devices booted
+    fi
     run() { xcrun simctl spawn "$udid" "$@"; }
     set -- -DCMAKE_SYSTEM_NAME=iOS ;;
   iphoneos)

@@ -67,6 +67,9 @@ func _ready():
 	if demo:
 		sticks.paused = false
 	record("start")
+	if initialized and OS.get_environment("KILN_CHECK") == "1":
+		if preload("res://check.gd").new().run(self):
+			record("gestures")
 
 func box(p: Vector3, size: Vector3, tint: String):
 	var node := MeshInstance3D.new()
