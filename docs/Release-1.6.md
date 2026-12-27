@@ -1,15 +1,17 @@
 # Kiln FPV 1.6 Windows preview
 
-**1.6.0-preview2** combines the 1.5.1 pilot changes with the first shared platform interfaces and Tango II Wi-Fi throttle calibration. Keep a copy of the pilot folder before switching versions. Earlier builds can drop newer settings.
+**1.6.0-preview5** adds [Turtle Mode](Radio.md#turtle-mode) with independent Arm and Turtle switches. It includes Preview 4's correction for a Wi-Fi frame arriving just after an empty poll. Keep a copy of the pilot folder before switching versions. Earlier builds can drop newer settings.
 
 ## Pilot check
 
+For Turtle Mode, use an unused AUX on the Radio page or **U** if unassigned. Disarm after landing inverted, select Turtle, center with low throttle and arm. Apply full roll or pitch, release, disarm, turn Turtle off and rearm normally. Check that moving the selector early never restores normal thrust. Reset for a fresh retry.
+
 1. With older builds closed, start on Northbank. Fly, disarm, reset and rearm. Compare the same aircraft and wind with 1.5.1. Check a recording and pause or resume it.
 2. Open Radio with a cold Wi-Fi link. Select Wi-Fi UDP and Auto on port 11000. Check for the Tango II 34-byte indicator and an increasing packet count. Repeat with TBS. See [throttle calibration](Radio.md#tango-ii-wi-fi-throttle). Record the raw CH3 number at each physical stop and the resulting percentages.
-3. Verify Arm OFF and low throttle before a fresh arm edge. A raised throttle must block arming. A lost link freezes flight. Check the range after reconnecting, then repeat the safe hold and explicitly rearm. The calibration belongs to the live link.
+3. Verify Arm OFF and low throttle before a fresh arm edge. A raised throttle must block arming. A lost link freezes flight. Check **Last interruption** in Radio. If the same Tango II address reconnects within 30 seconds, check for the same confirmed range. Repeat the safe hold and explicitly rearm.
 4. Check your saved aircraft, wind on Maps, charge hold in free flight, course export and both USB and Wi-Fi switch assignments. Flag any difference between a restart and a first launch.
 
-## Automated evidence
+## Preview 2 automated baseline
 
 The Windows package passed manifest, virtual firmware, save and restart checks for practice, controller and parts. The staged candidate passed maps, lighting, delay, guided flight, video, muted audio and flight controls. On the test PC the three Northbank routes held the 165 FPS cap at 1080p High across 8,449 frames with zero simulation drops. Timing varies by hardware.
 

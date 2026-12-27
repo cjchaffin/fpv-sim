@@ -100,6 +100,17 @@ occlusion. It keeps the same flight and collision model.
 
 RADIO
 
+Turtle Mode     Use a different switch from Arm and Flight mode.
+Wi-Fi UDP       In Radio, choose an unused AUX on the Turtle row.
+USB             Record low, move only the Turtle switch, then Bind high.
+Keyboard        U selects Turtle if unassigned. F arms if Arm is unbound.
+
+When upside down, disarm and let the quad settle. Select Turtle ON.
+Keep throttle low, center the sticks and wait for the arm prompt.
+Arm, then push full roll or pitch (A/D or W/S). Release after the flip.
+Disarm again, switch Turtle OFF and rearm normally. If stuck, disarm
+before another attempt or use R to reset. Turtle ends the current retry.
+
 For Wi-Fi UDP, select a separate Arm and Flight mode switch in Radio.
 Auto uses CH5 and CH6 when present. Choose AUX1–12 (CH5–16) for an
 explicit assignment. Rev reverses direction. Keyboard selects F for
@@ -113,7 +124,9 @@ Tango II Wi-Fi on UDP 11000 uses Auto or TBS. Once 34 B appears,
 verify that throttle moves CH3. Keep Arm OFF and the other axes centered.
 Hold each physical stop still for 0.35 s and click Record low, Record high,
 then Confirm low. Check for 0% and 100%. The T bar shows raw movement.
-Clear range restores the default. Repeat after signal loss or restart.
+Clear range restores the default. A Tango returning from the same IP
+within 30 seconds retains the range. Verify idle and rearm manually.
+For interruptions, check Radio for the last reason after reconnecting.
 
 For Tango 2 USB, use a data cable and select joystick mode. In Radio,
 click Rescan, then Next device if needed until all four axes follow your

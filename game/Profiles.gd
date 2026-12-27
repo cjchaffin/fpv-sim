@@ -9,22 +9,23 @@ const FILE="user://hangar-v1.json"
 const MAX_HANGAR_BYTES=1024*1024
 const MAX_RADIO_BYTES=1024 # Same limit as the native calibration reader.
 
-# Optional AUX settings. Missing means automatic CH5 / CH6, zero means
+# Missing means automatic CH5 / CH6 and keyboard Turtle. Zero means
 # keyboard, and a negative channel number reverses the switch direction.
 static func _read_aux(source:Dictionary, target:Dictionary) -> bool:
 	var used:={}
 	var clean:={}
-	for key in ["udp_arm","udp_flight_mode"]:
-		var raw=source.get(key,1)
+	for key in ["udp_arm","udp_flight_mode","udp_turtle"]:
+		var fallback:=0 if key=="udp_turtle" else 1
+		var raw=source.get(key,fallback)
 		if typeof(raw) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(raw) or absf(raw)>16 or int(raw)!=raw:
 			return false
 		var choice:=int(raw)
-		if choice!=1 and choice!=0 and absi(choice)<5:return false
+		if choice!=fallback and choice!=0 and absi(choice)<5:return false
 		var channel:=(5 if key=="udp_arm" else 6) if choice==1 else absi(choice)
 		if channel!=0 and used.has(channel):return false
 		used[channel]=true
-		if choice!=1:clean[key]=choice
-	for key in ["udp_arm","udp_flight_mode"]:
+		if choice!=fallback:clean[key]=choice
+	for key in ["udp_arm","udp_flight_mode","udp_turtle"]:
 		if clean.has(key):target[key]=clean[key]
 		else:target.erase(key)
 	return true

@@ -34,6 +34,7 @@ func _send_and_poll(sender: PacketPeerUDP, receiver: UdpJoystick, packet: Packed
 func _init() -> void:
 	_test_static_helpers()
 	_test_tango_wifi()
+	_test_tango_discovery_during_flight()
 	_test_elrs_loopback()
 	_test_tbs_crsf_loopback()
 	_test_auto_detect_and_isolation()
@@ -84,6 +85,30 @@ func _test_static_helpers() -> void:
 	expect(near(UdpJoystick.uint16_to_norm(0), -1.0, 0.0001), "uint16 0 -> -1.0")
 	expect(near(UdpJoystick.uint16_to_norm(32768), 0.0, 0.0001), "uint16 32768 -> 0.0")
 	expect(near(UdpJoystick.uint16_to_norm(65535), 1.0, 0.0001), "uint16 65535 -> +1.0")
+
+
+func _test_tango_discovery_during_flight() -> void:
+	var sticks := PackedByteArray([1,16])
+	sticks.resize(34)
+	for i in 16:
+		sticks.encode_u16(2 + 2*i, 0 if i in [2,4] else 16576)
+	for m in ["auto","tbs"]:
+		var rx := UdpJoystick.new()
+		rx.auto_activate = false
+		expect(rx.start_test_listener(m), "Discovery listener")
+		var tx := PacketPeerUDP.new()
+		tx.set_dest_address("127.0.0.1",rx.bound_port)
+		expect(_send_and_poll(tx,rx,sticks,100),"Initial Tango sticks")
+		var stamp := rx.loss_count
+		for n in [16,32]:
+			var beacon := "VELOCIDRONE".to_ascii_buffer()
+			beacon.resize(n)
+			expect(_send_and_poll(tx,rx,beacon,100+n),"Padded TBS beacon")
+			expect(rx.tango_raw == 0 and rx.loss_count == stamp and rx.last_packet_ms == 100, "Discovery preserves Tango %s %d" % [m,n])
+		expect(rx.packet_count == 1 and rx.discovered_protocol=="tbs", "Only sticks count as control input")
+		expect(_send_and_poll(tx,rx,sticks,160) and rx.loss_count==stamp,"No false interlock trip on next frame")
+		tx.close()
+		rx.stop()
 
 
 func _test_elrs_loopback() -> void:

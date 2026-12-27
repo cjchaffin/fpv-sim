@@ -76,11 +76,21 @@ const AUX_CHOICES := [1, 0, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10,
 	11, -11, 12, -12, 13, -13, 14, -14, 15, -15, 16, -16]
 var arm_binding := AUTO_AUX
 var mode_binding := AUTO_AUX
+var turtle_binding: int = 0
 var loss_count := 0
+var last_loss := ""
+var stale_packets := 0
+var invalid_packets := 0
+var other_packets := 0
+var _invalid_since_good := 0
+var _last_bad_channel := 0
+var _missing_aux := false
 
-# Calibration belongs to one uninterrupted Tango stream. Never learn from
+# Calibration belongs to one Tango sender in this listener. Never learn from
 # startup, switch travel or an arbitrary lowest value seen during flight.
 const TANGO_MAX := 33151
+const RANGE_GRACE_MS := 30000
+var _resume_range := Vector2i.ZERO
 const HOLD_MS := 350
 const FRESH_MS := 80
 const JITTER := 160
@@ -188,28 +198,49 @@ static func aux_label(binding: int, arm: bool) -> String:
 	return "AUX%d / CH%d%s" % [ch - 4, ch, suffix]
 
 
+static func turtle_label(binding: int) -> String:
+	return "Key U" if binding == 0 else aux_label(binding, false)
+
+
 func cycle_binding(arm: bool, direction: int) -> int:
 	var pos := AUX_CHOICES.find(arm_binding if arm else mode_binding)
 	var taken := aux_channel(mode_binding if arm else arm_binding, not arm)
 	for i in AUX_CHOICES.size():
 		pos = posmod(pos + direction, AUX_CHOICES.size())
 		var choice: int = AUX_CHOICES[pos]
-		if choice == 0 or aux_channel(choice, arm) != taken:
+		if choice == 0 or aux_channel(choice, arm) not in [taken, absi(turtle_binding)]:
 			return choice
 	return AUTO_AUX
 
 
-func set_bindings(arm: int, flight_mode: int) -> bool:
+func next_turtle_binding(direction: int) -> int:
+	var pos := AUX_CHOICES.find(turtle_binding)
+	var arm := aux_channel(arm_binding, true)
+	var mode_ch := aux_channel(mode_binding, false)
+	for i in AUX_CHOICES.size():
+		pos = posmod(pos + direction, AUX_CHOICES.size())
+		var choice: int = AUX_CHOICES[pos]
+		if choice == 0 or (choice != AUTO_AUX and absi(choice) not in [arm, mode_ch]):
+			return choice
+	return 0
+
+
+func set_bindings(arm: int, flight_mode: int, turtle: int = 0) -> bool:
 	if arm not in AUX_CHOICES or flight_mode not in AUX_CHOICES:
 		return false
 	if arm != 0 and aux_channel(arm, true) == aux_channel(flight_mode, false):
 		return false
-	if arm != arm_binding or flight_mode != mode_binding:
+	if turtle not in AUX_CHOICES or turtle == AUTO_AUX:
+		return false
+	if turtle != 0 and absi(turtle) in [aux_channel(arm, true), aux_channel(flight_mode, false)]:
+		return false
+	if arm != arm_binding or flight_mode != mode_binding or turtle != turtle_binding:
 		loss_count += 1
 		if arm != arm_binding: _seen_arm = false
 		if flight_mode != mode_binding: _seen_mode = false
 		arm_binding = arm
 		mode_binding = flight_mode
+		turtle_binding = turtle
 		connected = false
 		_reset_channels()
 	return true
@@ -221,6 +252,11 @@ func arm_required() -> bool:
 
 func mode_required() -> bool:
 	return _seen_mode if mode_binding == AUTO_AUX else mode_binding != 0
+
+
+func turtle_required() -> bool:
+	return turtle_binding != 0
+
 
 ## Discovery / activation state (read-only for callers).
 var discovered_ip: String = ""
@@ -249,6 +285,8 @@ var axes: PackedFloat32Array = PackedFloat32Array()
 var sticks: Vector4 = Vector4.ZERO
 var arm_switch_on: bool = false
 var arm_switch_safe: bool = true
+var turtle_switch_on: bool = false
+var turtle_switch_safe: bool = true
 var aux_mode: int = 1000
 
 
@@ -502,7 +540,7 @@ static func parse_tango_wifi(packet: PackedByteArray) -> Dictionary:
 		var word := packet.decode_u16(2 + 2 * i)
 		# Reject missing-input markers (0xf26a) and corrupt words before ingest.
 		if word > TANGO_MAX:
-			return {"ok": false}
+			return {"ok": false, "bad_channel": i+1}
 		out[i] = 2.0 * float(word) / TANGO_MAX - 1.0
 	return {"ok": true, "protocol": "tbs", "channels": out, "count": 16, "tango_raw": packet.decode_u16(6)}
 
@@ -512,6 +550,10 @@ static func parse_packet(packet: PackedByteArray, active_mode: String) -> Dictio
 		return {"ok": false}
 	var norm_mode: String = normalize_mode(active_mode)
 	if norm_mode == "off":
+		return {"ok": false}
+	# Some discovery messages are padded to the exact size of a raw
+	# 8/16-channel packet. They must never update sticks or their timestamp.
+	if packet.size() in [16,32] and _starts_with_ascii(packet, BEACON_TBS):
 		return {"ok": false}
 	if packet.size() == 34 and norm_mode in ["auto", "tbs"] and not _has_elrs_magic(packet):
 		return parse_tango_wifi(packet)
@@ -584,6 +626,10 @@ static func encode_elrs_packet(channels_norm: Array, fmt: int = ELRS_FMT_US, hea
 
 func _reset_channels() -> void:
 	_clear_tango()
+	_resume_range = Vector2i.ZERO
+	_invalid_since_good = 0
+	_last_bad_channel = 0
+	_missing_aux = false
 	channels.resize(MAX_CHANNELS)
 	for i in range(MAX_CHANNELS):
 		channels[i] = -1.0 if i == 2 else 0.0
@@ -593,6 +639,8 @@ func _reset_channels() -> void:
 	sticks = Vector4.ZERO
 	arm_switch_on = false
 	arm_switch_safe = true
+	turtle_switch_on = false
+	turtle_switch_safe = not turtle_required()
 	aux_mode = 1000
 	channel_count = 0
 
@@ -694,17 +742,60 @@ func has_aux_mode() -> bool:
 	return connected and mode_binding != 0 and channel_count >= aux_channel(mode_binding, false)
 
 
+func has_aux_turtle() -> bool:
+	return connected and turtle_required() and channel_count >= absi(turtle_binding)
+
+
 func aux_mode_us() -> int:
 	return aux_mode
+
+
+func _gap_reason(age: int) -> String:
+	if _invalid_since_good > 0:
+		var channel := " (CH%d)" % _last_bad_channel if _last_bad_channel else ""
+		return "No valid input for %d ms · %d invalid%s" % [age,_invalid_since_good,channel]
+	return "No stick packets for %d ms" % age
+
+
+func _record_loss(reason: String) -> void:
+	loss_count += 1
+	last_loss = reason
+	print("KILN_UDP_LOSS ",reason," · invalid=",invalid_packets," stale=",stale_packets," other=",other_packets)
+
+
+func _expire(reason: String) -> void:
+	_record_loss(reason)
+	connected = false
+	failsafe = true
+	# Cache only confirmed endpoints. Invalidate all live controls and drafts.
+	# The next valid packet must still pass source, format and age checks.
+	_resume_range = tango_range
+	_clear_tango()
+	sticks = Vector4.ZERO
+	arm_switch_on = false
+	arm_switch_safe = true
+	turtle_switch_on = false
+	turtle_switch_safe = not turtle_required()
+	_rate_stamps.clear()
+	packet_rate_hz = 0.
 
 
 func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	var ch_data: PackedFloat32Array = parsed["channels"]
 	var protocol := str(parsed.get("protocol", ""))
 	var tango := parsed.has("tango_raw")
-	if connected and (ip != source_ip or protocol != detected_protocol or tango != (tango_raw >= 0) or now - last_packet_ms > failsafe_ms):
-		loss_count += 1
+	if connected and now - last_packet_ms > failsafe_ms:
+		_expire(_gap_reason(now - last_packet_ms))
+	if connected and (ip != source_ip or protocol != detected_protocol or tango != (tango_raw >= 0)):
+		var reason := "Sender changed" if ip != source_ip else "Packet format changed"
+		_record_loss(reason)
 		_clear_tango()
+	if _resume_range.y > 0:
+		if tango and ip == source_ip and not ip.is_empty() and now >= last_packet_ms and now - last_packet_ms <= RANGE_GRACE_MS:
+			tango_range = _resume_range
+		_resume_range = Vector2i.ZERO
+	_invalid_since_good = 0
+	_last_bad_channel = 0
 	tango_raw = int(parsed.get("tango_raw", -1))
 	for i in range(MAX_CHANNELS):
 		channels[i] = ch_data[i] if i < ch_data.size() else (-1.0 if i == 2 else 0.0)
@@ -719,9 +810,14 @@ func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	sticks = Vector4(roll, pitch, yaw, throttle)
 	var arm_ch := aux_channel(arm_binding, true)
 	var mode_ch := aux_channel(mode_binding, false)
+	var turtle_ch := absi(turtle_binding)
 	# Record losses even when a later frame in this poll restores the channel.
-	if (arm_required() and channel_count < arm_ch) or (mode_required() and channel_count < mode_ch):
-		loss_count += 1
+	var missing := ((arm_required() and channel_count < arm_ch)
+			or (mode_required() and channel_count < mode_ch)
+			or channel_count < turtle_ch)
+	if missing and not _missing_aux:
+		_record_loss("Assigned switch missing · %d channels" % channel_count)
+	_missing_aux = missing
 	if arm_ch > 0 and channel_count >= arm_ch:
 		_seen_arm = true
 		var value := channels[arm_ch - 1] * signi(arm_binding)
@@ -741,6 +837,13 @@ func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 			aux_mode = 1500
 	else:
 		aux_mode = 1000
+	if turtle_ch > 0 and channel_count >= turtle_ch:
+		var value := channels[turtle_ch - 1] * signi(turtle_binding)
+		turtle_switch_on = value >= ARM_ON_THRESHOLD
+		turtle_switch_safe = value <= ARM_SAFE_THRESHOLD
+	else:
+		turtle_switch_on = false
+		turtle_switch_safe = not turtle_required()
 	if tango: _observe_tango(now)
 	detected_protocol = str(parsed.get("protocol", ""))
 	if not ip.is_empty():
@@ -764,27 +867,53 @@ func _update_rate(now: int) -> void:
 	packet_rate_hz = float(_rate_stamps.size())
 
 
+func _queue_depth() -> int:
+	return _peer.get_available_packet_count()
+
+
 func poll(now_ms: int = -1) -> bool:
 	var now: int = Time.get_ticks_msec() if now_ms < 0 else now_ms
 	if not _listening:
 		return false
 	# The socket has no per-packet arrival times. After a render stall
 	# discard queued frames until the queue is empty, then wait for new input.
-	if _last_poll_ms >= 0 and now - _last_poll_ms > failsafe_ms and connected:
+	var gap := now - _last_poll_ms
+	if _last_poll_ms >= 0 and gap > failsafe_ms and connected:
 		_discard_queue = true
+		_expire("App paused polling for %d ms · %d queued" % [gap,_peer.get_available_packet_count()])
+	elif connected and now - last_packet_ms > failsafe_ms:
+		# Expire before handling a new discovery beacon, even when valid
+		# input is also queued. The flight gate observes loss_count.
+		_expire(_gap_reason(now - last_packet_ms))
 	_last_poll_ms = now
 	var drained: int = 0
-	while _peer.get_available_packet_count() > 0 and drained < MAX_DRAIN_PER_POLL:
+	# Keep the observation that stopped the drain. A second read after
+	# seeing zero can mistake the next fresh datagram for a backlog.
+	var remaining := 0
+	while true:
+		remaining = _queue_depth()
+		if remaining == 0 or drained >= MAX_DRAIN_PER_POLL:
+			break
 		var packet: PackedByteArray = _peer.get_packet()
 		var err: int = _peer.get_packet_error()
 		drained += 1
 		if _discard_queue or err != OK or packet.is_empty():
+			if _discard_queue: stale_packets += 1
+			else: invalid_packets += 1
 			dropped_packets += 1
 			continue
 		var ip: String = _peer.get_packet_ip()
+		# Stick traffic, like beacons, cannot displace a healthy sender.
+		# Expiration above permits reselection only after a real loss.
+		if connected and ip != source_ip:
+			other_packets += 1
+			dropped_packets += 1
+			continue
 		# Short Tango frames otherwise look like 8/16 legacy raw channels.
 		if tango_raw >= 0 and ip == source_ip and packet.size() in [16, 32] and packet[0] == 1 and packet[1] == 16:
 			_hold_start = -1
+			invalid_packets += 1
+			_invalid_since_good += 1
 			dropped_packets += 1
 			continue
 		var parsed: Dictionary = parse_packet(packet, mode)
@@ -795,21 +924,17 @@ func poll(now_ms: int = -1) -> bool:
 		if bool(beacon.get("ok", false)):
 			_on_beacon(str(beacon.get("protocol", "")), ip, now)
 			continue
-		if ip == source_ip: _hold_start = -1
+		invalid_packets += 1
+		if ip == source_ip:
+			_hold_start = -1
+			_invalid_since_good += 1
+			_last_bad_channel = int(parsed.get("bad_channel", 0))
 		dropped_packets += 1
-	_discard_queue = _peer.get_available_packet_count() > 0
+	_discard_queue = remaining > 0
 	_update_rate(now)
 	_service_activation(now)
-	if _discard_queue or (last_packet_ms >= 0 and (now - last_packet_ms) > failsafe_ms):
-		if connected:
-			loss_count += 1
-			connected = false
-			failsafe = true
-			_clear_tango()
-			sticks = Vector4.ZERO
-			arm_switch_on = false
-			arm_switch_safe = true
-			packet_rate_hz = 0.0
+	if _discard_queue and connected:
+		_expire("Backlog · processed %d · queued %d" % [drained,remaining])
 	return is_active()
 
 
@@ -851,9 +976,15 @@ func snapshot() -> Dictionary:
 		"axes": axes,
 		"arm_on": arm_switch_on,
 		"arm_safe": arm_switch_safe,
+		"turtle_on": turtle_switch_on,
+		"turtle_safe": turtle_switch_safe,
 		"aux_mode": aux_mode,
 		"packet_count": packet_count,
 		"dropped_packets": dropped_packets,
+		"invalid_packets": invalid_packets,
+		"stale_packets": stale_packets,
+		"other_packets": other_packets,
+		"last_loss": last_loss,
 		"bind_error": bind_error,
 		"discovered_ip": discovered_ip,
 		"discovered_protocol": discovered_protocol,
