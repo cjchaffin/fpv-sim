@@ -1,0 +1,29 @@
+name: Apple parity gates
+on:
+  push:
+    branches: [ci/apple-gates, main]
+    paths:
+      - '.github/workflows/apple-gates.yml'
+      - 'tests/ios/**'
+      - 'firmware/**'
+      - 'src/flight/Flight.hpp'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    name: Gates A-C / ${{ matrix.sdk }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [macosx, iphonesimulator]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build and replay on ARM64
+        run: bash tests/ios/ci.sh "${{ matrix.sdk }}"
