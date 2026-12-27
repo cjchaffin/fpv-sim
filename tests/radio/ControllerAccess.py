@@ -28,6 +28,10 @@ def main():
     game = scratch / "g"
     prepare_game(work, scratch, game)
     shutil.copy2(HERE / "ControllerAccess.gd", game)
+    # Keep the test tree alive for restart assertions after the real close
+    # path saves and releases its endpoints. Only intercept the final quit.
+    edit(game / "CloseGuard.gd", ("sim.get_tree().quit()",
+                                  'sim.set_meta("qa_exit_requested", true)', 1))
 
     # Only substitute the transport and process boundaries. The production
     # scripts still select tabs, validate drafts and manage both lifecycles.

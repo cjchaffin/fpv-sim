@@ -104,8 +104,11 @@ func build(spec: Dictionary = {}) -> void:
 	# Split the expensive frame from the adjustable optics, pack and rotating assemblies.
 	_frame.mesh = _cached("frame/%s/%.2f/%d/%s/%s/%s" % [color_id, diagonal, int(hd), guard, long_stem, kit],
 			_chassis.bind(diagonal, hd, guard, long_stem, kit))
-	_pack.mesh = _cached("pack/%s/%d/%d/%d/%s/%s" % [color_id, cells, mah, int(action), dims, kit.esc],
-			_battery.bind(cells, mah, action, dims, kit.esc))
+	var series := str({"micro140":"K3", "cruiser308":"K7"}.get(selection.get("frame", ""), "K5"))
+	var ion: bool = spec.get("battery_chemistry", "LiPo") == "Li-Ion"
+	var plug := str(spec.get("battery_connector", ""))
+	_pack.mesh = _cached("pack/%s/%d/%d/%d/%s/%s/%s/%s/%s" % [color_id, cells, mah, int(action), dims, kit.esc, series, ion, plug],
+			_battery.bind(cells, mah, action, dims, kit.esc, series, ion, plug))
 	_camera.mesh = _cached("camera/%s/%d/%s" % [color_id, int(hd), camera], _optics.bind(hd, camera))
 	_camera.position = NOSE * MM
 	_camera.rotation.x = deg_to_rad(clampf(float(spec.get("tilt", 25.0)), -10.0, 60.0))
@@ -562,7 +565,8 @@ func _blade(g: Forge, radius: float, pitch: float, hand: float, chord_factor: fl
 	for i in SECTIONS:
 		g.tri(tip, rows[-1][i], rows[-1][(i+1)%SECTIONS], X, _accent, F.GLOSS)
 
-func _battery(cells: int, mah: int, action: bool, dimensions: Vector3, esc: Vector3) -> ArrayMesh:
+func _battery(cells: int, mah: int, action: bool, dimensions: Vector3, esc: Vector3,
+		series: String, ion: bool, connector: String) -> ArrayMesh:
 	var g := Forge.new()
 	var w := dimensions.x * .5
 	var h := dimensions.y
@@ -592,31 +596,35 @@ func _battery(cells: int, mah: int, action: bool, dimensions: Vector3, esc: Vect
 		g.pop()
 	g.box(Vector3(5.58,h+.26,11.1),Vector3(15,.13,1.02),_accent)
 	# Side capacity panels. Dark print fields and overlaid vector lettering avoid blurry decals.
+	var chemistry := "LITHIUM  ION" if ion else "LITHIUM  POLYMER"
+	var rating := "%dS" % cells if ion else "%dS    %.1f V" % [cells, cells*3.7]
+	# Preserve space between the three lines and the charge bars on short packs.
+	var label_scale := minf(1.0, h / 40.0)
 	for sx: float in SIDES:
 		var n := X*sx
 		g.box(Vector3((w+.03)*sx,h*.51,0),Vector3(.19,h*.84,30.1),SOOT)
-		g.box(Vector3((w+.15)*sx,h*.78,0),Vector3(.14,3.04,26.6),_accent)
-		g.print_on("LITHIUM  POLYMER",Vector3((w+.29)*sx,h*.78,0),n,Y,22.3,2.07,DARK)
-		g.print_on(str(mah),Vector3((w+.21)*sx,h*.525,0),n,Y,26.4,11.95,WHITE,.13)
-		g.print_on("%dS    %.1f V" % [cells, cells*3.7],Vector3((w+.20)*sx,h*.28,0),n,Y,24.3,3.72,_accent)
+		g.box(Vector3((w+.15)*sx,h*.78,0),Vector3(.14,3.04*label_scale,26.6),_accent)
+		g.print_on(chemistry,Vector3((w+.29)*sx,h*.78,0),n,Y,22.3,2.07*label_scale,DARK)
+		g.print_on(str(mah),Vector3((w+.21)*sx,h*.525,0),n,Y,26.4,11.95*label_scale,WHITE,.13)
+		g.print_on(rating,Vector3((w+.20)*sx,h*.28,0),n,Y,24.3,3.72*label_scale,_accent)
 		for i in 7:
 			var tab := Vector3((w+.18)*sx,h*.178,-11.1 + float(i)*3.7)
-			g.box(tab,Vector3(.16,1.23,2.75),SHELL if i < 3 else COPPER)
+			g.box(tab,Vector3(.16,1.23*label_scale,2.75),SHELL if i < 3 else COPPER)
 	# The nose-facing end stamp is visible over the pilot camera at a front-quarter angle.
 	g.box(Vector3(0,h*.5,-l-.18),Vector3(w*1.67,h*.81,.34),SOOT,F.SATIN)
-	g.print_on("%dS" % cells, Vector3(1.65,h*.55,-l-.46),-Z,Y,16.4,12.1,WHITE,.13)
-	g.print_on("KILN    /    %d" % mah, Vector3(0,h*.246,-l-.46),-Z,Y,22.4,3.05,_accent)
+	g.print_on("%dS" % cells, Vector3(1.65,h*.55,-l-.46),-Z,Y,16.4,12.1*label_scale,WHITE,.13)
+	g.print_on("KILN    /    %d" % mah, Vector3(0,h*.246,-l-.46),-Z,Y,22.4,3.05*label_scale,_accent)
 	for i in 2:
 		g.push(Vector3(-10.44+float(i)*2.88,h*.55,-l-.43),Basis(Z,.21))
-		g.box(Vector3.ZERO,Vector3(1.54,11.78,.17),_accent)
+		g.box(Vector3.ZERO,Vector3(1.54,11.78*label_scale,.17),_accent)
 		g.pop()
 	for side: float in SIDES:
-		_strap(g, side*(l*.63), w, h, side)
+		_strap(g, side*(l*.63), w, h, side, series)
 	g.pop()
-	_pack_wires(g,z+l,upper,w,esc,cells)
-	return g.bake("K5 • %d mAh" % mah)
+	_pack_wires(g,z+l,upper,w,esc,cells,connector)
+	return g.bake("%s • %d mAh • %s" % [series, mah, chemistry])
 
-func _strap(g: Forge, z: float, w: float, h: float, side: float) -> void:
+func _strap(g: Forge, z: float, w: float, h: float, side: float, series: String) -> void:
 	g.push(Vector3(0,0,z))
 	var web := Color("353a3d") if side > 0 else Color("252b30")
 	g.box(Vector3(0,h+.93,0),Vector3(2*w+.7,1.85,11.6),web,F.TEXTILE,.48)
@@ -642,10 +650,10 @@ func _strap(g: Forge, z: float, w: float, h: float, side: float) -> void:
 	g.box(Vector3(x+1.74*side,h*.74,0),Vector3(.2,2.42,8.24),_accent if side < 0 else COPPER)
 	# Reinforced patch and readable woven stamp across the top.
 	g.box(Vector3(0,h+2.04,0),Vector3(26.05,.46,8.67),_accent if side < 0 else SOOT,F.SATIN,.16)
-	g.print_on("KILN   /   K5",Vector3(0,h+2.36,0),Y,Z,21.4,4.34,DARK if side < 0 else WHITE,.13)
+	g.print_on("KILN   /   " + series,Vector3(0,h+2.36,0),Y,Z,21.4,4.34,DARK if side < 0 else WHITE,.13)
 	g.pop()
 
-func _pack_wires(g: Forge, back: float, top: float, half_width: float, esc: Vector3, cells: int) -> void:
+func _pack_wires(g: Forge, back: float, top: float, half_width: float, esc: Vector3, cells: int, connector: String) -> void:
 	# The two return leads follow the outside edge of the transmitter. They
 	# only descend through the rotor plane once they have cleared the discs.
 	const YELLOW := Color("e6a32f")
@@ -675,8 +683,9 @@ func _pack_wires(g: Forge, back: float, top: float, half_width: float, esc: Vect
 	g.box(Vector3(0,-.62,0),Vector3(16.14,.49,8.36),SOOT,F.RUBBER)
 	g.box(Vector3(0,8.65,0),Vector3(15.54,6.67,8.7),GRAPHITE,F.RUBBER,.75)
 	g.box(Vector3(0,-9.37,0),Vector3(15.54,4.7,8.7),GRAPHITE,F.RUBBER,.72)
-	g.print_on("XT60",Vector3(0,2.38,-4.13),-Z,Y,10.3,3.3,SOOT)
-	g.print_on("XT60",Vector3(0,2.38,4.13),Z,Y,10.3,3.3,SOOT)
+	if not connector.is_empty():
+		for side: float in SIDES:
+			g.print_on(connector,Vector3(0,2.38,4.13*side),Z*side,Y,10.3,3.3,SOOT)
 	for j in 3:
 		for sx: float in SIDES:
 			g.box(Vector3(7.83*sx,6.27+float(j)*2.04,0),Vector3(.52,.79,6.06),SHELL)

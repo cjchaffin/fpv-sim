@@ -77,6 +77,7 @@ struct Sticks {
     bool armBound = false, armOn = false;
     // Intermediate positions of a three-position switch count as neither ON nor safe OFF.
     bool armSafe = true;
+    int modeUs = 0;  // Virtual AUX2. Zero leaves selection to the keyboard.
     double timestamp = 0;
 };
 
@@ -118,6 +119,20 @@ struct ArmBinding {
         default: return false;
         }
     }
+    bool present(const Raw& r) const noexcept {
+        if (kind == Axis) return r.has(index);
+        if (kind == Button) return index < r.buttonCount;
+        return true;
+    }
+    float fraction(const Raw& r) const noexcept {
+        const float value = kind == Axis ? r.axes[index] : (r.buttons[index] ? 1.f : 0.f);
+        return (value - off) / (on - off);
+    }
+    std::string label() const {
+        if (kind == Keyboard) return {};
+        std::string s = kind == Button ? "B" + std::to_string(index + 1) : std::string(axisNames[index]);
+        return s + (on > off ? '+' : '-');
+    }
 };
 
 struct Profile {
@@ -127,6 +142,7 @@ struct Profile {
     std::array<Channel, 4> channels{};
     float deadband = defaultDeadband;
     ArmBinding arm;
+    ArmBinding mode;  // Same endpoint encoding as ARM. Keyboard means unassigned.
 
     bool valid() const noexcept {
         if (!detail::validKey(key) || !detail::validDeadband(deadband)) return false;
@@ -135,14 +151,13 @@ struct Profile {
             if (!c.valid() || (used & (1u << c.axis))) return false;
             used |= 1u << c.axis;
         }
-        return arm.valid(used);
+        if (!arm.valid(used) || !mode.valid(used)) return false;
+        return mode.kind == ArmBinding::Keyboard || mode.kind != arm.kind || mode.index != arm.index;
     }
     bool matches(const Raw& r) const noexcept {
         if (!r.valid() || key != r.key || !valid()) return false;
         for (const auto& c : channels) if (!r.has(c.axis)) return false;
-        if (arm.kind == ArmBinding::Axis) return r.has(arm.index);
-        if (arm.kind == ArmBinding::Button) return arm.index < r.buttonCount;
-        return true;
+        return arm.present(r) && mode.present(r);
     }
     bool read(const Raw& r, Sticks& out) const noexcept {
         out = {};
@@ -155,11 +170,13 @@ struct Profile {
         out.timestamp = r.timestamp;
         out.armBound = arm.kind != ArmBinding::Keyboard;
         if (out.armBound) {
-            const float v = arm.kind == ArmBinding::Axis ? r.axes[arm.index] :
-                            (r.buttons[arm.index] ? 1.f : 0.f);
-            const float x = (v - arm.off) / (arm.on - arm.off);
+            const float x = arm.fraction(r);
             out.armOn = x >= .80f;
             out.armSafe = x <= .20f;
+        }
+        if (mode.kind != ArmBinding::Keyboard) {
+            const float position = mode.fraction(r);
+            out.modeUs = position <= .325f ? 1000 : position >= .675f ? 2000 : 1500;
         }
         return true;
     }
@@ -168,10 +185,12 @@ struct Profile {
         std::ostringstream os;
         os.imbue(std::locale::classic());
         os << std::setprecision(std::numeric_limits<float>::max_digits10)
-           << "FPVR1 " << key << ' ' << deadband;
+           << (mode.kind == ArmBinding::Keyboard ? "FPVR1 " : "FPVR2 ") << key << ' ' << deadband;
         for (const auto& c : channels)
             os << ' ' << c.axis << ' ' << c.center << ' ' << c.positive << ' ' << c.negative;
         os << ' ' << int(arm.kind) << ' ' << arm.index << ' ' << arm.off << ' ' << arm.on;
+        if (mode.kind != ArmBinding::Keyboard)
+            os << ' ' << int(mode.kind) << ' ' << mode.index << ' ' << mode.off << ' ' << mode.on;
         const std::string body = os.str();
         return body + " " + detail::hexWord(detail::checksum(body));
     }
@@ -185,12 +204,17 @@ struct Profile {
         std::string magic;
         Profile p;
         int kind = -1;
-        if (!(is >> magic >> p.key >> p.deadband) || magic != "FPVR1") return false;
+        if (!(is >> magic >> p.key >> p.deadband) || (magic != "FPVR1" && magic != "FPVR2")) return false;
         for (auto& c : p.channels) if (!(is >> c.axis >> c.center >> c.positive >> c.negative)) return false;
         if (!(is >> kind >> p.arm.index >> p.arm.off >> p.arm.on) ||
-            kind < ArmBinding::Keyboard || kind > ArmBinding::Axis || !is.eof()) return false;
+            kind < ArmBinding::Keyboard || kind > ArmBinding::Axis) return false;
         p.arm.kind = static_cast<ArmBinding::Kind>(kind);
-        if (!p.valid()) return false;
+        if (magic == "FPVR2") {
+            if (!(is >> kind >> p.mode.index >> p.mode.off >> p.mode.on) ||
+                kind < ArmBinding::Button || kind > ArmBinding::Axis) return false;
+            p.mode.kind = static_cast<ArmBinding::Kind>(kind);
+        }
+        if (!is.eof() || !p.valid()) return false;
         destination = std::move(p);
         return true;
     }
@@ -207,11 +231,7 @@ struct Profile {
         }
         s += "  Arm ";
         if (arm.kind == ArmBinding::Keyboard) s += "key";
-        else {
-            if (arm.kind == ArmBinding::Button) s += "B" + std::to_string(arm.index + 1);
-            else s += axisNames[arm.index];
-            s += arm.on > arm.off ? '+' : '-';
-        }
+        else s += arm.label();
         return s;
     }
 };
@@ -233,9 +253,13 @@ public:
     double heldSeconds() const noexcept { return hold_.last - hold_.start; }
     const std::string& status() const noexcept { return status_; }
     std::string mapping() const { return calibrated() ? saved_.mapping() : "No active calibration"; }
+    bool modePending() const noexcept { return modeReference_.online; }
+    bool modeBound() const noexcept { return calibrated() && saved_.mode.kind != ArmBinding::Keyboard; }
+    std::string modeMapping() const { return modeBound() ? saved_.mode.label() : std::string{}; }
     float deadband() const noexcept { return saved_.deadband; }
     bool setDeadband(float fraction) {
         if (!calibrated() || !detail::validDeadband(fraction)) return false;
+        cancelMode();
         cancelCenterCheck();
         saved_.deadband = fraction;
         return true;
@@ -279,6 +303,8 @@ public:
             armReference_ = {};
             historySize_ = 0;
         }
+        if (modePending() && (s.timestamp <= raw_.timestamp || s.timestamp - raw_.timestamp > .25))
+            cancelMode();
         if (raw_.timestamp >= s.timestamp || !s.timestamp) {
             historySize_ = 0;
             hold_ = {};
@@ -293,6 +319,7 @@ public:
     }
     void cancel() {
         cancelCenterCheck();
+        cancelMode();
         calibrating_ = false;
         hold_ = {};
         centerMask_ = 0;
@@ -316,6 +343,7 @@ public:
     float centerSuggestion() const noexcept { return check_.suggestion; }
     const char* centerHint() const noexcept { return check_.hint; }
     bool startCenterCheck() noexcept {
+        cancelMode();
         cancelCenterCheck();
         check_.running = true;
         check_.hint = "Release the sticks. Keep throttle low and arm off.";
@@ -414,6 +442,7 @@ public:
     // A steady hold or a deliberate manual confirmation can commit the same pose.
     // True signals the complete 9-step commit, never an intermediate capture.
     bool capture() {
+        cancelMode();
         cancelCenterCheck();
         hold_ = {};
         if (!connected()) return reject("Connect a USB joystick and rescan.");
@@ -452,6 +481,7 @@ public:
         return true;
     }
     bool markArmOff() {
+        cancelMode();
         cancelCenterCheck();
         if (!calibrated()) return reject("Calibrate the sticks first.");
         armReference_ = raw_;
@@ -459,39 +489,91 @@ public:
         return true;
     }
     bool bindArm() {
+        cancelMode();
         cancelCenterCheck();
         if (!calibrated()) return reject("Calibrate the sticks first.");
         if (!armReference_.online || armReference_.key != raw_.key)
             return reject("Record the OFF position first.");
-        int count = 0;
-        ArmBinding b;
-        for (int i = 0; i < raw_.buttonCount; ++i) if (armReference_.buttons[i] != raw_.buttons[i]) {
-            b = {ArmBinding::Button, i, armReference_.buttons[i] ? 1.f : 0.f,
-                 raw_.buttons[i] ? 1.f : 0.f};
-            ++count;
-        }
-        for (int i = 0; i < axisCount; ++i) {
-            if (!raw_.has(i) || std::abs(raw_.axes[i] - armReference_.axes[i]) < .55f) continue;
-            bool used = false;
-            for (const auto& c : saved_.channels) if (c.axis == i) used = true;
-            if (used) continue;
-            b = {ArmBinding::Axis, i, armReference_.axes[i], raw_.axes[i]};
-            ++count;
-        }
-        if (count != 1) return reject("Move one unused axis or button from OFF to ON.");
+        const auto b = movedSwitch(armReference_);
+        if (b.kind == ArmBinding::Keyboard) return reject("Move exactly one unused axis or button.");
+        if (b.kind == saved_.mode.kind && b.index == saved_.mode.index)
+            return reject("That switch selects flight modes. Choose another.");
         saved_.arm = b;
         status_ = "Switch bound. Return it to OFF before arming.";
         return true;
     }
     void clearArm() {
+        cancelMode();
         cancelCenterCheck();
         if (!calibrated()) return;
         saved_.arm = {};
         status_ = "Keyboard arming selected.";
     }
 
+    bool markModeLow() {
+        cancelCenterCheck();
+        cancelMode();
+        if (!modeCaptureSafe()) return false;
+        armReference_ = {};
+        modeReference_ = raw_;
+        status_ = "Move only the mode switch to HIGH, then bind.";
+        return true;
+    }
+    bool bindMode() {
+        if (!modePending()) return reject("Record the LOW position first.");
+        if (!modeCaptureSafe() || raw_.timestamp <= modeReference_.timestamp) {
+            cancelMode();
+            return reject("Lower throttle, switch arm OFF and record LOW again.");
+        }
+        const auto b = movedSwitch(modeReference_);
+        if (b.kind == ArmBinding::Keyboard) return reject("Move exactly one unused axis or button.");
+        if (b.kind == saved_.arm.kind && b.index == saved_.arm.index)
+            return reject("That switch controls arming. Choose another.");
+        saved_.mode = b;
+        cancelMode();
+        status_ = "Mode switch bound. Verify the live positions.";
+        return true;
+    }
+    void cancelMode() noexcept {
+        if (modePending()) status_.clear();
+        modeReference_ = {};
+    }
+    bool clearMode() {
+        cancelMode();
+        if (!calibrated()) return reject("Calibrate the sticks first.");
+        saved_.mode = {};
+        status_ = "Keyboard flight modes selected.";
+        return true;
+    }
+
 protected:
     bool reject(std::string reason) { status_ = std::move(reason); return false; }
+    bool modeCaptureSafe() {
+        Sticks s;
+        if (!read(s) || s.timestamp <= 0) return reject("Calibrate and check the receiver first.");
+        if (!s.armSafe || s.armOn || s.throttle > .05f || std::abs(s.roll) > .055f ||
+            std::abs(s.pitch) > .055f || std::abs(s.yaw) > .055f)
+            return reject("Center sticks, lower throttle and switch arm OFF.");
+        return true;
+    }
+    ArmBinding movedSwitch(const Raw& reference) const noexcept {
+        int count = 0;
+        ArmBinding b;
+        for (int i = 0; i < raw_.buttonCount; ++i) if (reference.buttons[i] != raw_.buttons[i]) {
+            b = {ArmBinding::Button, i, reference.buttons[i] ? 1.f : 0.f,
+                 raw_.buttons[i] ? 1.f : 0.f};
+            ++count;
+        }
+        for (int i = 0; i < axisCount; ++i) {
+            if (!raw_.has(i) || std::abs(raw_.axes[i] - reference.axes[i]) < .55f) continue;
+            bool used = false;
+            for (const auto& c : saved_.channels) if (c.axis == i) used = true;
+            if (used) continue;
+            b = {ArmBinding::Axis, i, reference.axes[i], raw_.axes[i]};
+            ++count;
+        }
+        return count == 1 ? b : ArmBinding{};
+    }
 
 private:
     struct CenterCheck {
@@ -560,7 +642,7 @@ private:
 
     std::array<Reading, 24> history_{};
     std::size_t historySize_ = 0, historyHead_ = 0;
-    Raw raw_, center_, armReference_;
+    Raw raw_, center_, armReference_, modeReference_;
     Profile saved_, draft_;
     Hold hold_{};
     unsigned centerMask_ = 0;

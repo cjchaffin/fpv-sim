@@ -21,9 +21,8 @@ def write(name, content):
     (out / name).write_bytes(content.encode())
 
 
-header = (fw / "bf_flight.h").read_text(encoding="utf8")
-decl = cut(header, "#if defined(BF_BUILD)", "#ifdef __cplusplus")
-write("bf_flight.h", header.replace(decl, "#define BF_API\n"))
+# The shared ABI header already selects static linkage on Apple.
+write("bf_flight.h", (fw / "bf_flight.h").read_text(encoding="utf8"))
 write("bf_access.c", (fw / "bf_access.c").read_text(encoding="utf8"))
 write("replay.c", (here / "replay.c").read_text().replace("../../firmware/", ""))
 s = (fw / "bf_flight.cpp").read_text(encoding="utf8")

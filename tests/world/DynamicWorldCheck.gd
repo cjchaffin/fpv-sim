@@ -36,8 +36,9 @@ func _test_chase_removed() -> void:
 			path + " has no chase target wiring")
 		expect(not src.contains("Chase targets") and not src.contains("CHASE %s"), path + " has no chase target UI")
 	var deck: String = FileAccess.get_file_as_string("res://Deck.gd")
-	expect(deck.contains('["Wind","wind"') and deck.contains('["Wind heading","wind_dir"') and deck.contains('["Turbulence","wind_gust"'),
-		"Wind, Wind heading and Turbulence steppers remain in Settings")
+	var maps: String = FileAccess.get_file_as_string("res://Map.gd")
+	for row in ['["Wind","wind"', '["Wind heading","wind_dir"', '["Turbulence","wind_gust"']:
+		expect(maps.contains(row) and not deck.contains(row), "Maps only: " + row)
 
 func _test_wind_config() -> void:
 	# Calm (preset 0) MUST always be exact zero wind and zero turbulence

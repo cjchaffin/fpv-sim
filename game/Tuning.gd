@@ -124,7 +124,7 @@ func discard():
 func poll(dt):
 	if tab=="setup":setup_view.step(dt)
 	if tab in ["receiver","modes"] and sim.active_window:
-		sim.rx=sim.core.receiver("","",0)
+		if sim.pilot.input!="udp":sim.rx=sim.core.receiver("","",0)
 	if app and sim.fc.port>0:app.poll()
 	if not sim.fc.active:return
 	sim.core.tick(clampf(dt,.0,.1),Vector4.ZERO,false,true)

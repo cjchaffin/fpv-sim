@@ -441,9 +441,33 @@ static func _root(create: bool) -> DirAccess:
 	return DirAccess.open("user://" + FOLDER)
 
 
+## Choose a stable identity for a stock export without replacing a pilot's
+## existing course. An identical previous export is reused.
+static func _stock_export_copy(course):
+	var copy = course.duplicate_course()
+	copy.stock = false
+	var base := "custom.%s.stock-%s" % [sanitize_id(course.map_key), course.id.sha256_text().left(24)]
+	var dir := _root(false)
+	for attempt in 1000:
+		copy.id = base + ("" if attempt == 0 else "-%d" % (attempt + 1)) + ".v1"
+		if not dir or not dir.file_exists(copy.id + ".json"):
+			return copy
+		var existing = load_custom(copy.id)
+		if existing.is_valid() and existing.to_dict() == copy.to_dict():
+			return copy
+	return null
+
+
 static func save_custom(course) -> Dictionary:
 	if course == null or not course.is_valid():
 		return {"ok": false, "error": course.error if course else "No course to save."}
+	if course.stock or course.id.begins_with("kiln.stock."):
+		course = _stock_export_copy(course)
+		if course == null:
+			return {"ok": false, "error": "No unused stock export ID available."}
+		var previous = load_custom(course.id)
+		if previous.is_valid() and previous.to_dict() == course.to_dict():
+			return {"ok": true, "path": "user://" + FOLDER + "/" + course.id + ".json", "id": course.id}
 	var safe := sanitize_id(course.id)
 	if safe.is_empty():
 		return {"ok": false, "error": "Invalid course id."}
@@ -513,6 +537,12 @@ static func list_custom(location_filter := -1) -> Array:
 		var c = from_json(text, false)
 		if c.is_valid() and (location_filter < 0 or c.location == location_filter):
 			c.stock = false
+			# Older versions exported stock courses under the stock ID. Present
+			# these as distinct custom courses without modifying the old file.
+			if c.id.begins_with("kiln.stock."):
+				c = _stock_export_copy(c)
+				if c == null or dir.file_exists(c.id + ".json"):
+					continue
 			results.append(c)
 	return results
 

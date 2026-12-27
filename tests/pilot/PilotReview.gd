@@ -174,6 +174,16 @@ func test_controls():
 	sim.rx.calibrating=true
 	await draw_page("radio")
 	expect(deck.has_phrase("Reset calibration") and not deck.has_phrase("lower throttle"),"Calibration context")
+	expect(deck.has_action("calibrate") and deck.has_action("cancel"),"Reset and cancel available during calibration")
+	expect(deck.has_phrase("Hold still") and not deck.has_phrase("Keep throttle low"),"Center hold guidance")
+	sim.rx.step=3
+	sim.rx.prompt="Hold yaw fully right."
+	await draw_page("radio")
+	expect(deck.has_phrase("Keep throttle low"),"Throttle reminder during yaw calibration")
+	sim.rx.status="Hold the sticks still."
+	await draw_page("radio")
+	expect(deck.has_phrase(sim.rx.status) and not deck.has_phrase("Keep throttle low"),"Receiver feedback replaces the hold reminder")
+	sim.rx.status=""
 	sim.rx.calibrating=false
 	sim.rx.calibrated=true
 	sim.rx.mapping="Thr Z+  Yaw R+  Pitch Y-  Roll X+  Arm key"
@@ -181,6 +191,22 @@ func test_controls():
 	await draw_page("radio")
 	expect(deck.has_phrase("lower throttle"),"Arming context after calibration")
 	expect(deck.has_action("dead+") and deck.has_phrase("Keyboard F"),"Calibrated controls enabled")
+	expect(deck.has_action("mode_low") and not deck.has_action("mode_high") and not deck.has_action("mode_clear"),"USB mode setup requires a low endpoint")
+	sim.rx.mode_pending=true
+	await draw_page("radio")
+	expect(deck.has_action("mode_high") and deck.has_phrase("Move switch to high"),"USB high endpoint available after low")
+	sim.rx.mode_pending=false
+	sim.rx.mode_bound=true
+	sim.rx.mode_mapping="V-"
+	sim.rx.mode_us=1500
+	await draw_page("radio")
+	expect(deck.has_action("mode_clear") and deck.has_phrase("V-   /   1500"),"USB flight mode position preview")
+	for id in ["mode_low","mode_high","mode_clear"]:
+		var rect=deck.rect_for(id)
+		if not rect.has_area():continue
+		for other in deck.targets:
+			if other[1]!=id:expect(not rect.intersects(other[0]),"USB target separation "+id+" / "+other[1])
+	sim.rx.mode_bound=false
 	await draw_page("help")
 	expect(deck.has_phrase("Press F") and not deck.has_phrase("Space"),"Unbound radio")
 	sim.rx.bound=true

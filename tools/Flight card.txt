@@ -35,6 +35,26 @@ View       [ ] tilt, - = horizontal FOV, H OSD, I sticks, F11 fullscreen.
 Hangar     Left/right changes pad. M maps, G guide, B Workbench, R Radio.
 Limits     Turn back at an edge warning. Crossing resets you at your pad.
 
+AIRCRAFT, WIND AND RACING
+
+Press B in the hangar, then B again for presets and saved builds.
+Use 1–4 for Micro, Freestyle, Racer or Cruiser. PgUp and PgDn cycle
+saved builds in the Workbench. Check the active tune before launch.
+Open Maps with M to change wind, heading and turbulence.
+
+Settings → Infinite battery holds the starting charge on the next
+free-flight launch or reset. Voltage still dips under load. Turn it
+off and reset to resume normal drain. Races always use normal drain.
+
+Press K to open Race. Try the Apron Circuit at Northbank. Enter from
+the marked side, clear the frame and follow the turn cues. The posts,
+crossbars and flag poles are solid. In Fly-to-Build, T drops a gate
+and K ends recording for review. Use Previous and Next to browse more
+than six courses. R restarts the active course. Returning to the hangar
+ends the race and removes its gates. Save / Export Course JSON saves
+a stock track as a separate custom course. Export again to reuse an
+unchanged copy. If you edited the copy, Kiln keeps both versions.
+
 PRACTICE
 
 J freezes free flight and opens its last two minutes. From the hangar,
@@ -80,7 +100,22 @@ occlusion. It keeps the same flight and collision model.
 
 RADIO
 
-For Tango 2, use a USB data cable and select joystick mode. In Radio,
+For Wi-Fi UDP, select a separate Arm and Flight mode switch in Radio.
+Auto uses CH5 and CH6 when present. Choose AUX1–12 (CH5–16) for an
+explicit assignment. Rev reverses direction. Keyboard selects F for
+arming or 7/8/9 for modes. With an arm switch, F only disarms.
+Choose Angle and Horizon positions in Controller → Modes.
+Flight freezes on loss of a required channel or a gap over 250 ms.
+Restore the link, resume and hold OFF with centered sticks and low
+throttle for 200 ms before rearming. Scan USB returns to USB setup.
+
+Tango II Wi-Fi on UDP 11000 uses Auto or TBS. Once 34 B appears,
+verify that throttle moves CH3. Keep Arm OFF and the other axes centered.
+Hold each physical stop still for 0.35 s and click Record low, Record high,
+then Confirm low. Check for 0% and 100%. The T bar shows raw movement.
+Clear range restores the default. Repeat after signal loss or restart.
+
+For Tango 2 USB, use a data cable and select joystick mode. In Radio,
 click Rescan, then Next device if needed until all four axes follow your
 sticks. Leave the arm switch off. Select Start calibration.
 Hold both sticks centered, including throttle, for 2 seconds until the bar
@@ -90,9 +125,18 @@ Click Reset calibration to start over. Cancel restores your previous setup.
 If travel is short, hold that end and press Enter to capture it manually.
 Check THR from 0 to 100% and positive forward pitch, right roll and right
 yaw under the raw bars. A completed calibration replaces the previous one
-across all aircraft and clears the arm binding. To bind it again, select
+across all aircraft and clears both USB switch bindings. To bind arm, select
 Record off, move the switch on, select Bind on, then switch off. A middle
 position disarms but does not count as OFF for rearming.
+
+USB modes      Center the sticks with throttle low and arm OFF. Under
+               Flight mode, click Record low, move one unused switch
+               all the way to high and click Bind high. Choose Angle
+               and Horizon in Controller → Modes. Low stays Acro.
+               A two-position button skips the middle. Clear restores
+               7/8/9. To return to 1.5.0 or earlier, first clear the
+               USB flight mode binding here or restore your backup.
+               Older builds cannot read the new FPVR2 calibration.
 
 Check center   Lower throttle, switch arm off and release the other sticks.
                Watch for two seconds. Only Apply changes the deadband.
@@ -223,7 +267,8 @@ Receiver     Check raw and mapped channels. Radio setup opens calibration.
 Rates, PID   Choose a profile and edit one axis. Compare curves in Rates.
 Modes        Set Angle to Mid and Horizon to High, then save. In flight
              7 selects Acro, 8 Angle and 9 Horizon with that assignment.
-             Use these keys with either input. Reset starts in Acro.
+             A bound mode switch takes over from these keys. After
+             reset its live position selects the mode.
 Motors & ESC Check rotation and preview mixer outputs. The 50–100% cap
              changes the virtual quad in flight. Preview never runs motors.
 OSD          Drag voltage or warnings, then save. Choose HD or analog in

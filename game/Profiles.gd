@@ -8,9 +8,30 @@ const Modes=preload("res://aircraft/ModesView.gd")
 const FILE="user://hangar-v1.json"
 const MAX_HANGAR_BYTES=1024*1024
 const MAX_RADIO_BYTES=1024 # Same limit as the native calibration reader.
+
+# Optional AUX settings. Missing means automatic CH5 / CH6, zero means
+# keyboard, and a negative channel number reverses the switch direction.
+static func _read_aux(source:Dictionary, target:Dictionary) -> bool:
+	var used:={}
+	var clean:={}
+	for key in ["udp_arm","udp_flight_mode"]:
+		var raw=source.get(key,1)
+		if typeof(raw) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(raw) or absf(raw)>16 or int(raw)!=raw:
+			return false
+		var choice:=int(raw)
+		if choice!=1 and choice!=0 and absi(choice)<5:return false
+		var channel:=(5 if key=="udp_arm" else 6) if choice==1 else absi(choice)
+		if channel!=0 and used.has(channel):return false
+		used[channel]=true
+		if choice!=1:clean[key]=choice
+	for key in ["udp_arm","udp_flight_mode"]:
+		if clean.has(key):target[key]=clean[key]
+		else:target.erase(key)
+	return true
+
 const DEFAULT_OPTIONS={
 	"input":"keys","radio":"","pad":"apron","volume":55,"sticks":true,"osd":true,
-	"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
+	"infinite_battery":false,"video_fx":true,"lens":true,"latency":false,"wind":0,"quality":1,"limit":165,"fullscreen":false,
 	"custom_delay":false,"video_ms":0,"input_ms":0,
 	"fps":false,"active":"k5","launches":0,"daylight":0
 }
@@ -165,6 +186,10 @@ func _load(data):
 	else:g.erase("udp_port")
 	if g.input not in ["radio","udp"]:g.input="keys"
 	if g.input=="udp" and udp_mode=="off":g.input="keys"
+	if not _read_aux(data.options,g):
+		if g.input=="udp":g.input="keys"
+		g.erase("udp_mode")
+		warning="Invalid Wi-Fi switch assignments. Check Radio Setup."
 	if g.radio.to_utf8_buffer().size()>MAX_RADIO_BYTES:
 		g.radio=""
 		g.input="keys"
@@ -295,6 +320,7 @@ func store():
 	global_settings.active=active().id
 	var options=global_settings.duplicate()
 	# Preserve the last distinct backup when opening an unchanged older save.
+	if not is_same(options.get("infinite_battery"),true):options.erase("infinite_battery")
 	for key in ["daylight","wind_dir","wind_gust"]:
 		if int(options.get(key,0))==0:options.erase(key)
 	var save_udp_mode:String=str(options.get("udp_mode","off")).strip_edges().to_lower()
@@ -305,6 +331,9 @@ func store():
 	if save_udp_port==11000:options.erase("udp_port")
 	else:options["udp_port"]=save_udp_port
 	options.erase("chase")
+	if not _read_aux(global_settings,options):
+		warning="Invalid Wi-Fi switch assignments. Previous save retained."
+		return false
 	var body=JSON.stringify({"version":1,"airframes":_saved_airframes(),"options":options},"\t")
 	if body.to_utf8_buffer().size()>MAX_HANGAR_BYTES:
 		warning="Hangar too large. Previous save retained."

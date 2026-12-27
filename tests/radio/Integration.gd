@@ -498,6 +498,95 @@ func switch_controller():
 	expect(g.page=="fc" and g.aircraft.controller!=previous,"switch via the controller page")
 	g.action("back")
 
+func usb_modes():
+	# The calibrated U axis remains ARM. Record the two ends of V for modes.
+	var low="0 0 1 0 -1 -1 0"
+	var high="0 0 1 0 -1 1 0"
+	var arm_only=g.pilot.radio
+	g.action("radio")
+	hold(low)
+	expect(g.rx.bound and g.rx.safe and not g.rx.mode_bound and g.rx.mode_us==0,"existing ARM-only preset")
+	g.action("mode_low")
+	expect(g.rx.ok and g.rx.mode_pending and not g.rx.mode_bound and g.pilot.radio==arm_only,"mode low is a draft")
+	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	expect(not g.rx.mode_pending and g.pilot.radio==arm_only,"focus loss cancels incomplete assignment")
+	g._notification(g.NOTIFICATION_APPLICATION_FOCUS_IN)
+	g.action("mode_low")
+	g.action("back")
+	expect(not g.rx.mode_pending and g.pilot.radio==arm_only,"leaving setup drops mode draft")
+	g.action("radio")
+	hold(low)
+	g.action("mode_low")
+	hold(high)
+	var path=g.saves.file_path
+	g.saves.file_path="user://missing-fixture-parent/invalid.json"
+	g.action("mode_high")
+	g.saves.file_path=path
+	expect(not g.rx.mode_bound and g.rx.preset==arm_only and g.pilot.radio==arm_only,"failed mode save restores native and pilot assignments")
+	hold(low)
+	g.action("mode_low")
+	hold(high)
+	g.action("mode_high")
+	var mapping=g.rx.mode_mapping
+	var both=g.pilot.radio
+	expect(g.rx.ok and g.rx.mode_bound and not g.rx.mode_pending and not mapping.is_empty(),"commit V as flight mode")
+	expect(g.rx.bound and g.rx.safe and g.rx.mode_us==2000 and g.rx.preset==both and both!=arm_only,"independent ARM and mode bindings")
+	hold(low)
+	expect(g.rx.mode_us==1000 and g.rx.safe,"low endpoint keeps ARM off")
+	g.action("back")
+	for id in ["fc","t/modes","t/mode/angle/1500","t/mode/horizon/2000","t/save","back"]:
+		g.action(id)
+	expect(g.aircraft.mode_ranges=={"angle":1500,"horizon":2000},"aircraft mode ranges saved")
+	await close()
+	setup()
+	sample(low)
+	expect(g.radio_active and g.rx.bound and g.rx.mode_bound and g.rx.mode_mapping==mapping,"both USB switches survive restart")
+	expect(g.rx.preset==both and g.pilot.radio==both and g.rx.mode_us==1000,"exact mode preset restored")
+	tap(KEY_ENTER)
+	frames(65)
+	expect(g.page=="flight" and g.state.firmware and g.sampled.ready and not g.state.armed,"firmware launch waits for ARM")
+	sample(high)
+	frames(8)
+	expect(not g.state.armed and g.aux_position==2000 and g.sampled.mode_us==2000,"mode switch alone cannot arm")
+	for row in [[-1,1000,0,KEY_8],[0,1500,1,KEY_9],[1,2000,2,KEY_7]]:
+		sample("0 0 1 0 1 "+str(row[0])+" 0")
+		frames(12)
+		var label=str(row[1])
+		expect(g.sampled.bound and g.sampled.armed and g.state.armed,"mode leaves ARM on "+label)
+		expect(g.sampled.mode_us==row[1] and g.aux_position==row[1] and g.state.modes==row[2],"firmware follows USB "+label)
+		tap(row[3])
+		# Check before the next poll could hide a keyboard override.
+		expect(g.aux_position==row[1],"bound mode blocks keyboard "+label)
+	sample(high)
+	frames(8)
+	expect(not g.state.armed and g.sampled.mode_us==2000,"ARM off leaves mode high")
+	tap(KEY_ESCAPE)
+	g.action("radio")
+	hold(high)
+	g.saves.file_path="user://missing-fixture-parent/invalid.json"
+	g.action("mode_clear")
+	g.saves.file_path=path
+	expect(g.rx.mode_bound and g.rx.preset==both and g.pilot.radio==both,"failed clear leaves mode and ARM intact")
+	g.action("mode_clear")
+	expect(g.rx.ok and not g.rx.mode_bound and not g.rx.mode_pending and g.rx.mode_us==0,"clear mode switch")
+	var saved=Profiles.new()
+	expect(g.rx.bound and g.rx.safe and saved.restore() and saved.global_settings.radio==g.rx.preset and g.rx.preset!=both,"clear preserves ARM and persists")
+	g.action("back")
+	tap(KEY_ENTER)
+	frames(65)
+	sample("0 0 1 0 1 1 0")
+	frames(12)
+	expect(g.state.armed and g.sampled.mode_us==0 and g.state.modes==0,"cleared switch ignored on fresh launch")
+	for row in [[KEY_8,1],[KEY_9,2],[KEY_7,0]]:
+		tap(row[0])
+		frames(8)
+		expect(g.state.armed and g.state.modes==row[1],"mode key restored "+str(row[0]))
+	sample(low)
+	frames(8)
+	tap(KEY_ESCAPE)
+	g.action("back")
+	print("QA_USB_MODES ",passed)
+
 func exercise():
 	if not isolated():
 		push_error("Run only through the isolated radio integration harness.")
@@ -529,6 +618,7 @@ func exercise():
 	await check_receiver()
 	radio_flight()
 	await transition_loss()
+	await usb_modes()
 	await close()
 	print("QA_RESULT ",passed," passed, defects ",failed)
 	quit(0 if failed.is_empty() else 1)

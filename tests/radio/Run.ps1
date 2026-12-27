@@ -25,7 +25,12 @@ Push-Location -LiteralPath $work
 try {
     $env:TEMP = $work
     $env:TMP = $work
-    $build = 'call "' + $vcvars + '" > nul && cl.exe /nologo /std:c++17 /EHsc /permissive- /O2 /MT /W4 /WX /utf-8 /Zc:__cplusplus /external:anglebrackets /external:W0 /I"' + $project + '\src" "' + $PSScriptRoot + '\RadioChecks.cpp" /Fe:radio-check.exe'
+    $compile = 'call "' + $vcvars + '" > nul && cl.exe /nologo /std:c++17 /EHsc /permissive- /O2 /MT /W4 /WX /utf-8 /Zc:__cplusplus /external:anglebrackets /external:W0 /I"' + $project + '\src" "' + $PSScriptRoot
+    & cmd.exe /d /s /c ($compile + '\ReceiverChecks.cpp" /Fe:receiver-check.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Portable receiver build failed.' }
+    & (Join-Path $work 'receiver-check.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Portable receiver test failed.' }
+    $build = $compile + '\RadioChecks.cpp" /Fe:radio-check.exe'
     & cmd.exe /d /s /c $build
     if ($LASTEXITCODE -ne 0) { throw 'Radio test build failed.' }
     $exe = Join-Path $work 'radio-check.exe'

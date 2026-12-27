@@ -25,8 +25,10 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 | Release | Status | Focus |
 | --- | --- | --- |
 | [1.5.0](#150--shipped) | Shipped | Fleet, race modes, wind, multiplayer prep and Wi-Fi UDP input |
-| [1.5.1](#151--in-progress-flight-race--ux-polish) | In progress | Flight, race and UX polish |
-| [2.0](#20--planned) | Planned | Live Multiplayer |
+| [1.5.1](#151--pilot-testing) | Pilot testing | Flight, race and UX polish |
+| [1.6](#16--windows-preview) | Windows preview | Shared platform interfaces, Tango II calibration and Apple replay checks |
+| [2.0](#20--planned) | Planned | Desktop multiplayer, shared parts catalog and separate single-player iOS beta |
+| [2.1](#21--planned) | Planned | Shared updates, mobile performance and flight parity |
 | [2.5](#25--planned) | Planned | Whoops and indoor flight |
 | [3.0](#30--planned) | Planned | Moving chase targets |
 
@@ -38,20 +40,32 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 - **Multiplayer 2.0 Prep:** N-drone remote renderer, network-ready snapshot schema, and Ghost/Course/Tune pack export and import.
 - **Wireless Wi-Fi UDP Joystick Input:** ELRS 3.4+ and TBS Tango 2 / Crossfire / Tracer, with automatic discovery.
 
-### 1.5.1 · In progress: Flight, Race & UX Polish
+### 1.5.1 · Pilot testing
+
+[Five-minute pilot check and profile compatibility](Release-1.5.1.md)
 
 - **Solid Race Gates:** Physical collision hitboxes on race gate posts, crossbars and flag poles.
 - **Clearer Race Cues:** Unmistakable directional entry cues on gates, sharp-turn next-gate cues, cleared-gate dimming with a start/finish lap reset, inside-apex flags, and removal of the double split-S gate.
 - **Wind on the Maps Screen:** Wind, wind heading and turbulence controls move to the Maps screen.
 - **No-Drain Battery Testing:** An optional Settings toggle for battery testing without drain, with live voltage sag. Real battery drain stays on by default.
 - **Workbench & Radio Setup:** A unified Workbench Aircraft and Presets menu, Betaflight-style Radio Setup AUX switch mapping, and a class-by-class build and connector realism pass.
-- **Community 3D Live Flight-Tracer:** Integration of the community flight-tracer contribution ([Issue #4](https://github.com/cjchaffin/fpv-sim/issues/4)).
+- Stock course exports have separate identities. Repeated exports preserve edits and reopening a saved course restores its page.
+
+### 1.6 · Windows preview
+
+The [Windows preview](Release-1.6.md) separates controller loading, receiver selection and profile validation from Windows services. Preview 2 adds Tango II Wi-Fi throttle calibration. The original closed-loop K5 harness matched the frozen Windows traces on macOS ARM64 and the iOS Simulator. The new controller session still needs Apple validation. Signed device replay and an internal single-aircraft [iOS prototype](Roadmap-1.5.md#ios-flight-feasibility) remain separate milestones.
+
+The [community 3D flight tracer](https://github.com/cjchaffin/fpv-sim/issues/4) can join the next suitable build after review. Its timing is independent of 1.6.
 
 ### 2.0 · Planned
 
-- **Live Multiplayer:** Live lobbies built on the 1.5 remote-drone renderer and snapshot schema.
-- **Class-Based Modular Parts Catalog:** Mix-and-match parts within each physical class.
-- **iOS Port:** A post-1.5 iOS port that reuses the Wi-Fi UDP radio input backend.
+- **Desktop** gets live lobbies, synchronized racing and tandem freestyle using the 1.5 remote-drone renderer.
+- **Both platforms** share a class-based modular parts catalog and target compatible builds, tunes, courses and ghosts.
+- **iOS** targets a single-player beta with touch controls, Wi-Fi UDP input and mobile graphics. Live multiplayer is excluded. The beta can ship independently once flight and distribution checks pass. Desktop can ship first.
+
+### 2.1 · Planned
+
+Run shared feature and replay tests on both platforms. Prioritize mobile input latency, sustained performance and closing measured handling gaps. Continue the [shared development policy](Roadmap-1.5.md#shared-development-and-release-policy) through 2.5 and later.
 
 ### 2.5 · Planned
 

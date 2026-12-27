@@ -1,4 +1,4 @@
-# Kiln FPV Roadmap — 1.5, 2.0, and 2.5
+# Kiln FPV Roadmap — Desktop and iOS
 
 This roadmap builds on the verified **1.0.0** baseline while preserving Kiln's core architectural split:
 
@@ -45,23 +45,45 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
 
 ---
 
-## Release 1.5.1 — Flight, Race & UX Polish · In Progress
+## Release 1.5.1 — Flight, Race & UX Polish · Pilot testing
 
 - **Solid Race Gates:** Physical collision hitboxes on race gate posts, crossbars and flag poles.
 - **Clearer Race Cues:** Directional entry cues on gates, sharp-turn next-gate cues, cleared-gate dimming with a start/finish lap reset, inside-apex flags, and removal of the double split-S gate.
 - **Wind on the Maps Screen:** Wind, wind heading and turbulence controls move to the Maps screen.
 - **No-Drain Battery Testing:** An optional Settings toggle for battery testing without drain, with live voltage sag. Real battery drain stays on by default.
 - **Workbench & Radio Setup:** A unified Workbench Aircraft and Presets menu, Betaflight-style Radio Setup AUX switch mapping, and a class-by-class build and connector realism pass.
-- **Community 3D Live Flight-Tracer:** Integration of the community flight-tracer contribution ([Issue #4](https://github.com/cjchaffin/fpv-sim/issues/4)).
+- Course exports preserve existing edits, and saved course navigation remembers the selected page.
 
 ---
 
-## Release 2.0 — Live Multiplayer · Planned
-- Live lobbies built directly on the 1.5 remote-drone renderer and snapshot schema.
-- Synchronized race starts, live split/lap leaderboards, and tandem freestyle sessions.
-- Optional lobby rules (class lock, wind sync, course sync).
-- **Class-Based Modular Parts Catalog:** Mix-and-match parts within each physical class.
-- **iOS Port:** The post-1.5 iOS port (below) reuses the Wi-Fi UDP radio input backend.
+## Release 1.6 — Platform preparation · Windows preview
+
+The [Windows preview](Release-1.6.md) separates input, storage and controller loading from the shared flight loop. Preview 2 adds in-app Tango II Wi-Fi throttle calibration. Gate C returned 12 exact traces from macOS ARM64 and the iOS Simulator using the original closed-loop harness. Next, verify the shared controller session on Apple and measure a signed device separately. Rendering, touch and sustained performance remain open for the [iOS feasibility prototype](#ios-flight-feasibility).
+
+### First sprint
+
+1. Freeze the 1.5.1 K5 reference and its three closed-loop replay cases. Repeat each in a fresh process and retain the existing comparison criteria.
+2. Start with controller loading. Keep the Win64 DLL path working and test the same lifecycle with a statically linked test provider. Preserve the 1 kHz step, reset behavior and failure reporting. Inventory input and profile dependencies in parallel.
+3. Compare two runs per case on each Apple target. Report the first divergent tick and signal for any mismatch. Track physical device evidence separately.
+4. Verify a Windows preview against the reference, save and restart tests, radio recovery and Northbank frame times. Keep 1.5.1 available for comparison. The first Apple scene targets K5 launch, flight, disarm and reset with synthetic input.
+
+### Optional community flight tracer
+
+Review the [contributor handoff](https://github.com/cjchaffin/fpv-sim/issues/4) when both scripts are available. Check capture, pause, replay, history gaps, disarm, map changes, Fly-to-Build keys and frame times. Include it in the next suitable build after those checks pass. No separate patch release is scheduled.
+
+## Release 2.0 — Desktop multiplayer and single-player iOS beta · Planned
+
+| Scope | Target |
+| --- | --- |
+| Shared | Mix and match parts within each aircraft class. Preserve aircraft tuning, maps, wind, practice, solo racing, the track creator, ghost racing and replays. |
+| Desktop | Build live lobbies on the 1.5 snapshot schema and remote-drone renderer. Support synchronized starts, live splits and leaderboards, tandem freestyle and optional class, wind and course rules. Retain USB input and the external Betaflight App. |
+| iOS | Ship a single-player beta independently, with touch controls, the shared Wi-Fi UDP joystick input for ELRS and TBS, and mobile graphics settings. Defer USB input and the external desktop App. |
+
+Exclude live multiplayer, lobby discovery and matchmaking from the iOS build. Keep local ghost racing and Wi-Fi joystick input independent of online services. Any future iOS multiplayer work needs a separate scope decision. Desktop 2.0 can ship while iOS validation continues.
+
+## Release 2.1 — Flight parity and mobile performance · Planned
+
+Use shared updates to close measured handling and feature gaps. Measure sustained frame pacing, input latency, memory and thermal behavior on supported iOS devices. Reduce rendering cost before changing the flight model.
 
 ---
 
@@ -81,8 +103,19 @@ Eliminates architectural rewrites before live multiplayer starts in 2.0:
 
 ---
 
-## Future / Post-1.5 — iOS Port
-- A future iOS port is planned after 1.5. It reuses the 1.5 Wi-Fi UDP joystick input backend so pilots can fly wirelessly with ELRS and TBS controllers.
+## iOS flight feasibility
+
+1. **Establish a reference.** Run the same aircraft, tune, starting conditions and synthetic stick sequence through desktop virtual Betaflight. Record motor commands, body rates, attitude and position for hover, throttle changes, rolls, recovery and reset.
+2. **Try the real controller first.** Investigate an ARM64 build of the [virtual firmware](../firmware/README.md) behind Kiln's controller interface. Start with one aircraft and a simple scene. Keep the 1 kHz physics step independent of the display refresh rate. Use virtual sensors and loopback input only.
+3. **Measure on Apple hardware.** Define acceptable errors and timing budgets before comparing replay results. Test sustained flight, touch input, Wi-Fi signal loss and suspend/resume. Record device, duration, missed steps and deviations. A desktop trace alone establishes only the baseline.
+4. **Decide what can ship.** Review [component licenses](../firmware/licenses/NOTICE.txt), source obligations and [Apple's distribution terms](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) separately from technical feasibility. If the existing controller cannot be used, evaluate an independently implemented Kiln controller against the same reference. Identify approximations and unsupported tuning features explicitly.
+
+## Shared development and release policy
+
+- Maintain one codebase and integration branch. Share simulation, aircraft, tuning, maps and race rules. Isolate device input, rendering settings, storage and optional services behind platform interfaces.
+- Version aircraft, tune, course and ghost formats together. Test round trips in both directions and report unsupported content before loading or overwriting a file.
+- For each shared change, run common regressions and platform-specific checks. Track unsupported features and measured differences in the release notes. Keep release dates and packaging independent.
+- Carry this policy into 2.5 indoor flight and later content. Review platform exceptions at each milestone without making desktop delivery wait for mobile-only work.
 
 ---
 
