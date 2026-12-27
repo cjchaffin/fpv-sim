@@ -111,6 +111,24 @@ int main(int argc,char** argv) {
         trace.write(reinterpret_cast<const char*>(&in),sizeof in);
         trace.write(reinterpret_cast<const char*>(&out),sizeof out);
     }
+#ifdef KILN_APPLE_TRANSPORT
+    // Exercise the same resident firmware again after the frozen trace is complete.
+    trace.flush();
+    std::ifstream replay(argv[2],std::ios::binary);
+    require(host.bf_reset()==BF_OK,3000,"warm reset");
+    for(int t=0;t<600;++t){
+        bf_input input{};
+        bf_output result{};
+        replay.seekg(t*(4+sizeof(input)+sizeof(result))+4);
+        replay.read(reinterpret_cast<char*>(&input),sizeof(input));
+        require(replay.good() && host.bf_step(&input,&result)==BF_OK,t,"warm step");
+        require(!result.clients && !result.failsafe && !(result.modes&3) &&
+                !host.bf_port() && check_transport(t),t,"warm status");
+        if(t<300) require(!result.armed,t,"premature arm");
+        if(t>=500) require(result.armed,t,"warm re-arm");
+    }
+    require(host.bf_reset()==BF_OK,3600,"reset armed");
+#endif
     require(host.release()==BF_OK,3000,"shutdown");
 #ifdef KILN_FLIGHT_ONLY
     require(host.acquire()==BF_BUSY && !host.ready(),3000,"static restart");

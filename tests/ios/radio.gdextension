@@ -1,0 +1,6 @@
+[configuration]
+entry_symbol="radio_init"
+compatibility_minimum="4.8"
+[libraries]
+windows.x86_64="res://radio.dll"
+macos.arm64="res://radio.dylib"

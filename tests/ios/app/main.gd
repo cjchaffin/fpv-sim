@@ -94,6 +94,8 @@ func layout():
 func restart():
 	sticks.stop()
 	credit = 0
+	elapsed = 0
+	peak = 0.0
 	last = Time.get_ticks_usec()
 	initialized = pilot.restart()
 	status = "DISARMED" if initialized else "Controller reset failed"
@@ -131,14 +133,14 @@ func _process(_delta):
 	if not initialized or sticks.paused:
 		hud.queue_redraw()
 		return
-	if span > 100000 and elapsed > 300:
+	if span > 100000 and sticks.armed and not demo:
 		sticks.paused = true
 		restart()
 		record("overrun")
 		return
-	credit += mini(span,100000)
-	var ticks := int(credit / 1000)
-	credit %= 1000
+	credit += span if demo else mini(span,100000)
+	var ticks := mini(100, int(credit / 1000))
+	credit -= ticks * 1000
 	if ticks < 1:
 		return
 	if demo:
