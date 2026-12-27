@@ -301,6 +301,8 @@ static func spec(selection: Dictionary) -> Dictionary:
 		"rotor_inertia": spin, "prop_inches": p.prop.prop_inches,
 		"pitch_inches": p.prop.pitch_inches, "blades": p.prop.blades,
 		"cells": p.battery.cells, "capacity_mah": p.battery.capacity_mah,
+		"battery_chemistry": p.battery.get("chemistry", "LiPo"),
+		"battery_connector": p.battery.get("connector", ""),
 		"resistance_ohm": p.battery.resistance_ohm, "esc_amps": p.esc.esc_amps,
 		"avionics_watts": watts, "gps": p.gps.grams > 0, "action_cam": p.action_cam.grams > 0,
 		"hd": p.camera.hd, "tilt": p.camera.tilt, "fov": p.camera.fov,

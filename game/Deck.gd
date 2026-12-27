@@ -106,7 +106,7 @@ func logo(x,y):
 	label("Kiln FPV",x+49,y+27,33,WHITE,HEAD)
 
 func nav(id,text,x,wi):
-	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare","match","parts"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
+	var on=sim.page==id or (id=="bench" and sim.page in ["rename","compare","match","parts","aircraft"]) or (id=="home" and sim.page=="map") or (id=="options" and sim.page=="delay")
 	var hot=hit(x,23,wi,56,id)
 	if on:glass.select_tab(self,Rect2(x,27,wi,48))
 	elif hot:surface(Rect2(x,27,wi,48),Color("ffffff17"),24)
@@ -219,6 +219,20 @@ func home():
 	label("KILN   /   "+sim.BUILD+"     •     WINDOWS   /   x64",67,h-24,14,Color("d7c8bc"),MONO)
 	label("M    Choose map & launch point       /       ←  →    Change launch point",w-66,h-24,15,MUTED,MONO,2)
 
+func aircraft_menu():
+	var span=(w-130.+16.)/4.
+	var active_class=Fleet.detect_class(sim.spec)
+	marker(65,135,"PRESETS    /    1 – 4")
+	for i in Fleet.ORDER.size():
+		var cid=Fleet.ORDER[i]
+		var disabled=not sim.saves.allow_write and sim.saves.find_class(cid)<0
+		button(65+i*span,155,span-16.,54,"fleet/"+cid,Fleet.short_label(cid),cid==active_class,disabled)
+	marker(65,255,"SAVED AIRCRAFT    /    PgUp PgDn  Switch build")
+	var pitch=minf(63.,(h-300.)/8.)
+	for i in sim.saves.airframes.size():
+		var a=sim.saves.airframes[i]
+		button(65+(i%4)*span,276+floori(i/4.)*pitch,span-16.,pitch-8.,"saved/"+str(i),a.name,i==sim.saves.index)
+
 func bench():
 	var a=sim.aircraft
 	var s=sim.spec
@@ -226,8 +240,13 @@ func bench():
 	var item=Parts.part(which,a.parts[which])
 	var width=minf(627,w*.403)
 	var status="AUTO-SAVE" if sim.saves.allow_write else "READ ONLY"
-	label("AIRCRAFT   %02d / %02d    •    %s"%[sim.saves.index+1,sim.saves.airframes.size(),status],67,125,15,LIME if sim.saves.allow_write else AMBER,MONO)
-	stepper(65,165,width*.59,"bike",a.name)
+	label("AIRCRAFT  %02d / %02d  •  %s"%[sim.saves.index+1,sim.saves.airframes.size(),status],67,125,15,LIME if sim.saves.allow_write else AMBER,MONO)
+	button(65+width-192,101,192,34,"aircraft","List & presets   /   B")
+	var name_text=a.name
+	if width<627. and BOLD.get_string_size(name_text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x>width*.59-95:
+		name_text=a.name.left(16)+"…"
+	stepper(65,165,width*.59,"bike",name_text)
+	hit(107,144,width*.59-84,42,"aircraft")
 	button(65+width*.61,143,width*.17,44,"rename","Rename")
 	button(65+width*.79,143,width*.21,44,"copy","Duplicate",false,not sim.workshop.can_copy())
 	var row=199.
@@ -250,19 +269,17 @@ func bench():
 	var ww=w-x-65
 	var active_class=Fleet.detect_class(s)
 	marker(x,127,Fleet.badge(active_class)+"    /    "+("HD" if s.hd else "ANALOG"))
-	var fy=218.
-	var fw=(ww-24.)/4.
-	for ci in Fleet.ORDER.size():
-		var cid=Fleet.ORDER[ci]
-		button(x+ci*(fw+8.),fy,fw,36,"fleet/"+cid,Fleet.short_label(cid),cid==active_class,not sim.saves.allow_write and sim.saves.find_class(cid)<0)
-	label("%d g"%roundi(s.grams),x,194,69,WHITE,HEAD)
+	var actions=maxf(x+208.,w-535.)
+	var action_width=(w-66.-actions-22.)/3.
+	label("%d g"%roundi(s.grams),x,194,69,WHITE,HEAD,0,actions-x-10.)
 	var source="PILOT MASS" if a.get("match_data",{}).has("grams") else "ALL-UP WEIGHT"
-	label(source,x+222,185,15,LIME if source=="PILOT MASS" else MUTED,MONO)
-	button(w-535,128,118,44,"match","Match")
-	button(w-242,128,176,44,"accent","Accent color")
-	button(w-406,128,153,44,"compare","Compare")
-	var size_x=minf(ww*.98,(h-386.)*1360./880.)
-	preview(x+(ww-size_x)*.5,h*.5-61-size_x*.3235,size_x)
+	label(source,x+222,194,15,LIME if source=="PILOT MASS" else MUTED,MONO)
+	button(actions,128,action_width,44,"match","Match")
+	button(actions+action_width+11,128,action_width,44,"compare","Compare")
+	button(actions+2*(action_width+11),128,action_width,44,"accent","Accent color")
+	var room=h-468.
+	var size_x=minf(ww*.98,room*1360./880.)
+	preview(x+(ww-size_x)*.5,208.+(room-size_x*880./1360.)*.5,size_x)
 	var y=h-229
 	label("Orbit   /   Drag or Shift + arrows",w-67,y-8,17,MUTED,BODY,2)
 	line(x,y, x+ww,y)
@@ -290,12 +307,12 @@ func radio():
 	var right=w*.536
 	var span=right-131
 	button(x,250,span*.31,51,"keys","Keyboard",sim.pilot.input=="keys")
-	button(x+span*.33,250,span*.32,51,"use","USB radio",sim.pilot.input=="radio" and sim.radio_active,not r.calibrated)
+	button(x+span*.33,250,span*.32,51,"scan_usb" if is_udp else "use","Scan USB" if is_udp else "USB radio",sim.pilot.input=="radio" and sim.radio_active,not is_udp and not r.calibrated)
 	button(x+span*.67,250,span*.33,51,"use_udp","Wi-Fi UDP",is_udp)
 	if is_udp:
 		var udp_mode:String=sim.UdpJoystick.normalize_mode(sim.pilot.get("udp_mode","off"))
 		var udp_port:int=sim.UdpJoystick.normalize_port(sim.pilot.get("udp_port",sim.UdpJoystick.DEFAULT_PORT))
-		metric(x,353,"WI-FI UDP JOYSTICK",u.status_text(),"ELRS 3.4+ (UDP 11000) or TBS Tango 2 / Crossfire / Tracer.",span)
+		metric(x,353,"WIRELESS JOYSTICK",u.status_text(),"ELRS 3.4+ (UDP 11000) or TBS Tango 2 / Crossfire / Tracer.",span)
 		line(x,482,x+span,482)
 		label("Protocol",x,465,21)
 		stepper(x+span-290,458,290,"udp_mode",sim.UdpJoystick.mode_label(udp_mode))
@@ -305,10 +322,24 @@ func radio():
 		marker(x,588,"LINK TELEMETRY",LIME if u.is_active() else AMBER)
 		var src_text:String=u.source_ip if not u.source_ip.is_empty() else "Waiting for packets"
 		var proto_text:String="TBS / CRSF" if u.detected_protocol=="tbs" else ("ELRS 3.4+" if u.detected_protocol=="elrs" else "Auto-detect")
+		if u.tango_raw>=0:proto_text="Tango II  /  34 B"
 		label("Source   %s    /    %s"%[src_text,proto_text],x,634,21,WHITE,BOLD,0,span)
 		label("Packets   %d    /    Rate   %d Hz    /    Dropped   %d"%[u.packet_count,roundi(u.packet_rate_hz),u.dropped_packets],x,672,18,MUTED,MONO,0,span)
-		label("AETR sticks on CH1–4   •   AUX1 Arm (CH5)   •   AUX2 Mode (CH6)",x,728,18,MUTED,BODY,0,span)
-		label("Failsafe drops link after 500 ms without packets.",x,764,17,MUTED,BODY,0,span)
+		if u.is_active() and u.tango_raw>=0:
+			var step:String=u.tango_step()
+			var applied:=step=="clear"
+			var hint:String="" if applied else u.capture_hint(Time.get_ticks_msec())
+			var caption:String={"low":"Record low","high":"Record high","confirm":"Confirm low","clear":"Clear range"}[step]
+			var range_text:String="   /   %d – %d"%[u.tango_range.x,u.tango_range.y] if applied else ""
+			label("CH3   %d    /    Throttle   %.2f%%"%[u.tango_raw,u.sticks.w*100]+range_text,x,717,18,LIME if applied else WHITE,MONO,0,span)
+			button(x,736,span*.58,46,"tango/"+step,caption,not applied,hint!="")
+			if u.calibrating():button(x+span*.60,736,span*.40,46,"tango/cancel","Cancel")
+			if applied:hint="Calibrated for this link. Recheck after signal loss."
+			elif hint=="":hint="At the physical stop? Click "+caption+"."
+			label(hint,x,810,17,MUTED,BODY,0,span)
+		else:
+			label("CH1–4   Roll, pitch, throttle, yaw.   Rev reverses the switch.",x,728,18,MUTED,BODY,0,span)
+			label("Flight freezes after 250 ms without packets.",x,764,17,MUTED,BODY,0,span)
 	else:
 		metric(x,353,"USB DEVICE",r.name if r.connected else "No radio detected","Select USB joystick mode on your transmitter.",span)
 		button(x,445,200,45,"scan","Rescan")
@@ -317,7 +348,9 @@ func radio():
 			marker(x,548,"CALIBRATION    /    %d OF 9"%(r.step+1))
 			label("HOLD   %.1f s"%maxf(.1,ceilf((r.hold_time-r.held)*10.)*.1),x+span,548,17,LIME,MONO,2)
 			label(r.prompt,x,598,29,WHITE,BOLD,0,span)
-			label(r.hint,x,639,20,MUTED,BODY,0,span)
+			var hint="Hold still until the bar fills."
+			if r.step>=3:hint="Keep throttle low. Hold still until the bar fills."
+			label(r.status if r.status!="" else hint,x,639,20,MUTED,BODY,0,span)
 			var hold=clampf(r.held/maxf(.1,r.hold_time),0,1)
 			tile(x,653,span,8,LINE)
 			tile(x,653,span*hold,8,LIME)
@@ -353,7 +386,7 @@ func radio():
 	var show_udp_axes:bool=is_udp
 	label("LIVE UDP CHANNELS" if show_udp_axes else "LIVE AXES",right,205,17,WHITE,MONO)
 	for i in 8:
-		var y=248+i*35
+		var y=248+i*35 if show_udp_axes else 239+i*30
 		var enabled:bool=u.is_active() if show_udp_axes else (r.connected and (int(r.mask)&(1<<i))!=0)
 		var amount:float=(u.axes[i] if enabled and i<u.axes.size() else 0.) if show_udp_axes else (r.axes[i] if enabled else 0.)
 		var slot_label:String=["R","P","T","Y","A1","A2","A3","A4"][i] if show_udp_axes else ["X","Y","Z","R","U","V","S1","S2"][i]
@@ -368,29 +401,59 @@ func radio():
 		if u.is_active():
 			var uv:Vector4=u.sticks
 			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[uv.x,uv.y,uv.z,roundi(100*uv.w)],right,529,16,LIME,MONO,0,len_x)
-		label("Arm switch (CH5)",right,585,22,WHITE if u.is_active() else MUTED)
-		var u_arm:String=("ON" if u.arm_switch_on else ("OFF" if u.arm_switch_safe else "MID")) if u.has_aux_arm() else "Keyboard F"
-		label(u_arm,right+len_x,585,21,LIME if u.is_active() else MUTED,BOLD,2)
-		label("Mode switch (CH6)",right,640,22,WHITE if u.is_active() else MUTED)
-		label("%d µs"%u.aux_mode_us() if u.has_aux_mode() else "—",right+len_x,640,20,LIME if u.is_active() else MUTED,MONO,2)
-		var u_guidance:String="To arm, lower throttle and center roll, pitch and yaw." if u.is_active() else "Enable Wi-Fi Joystick on your ELRS 3.4+ or TBS transmitter."
+		var arm_state:String=("ON" if u.arm_switch_on else ("OFF" if u.arm_switch_safe else "MID")) if u.has_aux_arm() else ("Missing" if u.arm_required() else ("F" if u.is_active() or u.arm_binding==0 else "—"))
+		var mode_state:String="%d µs"%u.aux_mode_us() if u.has_aux_mode() else ("Missing" if u.mode_required() else ("7 / 8 / 9" if u.is_active() or u.mode_binding==0 else "—"))
+		var width=minf(308.,len_x*.49)
+		for i in 2:
+			var y=584+i*72
+			var binding:int=u.arm_binding if i==0 else u.mode_binding
+			var value=sim.UdpJoystick.aux_label(binding,i==0)
+			label("Arm" if i==0 else "Flight mode",right,y+7,21,WHITE,BOLD)
+			label(arm_state if i==0 else mode_state,right+len_x-width-16,y+7,17,MUTED,MONO,2)
+			if sim.saves.allow_write:
+				stepper(right+len_x-width,y,width,"udp_arm" if i==0 else "udp_flight_mode",value)
+			else:label(value,right+len_x,y+7,19,MUTED,BOLD,2)
+		label("Set Angle and Horizon in Controller → Modes.",right,729,18,MUTED,BODY,0,len_x)
+		var u_guidance:String="Lower throttle, center the sticks and switch OFF before arming." if u.is_active() else "Enable Wi-Fi Joystick on your ELRS 3.4+ or TBS transmitter."
+		if u.is_active() and not u.has_aux_arm():u_guidance="Lower throttle and center the sticks before pressing F."
+		if u.is_active() and not sim.udp_ready():u_guidance="A selected channel is missing. Check the switch assignments."
+		if u.calibrating():u_guidance="Calibration in progress. Arming is disabled."
 		label(u_guidance,right,789,18,MUTED,BODY,0,len_x)
 	else:
 		if r.calibrated:
 			var v=r.sticks
-			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[v.x,v.y,v.z,roundi(100*v.w)],right,529,16,LIME,MONO,0,len_x)
-		label("Deadband",right,569,22,WHITE if r.calibrated else MUTED)
-		if r.calibrated:stepper(right+len_x-287,554,287,"dead","%.1f %%"%(r.deadband*100))
-		else:label("Available after calibration",right+len_x,569,19,MUTED,BODY,2)
-		label("Arm switch",right,627,22,WHITE if r.calibrated else MUTED)
+			label("ROLL %+.2f    PITCH %+.2f    YAW %+.2f    THR %d%%"%[v.x,v.y,v.z,roundi(100*v.w)],right,490,16,LIME,MONO,0,len_x)
+		label("Deadband",right,542,22,WHITE if r.calibrated else MUTED)
+		if r.calibrated:stepper(right+len_x-287,533,287,"dead","%.1f %%"%(r.deadband*100))
+		else:label("Available after calibration",right+len_x,542,19,MUTED,BODY,2)
+		label("Arm switch",right,585,21,WHITE if r.calibrated else MUTED)
 		if r.calibrated:
-			label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,627,21,LIME,BOLD,2)
-		label("Record off, then hold the switch on and bind." if r.calibrated else "You can assign an arm switch after calibration.",right,669,19,MUTED,BODY,0,len_x)
-		for i in 3:button(right+i*len_x/3,697,len_x/3-9,48,["off","bind","unbind"][i],["Record off","Bind on","Clear"][i],false,not r.calibrated)
+			label(("ON" if r.on else ("OFF" if r.safe else "MID")) if r.bound else "Keyboard F",right+len_x,585,19,LIME,BOLD,2)
+		for i in 3:button(right+i*len_x/3,598,len_x/3-9,44,["off","bind","unbind"][i],["Record off","Bind on","Clear"][i],false,not r.calibrated)
+		var draft:bool=r.get("mode_pending",false)
+		var mapped:bool=r.get("mode_bound",false)
+		var editable:bool=r.calibrated and r.connected and not r.calibrating and sim.saves.allow_write and not (r.get("checking",false) or r.get("checked",false) or r.get("center_hint","")!="")
+		label("Flight mode",right,679,21,WHITE if r.calibrated else MUTED)
+		if r.calibrated:
+			var mode_text:="Keys 7 / 8 / 9"
+			if mapped:mode_text="%s   /   %d µs"%[r.mode_mapping,r.mode_us] if r.mode_us else "Unavailable"
+			if draft:mode_text="Move switch to high"
+			label(mode_text,right+len_x,679,19,AMBER if draft else LIME,BOLD,2,len_x-165)
+		for i in 3:
+			var disabled:bool=not editable or (i==1 and not draft) or (i==2 and not mapped)
+			button(right+i*len_x/3,692,len_x/3-9,44,["mode_low","mode_high","mode_clear"][i],["Record low","Bind high","Clear"][i],draft and i==1,disabled)
 		var guidance="Calibrate to enable radio input." if r.connected else "Connect your radio before calibration."
 		if r.calibrating:guidance="Keep the arm switch off during calibration."
-		elif r.calibrated:guidance="To arm, lower throttle and center roll, pitch and yaw."
+		elif draft:guidance="Keep arm OFF. Move only the mode switch, then bind high."
+		elif r.calibrated:guidance="For setup, switch arm OFF, lower throttle and center the sticks."
 		label(guidance,right,789,18,MUTED,BODY,0,len_x)
+
+func toggle(edge,y,key):
+	var over=hit(edge-162,y-22,162,44,key)
+	var amount=glass.feedback("toggle/"+key,sim.pilot[key])
+	surface(Rect2(edge-79,y-19,78,38),Color("ffffff40").lerp(Color("ed924d"),amount),19)
+	draw_circle(Vector2(edge-60+40*amount,y),17 if over else 15,WHITE)
+	label("On" if sim.pilot[key] else "Off",edge-96,y+7,19,MUTED,BODY,2)
 
 func options():
 	title("PILOT VIEW    /    DISPLAY","SETTINGS")
@@ -399,40 +462,39 @@ func options():
 	var rows=[
 		["Camera tilt","tilt","%d°"%a.tilt],["Horizontal FOV","fov","%d°"%a.fov],
 		["Motor volume","volume","%d %%"%g.volume],
-		["Wind","wind",sim.WindConfig.preset_label(int(g.get("wind",0)))],
-		["Wind heading","wind_dir",sim.WindConfig.dir_label(int(g.get("wind_dir",0)),sim.location)],
-		["Turbulence","wind_gust",sim.WindConfig.gust_label(int(g.get("wind_gust",0)),int(g.get("wind",0)))],
 		["Daylight","daylight",sim.Day.LABELS[g.daylight]],
 		["Graphics","quality",["Low","High","Ultra"][g.quality]],["Frame limit","cap",str(g.limit) if g.limit else "Unlimited"]]
 	var left=65.
 	var right=w*.537
 	var wide=right-152
+	var pitch=minf(59.,(h-390.)/7.)
 	for i in rows.size():
 		var row=rows[i]
-		var y=246+50*i
-		line(left,y+24,left+wide,y+24)
+		var y=246+pitch*i
+		line(left,y+pitch*.5,left+wide,y+pitch*.5)
 		label(row[0],left,y+7,21)
 		stepper(left+wide-303,y,303,row[1],row[2])
+	var battery_y=246+pitch*rows.size()
+	label("Infinite battery (keep sag)",left,battery_y+7,21)
+	toggle(left+wide,battery_y,"infinite_battery")
+	label("Applies at launch or reset in free flight. Races use normal drain.",left,battery_y+39,17,MUTED,BODY,0,wide)
 	for i in 8:
 		var key=["format","lens","video_fx","latency","osd","sticks","fps","fullscreen"][i]
-		var y=278+59*i
+		var y=246+pitch*i
 		label(["Video system","Lens distortion","Signal effects","Simulated delay","On-screen display","Live sticks","Frame counter","Fullscreen"][i],right,y+8,22)
 		if key=="latency":button(w-432,y-22,190,44,"delay/open","Latency lab   /   L")
 		if i==0:
 			button(w-294,y-22,229,44,key,"HD   /   16∶9" if sim.spec.hd else "Analog   /   4∶3")
 		else:
-			var over=hit(w-227,y-22,162,44,key)
-			var amount=glass.feedback("toggle/"+key,g[key])
-			surface(Rect2(w-144,y-19,78,38),Color("ffffff40").lerp(Color("ed924d"),amount),19)
-			draw_circle(Vector2(w-125+40*amount,y),17 if over else 15,WHITE)
-			label("On" if g[key] else "Off",w-161,y+7,19,MUTED,BODY,2)
-		line(right,y+30,w-65,y+30)
-	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,758,15,LIME,MONO)
-	label("Changing video system matches the camera, VTX and goggles.",left,793,20,MUTED,BODY,0,wide)
-	label(sim.Delay.summary(sim),left,829,19,MUTED,BODY,0,wide)
-	label("SIGNAL EFFECTS",right,758,15,LIME,MONO)
-	label("Simulate breakup from distance and obstacles.",right,793,19,MUTED,BODY,0,w-right-324)
-	label("This affects video only.",right,829,19,MUTED,BODY,0,w-right-324)
+			toggle(w-65,y,key)
+		line(right,y+pitch*.5,w-65,y+pitch*.5)
+	var info=246+pitch*7+54
+	label("CAMERA   /   "+("HD" if sim.spec.hd else "ANALOG"),left,info,15,LIME,MONO)
+	label("Changing video system matches the camera, VTX and goggles.",left,info+35,20,MUTED,BODY,0,wide)
+	label(sim.Delay.summary(sim),left,info+71,19,MUTED,BODY,0,wide)
+	label("SIGNAL EFFECTS",right,info,15,LIME,MONO)
+	label("Simulate breakup from distance and obstacles.",right,info+35,19,MUTED,BODY,0,w-right-324)
+	label("This affects video only.",right,info+71,19,MUTED,BODY,0,w-right-324)
 	button(w-297,h-113,232,53,"back","Done",true)
 
 func controller():
@@ -469,6 +531,8 @@ func help():
 		if sim.modes_enabled():
 			var selections=sim.aircraft.mode_ranges
 			mode_help="7   Acro        8   "+sim.Modes.mode(selections,1500).capitalize()+"        9   "+sim.Modes.mode(selections,2000).capitalize()+"        /        Reset selects Acro."
+			if radio_selected and sim.mode_switch_assigned():
+				mode_help="Switch low   Acro        Mid   "+sim.Modes.mode(selections,1500).capitalize()+"        High   "+sim.Modes.mode(selections,2000).capitalize()
 		label(mode_help,67,755,19,LIME,BODY,0,w-136)
 	label(start,67,h-106,23,WHITE,BOLD,0,w-370)
 	var view="Camera level." if sim.aircraft.tilt==0 else "Camera tilted up %d°. Pitch forward to bring the horizon toward center."%sim.aircraft.tilt
@@ -603,6 +667,7 @@ func _draw():
 		"map":sim.map.draw(self)
 		"flight","demo":flight()
 		"bench":bench()
+		"aircraft":aircraft_menu()
 		"parts":sim.part_review.draw(self)
 		"rename":sim.workshop.rename_view(self)
 		"compare":sim.workshop.comparison(self)
@@ -617,14 +682,21 @@ func _draw():
 		var y=32 if sim.page=="flight" else h-94
 		var center=w*.5
 		var width=690
+		var height=49.
 		if sim.page=="home":
 			y=h-220
 		elif sim.page=="map":
-			center=sim.map.chart_rect.get_center().x
-			# Keep the notice between the Drydock and Airfield rows.
+			# Leave the compass clear. Estuary also has a pin at the north
+			# edge, so use the gap between Grandstand and Sail loft there.
+			var chart=sim.map.chart_rect
+			center=chart.get_center().x+32.
+			width=minf(560.,chart.size.x-84.)
+			y=chart.position.y+12.
 			if sim.World.KEYS[sim.location]=="Estuary":
-				y=sim.map.chart_rect.position.y+sim.map.chart_rect.size.y*.79
-			width=minf(560.,sim.map.chart_rect.size.x-20.)
+				center=chart.get_center().x
+				width=minf(560.,chart.size.x-20.)
+				height=minf(height,chart.size.y*.175-38.)
+				y=chart.position.y+chart.size.y*.3625-height*.5
 		elif sim.page in ["options","delay","help"]:
 			y=116
 			center=w-410
@@ -642,8 +714,8 @@ func _draw():
 			y=147
 			width=minf(690.,w-935.)
 			center=w-390.-width*.5
-		tile(center-width*.5,y,width,49,Color("291f1af5"))
-		label(sim.note,center,y+31,19,LIME,BOLD,1,width-26)
+		tile(center-width*.5,y,width,height,Color("291f1af5"))
+		label(sim.note,center,y+height*.5+6.5,19,LIME,BOLD,1,width-26)
 	_draw_trail_status()
 	_update_pointer()
 

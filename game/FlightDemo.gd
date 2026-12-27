@@ -133,12 +133,17 @@ func leave(fly=false,to_lab=false):
 	sim._stop_sound()
 	sim.core.controller("close","",0)
 	sim.pilot=sim.saves.global_settings
-	if restore_radio:sim.rx=sim.core.receiver("","",0)
-	sim.radio_active=restore_radio and sim.rx.connected and sim.rx.calibrated
+	if sim.pilot.input=="udp":
+		sim.udp.poll()
+		sim.udp_active=sim.udp_ready()
+		sim.radio_active=sim.udp_active
+	else:
+		if restore_radio:sim.rx=sim.core.receiver("","",0)
+		sim.radio_active=restore_radio and sim.rx.connected and sim.rx.calibrated
 	closed=true
 	sim.rebuild()
 	sim.navigate("delay" if to_lab else "map")
-	if restore_radio and not sim.radio_active:sim.notify("Radio disconnected. Reconnect and rescan.")
+	if sim.pilot.input=="radio" and restore_radio and not sim.radio_active:sim.notify("Radio disconnected. Reconnect and rescan.")
 	if fly:
 		sim.map.here(pad_id)
 		sim.launch()

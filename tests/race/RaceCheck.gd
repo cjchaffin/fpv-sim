@@ -819,6 +819,13 @@ class MouseWorld:
 	const NAMES := ["Northbank Works", "Tideway Docks", "Red Mesa", "Meridian Plaza", "Violet City", "Estuary Quays"]
 
 
+class PagedRace extends "res://race/RaceController.gd":
+	var fixture: Array = []
+
+	func available_courses() -> Array:
+		return fixture
+
+
 class MouseDeck extends RefCounted:
 	var pointer := Vector2(-1, -1)
 	var targets: Array = []
@@ -992,7 +999,132 @@ func _test_race_menu_mouse() -> void:
 	sim.glyphs.free()
 
 
+func _test_course_paging() -> void:
+	var deck := MouseDeck.new()
+	var sim := MouseSim.new()
+	sim.deck = deck
+	deck.sim = sim
+	var ctrl := PagedRace.new()
+	ctrl.sim = sim
+	sim.race = ctrl
+	var stock = StockCourses.by_id("kiln.stock.northbank.apron-circuit.v1")
+	for i in 14:
+		var course = stock.duplicate_course()
+		course.id = "custom.northbank.paging-%02d.v1" % i
+		course.name = "Paging course %02d" % i
+		ctrl.fixture.append(course)
+	ctrl.show()
+	_paint_race(ctrl, deck)
+	check(deck.center_of("race/select/5").x >= 0 and deck.center_of("race/select/6").x < 0,
+		"first page shows six courses")
+	check(deck.center_of("race/page/prev").x < 0, "first page has no previous action")
+	check(_click_race(ctrl, deck, "race/page/next"), "advance to second page")
+	check(ctrl.course_page == 1 and ctrl.selected_course.id == ctrl.fixture[6].id,
+		"seventh course becomes visible and selected")
+	check(_click_race(ctrl, deck, "race/select/8"), "select course on second page")
+	ctrl.close()
+	ctrl.show()
+	_paint_race(ctrl, deck)
+	check(ctrl.course_page == 1 and deck.center_of("race/select/8").x >= 0,
+		"reopen on selected course page")
+	check(_click_race(ctrl, deck, "race/page/next"), "advance to final page")
+	check(_click_race(ctrl, deck, "race/select/13"), "select final course")
+	ctrl.close()
+	ctrl.show()
+	_paint_race(ctrl, deck)
+	check(ctrl.course_page == 2 and ctrl.selected_course.id == ctrl.fixture[13].id and
+		deck.center_of("race/select/13").x >= 0, "final course restored on reopen")
+	check(deck.center_of("race/page/next").x < 0, "last page has no next action")
+	check(_click_race(ctrl, deck, "race/page/prev") and ctrl.course_page == 1,
+		"previous returns to second page")
+	sim.shade.free()
+	sim.glyphs.free()
+
+
+func _test_stock_export_identity() -> void:
+	var stock = StockCourses.by_id("kiln.stock.northbank.apron-circuit.v1")
+	var first := Course.save_custom(stock)
+	check(first.ok and first.id != stock.id and stock.stock, "stock export gets a separate ID")
+	var again := Course.save_custom(stock)
+	check(again.ok and again.id == first.id, "repeated export reuses identical copy")
+	var edited = Course.load_custom(first.id)
+	edited.name = "Edited export"
+	check(Course.save_custom(edited).ok, "edit synthetic exported copy")
+	var second := Course.save_custom(stock)
+	check(second.ok and second.id != first.id, "export does not overwrite edited copy")
+	check(Course.load_custom(first.id).name == "Edited export", "edited copy preserved")
+	var repeated := Course.save_custom(stock)
+	check(repeated.ok and repeated.id == second.id, "repeat reuses alternate ID")
+	# Simulate the old stock-ID export. Listing must not modify its file.
+	var legacy_path: String = "user://" + Course.FOLDER + "/" + stock.id + ".json"
+	var file := FileAccess.open(legacy_path, FileAccess.WRITE)
+	check(file != null, "create legacy synthetic export")
+	if file:
+		file.store_string(stock.to_json())
+		file.close()
+		var before := FileAccess.get_file_as_string(legacy_path)
+		var seen := {}
+		for course in Course.list_custom(0):
+			check(course.id != stock.id and not seen.has(course.id), "custom IDs are unique")
+			seen[course.id] = true
+		check(seen.has(first.id) and seen.has(second.id), "both exports remain listed")
+		check(FileAccess.get_file_as_string(legacy_path) == before, "legacy file unchanged")
+		Course.delete_custom(stock.id)
+	Course.delete_custom(first.id)
+	Course.delete_custom(second.id)
+
+
+func _test_export_page_reopen() -> void:
+	var stock = StockCourses.by_id("kiln.stock.northbank.apron-circuit.v1")
+	var ids := []
+	for i in 7:
+		var custom = stock.duplicate_course()
+		custom.stock = false
+		custom.id = "custom.northbank.paging-export-%02d.v1" % i
+		custom.name = "Paging export fixture %02d" % i
+		check(Course.save_custom(custom).ok, "save synthetic paging course")
+		ids.append(custom.id)
+	var sim := MouseSim.new()
+	var ctrl := RaceController.new()
+	ctrl.sim = sim
+	ctrl.show()
+	ctrl.press("race/export")
+	check(ctrl.message.begins_with("Saved JSON:"), "export stock through race hub")
+	var exported_id := ""
+	var index := -1
+	var courses := ctrl.available_courses()
+	for i in courses.size():
+		if courses[i].id != stock.id and courses[i].name == stock.name:
+			exported_id = courses[i].id
+			index = i
+			break
+	check(index >= 6, "export appears beyond first page")
+	if index >= 0:
+		ctrl.press("race/select/%d" % index)
+		ctrl.close()
+		ctrl.show()
+		check(ctrl.selected_course.id == exported_id and ctrl.course_page == floori(float(index) / 6),
+			"exported course selected on its page after reopening")
+		Course.delete_custom(exported_id)
+	for id in ids:
+		Course.delete_custom(id)
+	sim.shade.free()
+	sim.glyphs.free()
+
+
 func _initialize() -> void:
+	# This suite writes legacy names as well as synthetic courses and personal
+	# bests. Never replace a pilot's export when rerunning the fixture.
+	var user := DirAccess.open("user://")
+	if DisplayServer.get_name() != "headless" or user == null:
+		printerr("RaceCheck requires an isolated headless profile.")
+		quit(2)
+		return
+	for folder in [Course.FOLDER, RaceLoop.RECORDS_FOLDER]:
+		if user.is_link(folder) or user.file_exists(folder) or user.dir_exists(folder):
+			printerr("RaceCheck requires a fresh profile without courses or records.")
+			quit(2)
+			return
 	_test_stock_courses()
 	_test_course_json_and_store()
 	_test_fly_to_build_spline()
@@ -1003,5 +1135,8 @@ func _initialize() -> void:
 	_test_directional_cues_and_sharp_turn_arrows()
 	_test_flag_inside_apex_and_outside_rounding()
 	_test_race_menu_mouse()
+	_test_course_paging()
+	_test_stock_export_identity()
+	_test_export_page_reopen()
 	print("RACE_CHECK checks=%d failed=%d" % [checks, failed])
 	quit(0 if failed == 0 else 1)

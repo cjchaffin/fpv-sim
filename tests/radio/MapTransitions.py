@@ -10,7 +10,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from integration import HERE, ROOT, build_test_core, prepare_game, run
+from integration import HERE, ROOT, build_test_core, edit, prepare_game, run
 
 
 def main():
@@ -32,6 +32,10 @@ def main():
     print("Isolated map and replay test", scratch, flush=True)
     game = scratch / "g"
     prepare_game(work, scratch, game)
+    # Keep the test runner alive through all three simulated window closes.
+    # The isolated copy still saves, closes the controller and requests exit.
+    edit(game / "CloseGuard.gd", ("sim.get_tree().quit()",
+                                  'sim.set_meta("qa_exit_requested", true)', 1))
     if args.link:
         bundle = work / "bf-app/Betaflight-App.zip"
         if not bundle.is_file():

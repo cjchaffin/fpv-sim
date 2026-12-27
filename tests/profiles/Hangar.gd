@@ -91,6 +91,17 @@ func recovery():
 	expect(DirAccess.rename_absolute(backup,backup+".detached")==OK,"move synthetic obstacle aside")
 	expect(p.restore() and p.allow_write and p.active().controller=="firmware" and p.active().id=="obstructed","resume after obstruction")
 
+func battery_preference():
+	var p=fixture("pack")
+	expect(is_same(p.global_settings.infinite_battery,false),"battery drains by default")
+	for enabled in [true,false]:
+		p.global_settings.infinite_battery=enabled
+		expect(p.store() and p.restore() and is_same(p.global_settings.infinite_battery,enabled),"battery preference round trip "+str(enabled))
+	for options in [{},{"infinite_battery":null},{"infinite_battery":1},{"infinite_battery":"true"},{"infinite_battery":[]}]:
+		put(p.file_path,JSON.stringify({"version":1,"options":options,"airframes":[{"id":"pack","parts":{}}]}))
+		p.global_settings.infinite_battery=true
+		expect(p.restore() and is_same(p.global_settings.infinite_battery,false),"invalid or missing battery preference "+str(options))
+
 func bounds():
 	var p=fixture("bytes")
 	var body=JSON.stringify({"version":1,"options":{"input":"radio","radio":"a".repeat(LIMIT-176)},"airframes":[{"id":"saved","parts":{}}]})
@@ -224,6 +235,7 @@ func _initialize():
 		quit(2)
 		return
 	recovery()
+	battery_preference()
 	bounds()
 	history()
 	transaction()

@@ -101,6 +101,7 @@ struct Config {
     Vec3 dragArea{0.012, 0.036, 0.009};      // Cd x projected area, m^2
     double airDensity{1.225};
     double initialSoc{1.0};
+    bool infiniteBattery{};
     bool propsOut{};
     bool groundEffect{true}, propwash{true};
     bool xing5140Fit{};                       // specific 24 V motor/prop test pairing only
@@ -531,6 +532,8 @@ private:
         s.voltage = bus;
         s.current = amps;
         s.polarization += (0.18*c.resistanceOhm*s.current - s.polarization)*dt/0.18;
+        // Testing holds the starting charge, not the loaded bus voltage.
+        if (c.infiniteBattery) return;
         const double availableMah = c.capacityMah*unit(c.initialSoc);
         s.usedMah = (std::min)(availableMah, s.usedMah + s.current*dt/3.6);
         // A rounded divide can otherwise leave the last fraction of a charge

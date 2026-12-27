@@ -21,6 +21,25 @@ A missing directory, unsupported identity query, invalid path or inaccessible mu
 - On failure, Main disables profile writes and remains on its boot page. The [notice](../game/HangarNotice.gd) closes directly on click, Esc or Enter. Window close bypasses `saves.store()` on that page. The denied path skips pilot restore, controller setup and input binding. Automated launches report `KILN_PROFILE_BLOCKED` and exit with code 9. The engine itself may create its own log or cache before game startup.
 - On success, retain ownership through rebuilds, aircraft changes, stock demonstrations and Configurator disconnects. At shutdown, save and close the controller while the core still exists. Its member destructors then release ownership. A failed claim cannot release another holder.
 
+## Controller image checks
+
+[ControllerProfile.hpp](../src/ControllerProfile.hpp) selects the desktop reader for the [shared snapshot logic](../src/ControllerProfileSnapshot.hpp). Capture requires a nonempty `controller.eeprom`. Only missing `hd.osd` and `analog.osd` files can be skipped. Each present file is limited to 1 MiB. A failed open clears the selection. A failed tune refresh keeps the previous bytes, including both layouts. The `:demo:` path bypasses storage.
+
+[The Windows reader](../src/ControllerProfileWin32.hpp) pins the existing directory and opens files for shared reading only. Practice holds separate before and after readers through the reset. An edit releases the comparison handles before committing a rename. An absent layout has no handle. The hangar owner still coordinates cooperating writers.
+
+In an x64 Visual Studio developer PowerShell, set `$source` to the checkout root and use a fresh local scratch folder as the working directory with `TEMP` and `TMP` pointing there. Build each check with assertions enabled.
+
+```powershell
+foreach ($test in 'Snapshot','SnapshotWin32') {
+    cl.exe /nologo /std:c++17 /EHsc /permissive- /utf-8 /W4 /WX "/I$source\src" "$source\tests\profiles\$test.cpp"
+    if ($LASTEXITCODE) { throw "$test compile failed" }
+    & ".\$test.exe"
+    if ($LASTEXITCODE) { throw "$test failed" }
+}
+```
+
+[Snapshot.cpp](../tests/profiles/Snapshot.cpp) uses only C++17 and synthetic in-memory data. [SnapshotWin32.cpp](../tests/profiles/SnapshotWin32.cpp) exercises the desktop binding with synthetic files, a Unicode path, simultaneous readers, blocked writes and deletion, recovery and size limits.
+
 ## Reproduce the isolated checks
 
 In a Windows x64 Visual Studio developer PowerShell at the repository root, use an absolute `KILN_PROFILE_SCRATCH` path in the current thread's local work folder. `KILN_GODOT` can point to the Godot 4.8 console executable for the optional first-run probe. The test creates fresh synthetic folders and never opens an installed game or a real pilot save.

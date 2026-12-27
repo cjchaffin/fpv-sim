@@ -83,7 +83,19 @@ func _arm(d, x, y, wide) -> void:
 	var value := "F key"
 	var hint := "Release flight keys before arming."
 	var tint: Color = d.WHITE
-	if sim.pilot.get("input") == "radio":
+	if sim.pilot.get("input") == "udp":
+		var u = sim.udp
+		if not sim.udp_ready():
+			value = "Wi-Fi inactive"
+			hint = "Check the Wi-Fi link and assigned channels."
+			tint = d.AMBER
+		elif u.has_aux_arm():
+			value = "Switch ON" if u.arm_switch_on else ("Switch OFF" if u.arm_switch_safe else "Switch MID")
+			hint = u.aux_label(u.arm_binding,true) + "    /    Return to OFF before arming."
+			if not u.arm_switch_safe:tint = d.AMBER
+		else:
+			hint = "Lower throttle and center the other sticks before arming."
+	elif sim.pilot.get("input") == "radio":
 		if not rx.get("connected", false):
 			value = "Disconnected"
 			hint = "Reconnect the radio and rescan."
@@ -101,7 +113,9 @@ func _arm(d, x, y, wide) -> void:
 		else:
 			value = "Switch OFF"
 			hint = "Lower throttle and center the other sticks before arming."
-	d.marker(x, y+19, "AUX1    /    ARM    /    PROTECTED" if available else "ARM    /    PROTECTED")
+	var title := "AUX1    /    ARM    /    PROTECTED" if available else "ARM    /    PROTECTED"
+	if sim.pilot.get("input")=="udp":title="WI-FI UDP    /    ARM    /    PROTECTED"
+	d.marker(x, y+19, title)
 	d.label(value, x, y+61, 28, tint, d.BOLD, 0, 198)
 	d.label(hint, x+220, y+59, 19, d.MUTED, d.BODY, 0, wide-444)
 	d.button(x+wide-196, y+12, 196, 49, "t/rx/setup", "Radio setup", false, dirty)
@@ -115,7 +129,7 @@ func draw(d, x, y, wide) -> void:
 		d.label("Close the App link and open a virtual Betaflight controller with mode support.",
 			x, y+187, 22, d.WHITE, d.BODY, 0, wide)
 		return
-	d.marker(x, y+123, "AUX2    /    VIRTUAL MODE SWITCH")
+	d.marker(x, y+123, "VIRTUAL AUX2    /    FLIGHT MODE" if d.sim.pilot.get("input")=="udp" else "AUX2    /    VIRTUAL MODE SWITCH")
 	d.label("Low stays Acro. Choose Off to free a position.", x+wide, y+124, 19, d.MUTED, d.BODY, 2, wide-375)
 	var controls: float = wide*.59
 	var start = x+wide-controls
@@ -143,5 +157,10 @@ func draw(d, x, y, wide) -> void:
 		var pos: int = POSITIONS[i]
 		d.button(at, y+359, cell-12, 50, "t/mode/preview/%d" % pos, KEYS[i], preview == pos)
 		d.label(mode(ranges, pos).capitalize(), at+(cell-12)*.5, y+437, 19, d.LIME if preview == pos else d.MUTED, d.BOLD, 1)
-	d.label("Use keys 7, 8 and 9 in flight, even with a radio. Changing modes cannot arm the quad.",
+	var guidance := "Use keys 7, 8 and 9 in flight, even with a radio. Changing modes cannot arm the quad."
+	if d.sim.pilot.get("input")=="udp" and d.sim.udp.mode_required():
+		guidance = "Wi-Fi input    /    "+d.sim.udp.aux_label(d.sim.udp.mode_binding,false)+"    /    Switch position selects the flight mode."
+	elif d.sim.pilot.get("input")=="radio" and d.sim.rx.get("mode_bound",false):
+		guidance = "USB switch    /    %s    /    %d µs    /    Switch position selects the flight mode." % [d.sim.rx.mode_mapping, d.sim.rx.mode_us]
+	d.label(guidance,
 		x, y+474, 18, d.MUTED, d.BODY, 0, wide)

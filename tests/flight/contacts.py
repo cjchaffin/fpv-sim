@@ -438,7 +438,8 @@ def run(args):
     compiler = ["cl", "/nologo", "/std:c++17", "/O2", "/MT", "/EHsc", "/W4", "/WX",
                 "/fp:precise", "/utf-8", "/I."]
     if controller == PRACTICE:
-        shutil.copyfile(ROOT/"src/ControllerModule.hpp", scratch/"ControllerModule.hpp")
+        for header in ("ControllerModule.hpp", "ControllerSession.hpp"):
+            shutil.copyfile(ROOT/"src"/header, scratch/header)
         compiler.append("/DKILN_BF_SHA256=" + actual)
     subprocess.run([*compiler, "contacts.cpp"], cwd=scratch, env=env, check=True)
     sys.stdout.flush()

@@ -30,6 +30,16 @@ func tabs(suite):
 		edge=tab.end.x
 	suite.expect(not deck.has_action("location/"+str(sim.World.NAMES.size())),"No extra map tab")
 
+func conditions(suite):
+	var deck=suite.deck
+	for key in ["wind","wind_dir","wind_gust"]:
+		for side in ["-","+"]:
+			var id=key+side
+			var rect=deck.rect_for(id)
+			suite.expect(rect.size==Vector2(42,42) and rect.position.y>suite.sim.map.chart_rect.end.y and rect.end.y<deck.size.y-39,"Map stepper "+id)
+			for target in deck.targets:
+				if target[1]!=id:suite.expect(not rect.intersects(target[0]),id+" clears "+target[1])
+
 func map_rows(suite,single=false):
 	var sim=suite.sim
 	var deck=suite.deck
@@ -340,7 +350,16 @@ func run(suite):
 		for i in pads.size():
 			sim.aircraft.fov=[75,118,150][i%3]
 			await suite.draw_page("map")
-			if i==0:tabs(suite)
+			if i==0:
+				tabs(suite)
+				conditions(suite)
+				if deck.size==Vector2(1600,900):
+					for dimensions in [Vector2(1280,720),Vector2(1920,1080)]:
+						deck.size=dimensions
+						await suite.draw_page("map")
+						conditions(suite)
+					deck.size=Vector2(1600,900)
+					await suite.draw_page("map")
 			suite.expect(deck.has_phrase("SCOUT VIEW  %02d"%(i+1)),"Scout view")
 			suite.expect(deck.has_phrase("FPV  25° tilt / %d° FOV"%sim.aircraft.fov),"Actual FPV angles")
 			min_gap=minf(min_gap,map_rows(suite))
@@ -359,3 +378,5 @@ func run(suite):
 	suite.expect(deck.studio_rect.position.y>80 and deck.studio_rect.end.y<deck.size.y-158,"Hangar preview clears navigation and flight details")
 	await suite.draw_page("pause")
 	suite.expect(deck.has_action("resume") and deck.has_action("reset"),"Pause actions")
+
+	await preload("res://AircraftMenuCheck.gd").new().run(suite)

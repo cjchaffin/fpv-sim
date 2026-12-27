@@ -5,6 +5,102 @@ extends "res://Integration.gd"
 const OFF="0 0 1 0 -1 0 0"
 const ON="0 0 1 0 1 0 0"
 
+# Host contract only. These spies record calls without collecting poses,
+# drawing trails or replacing the contributor's optional video scripts.
+class TraceCalls:
+	var recording=false
+	var status="idle"
+	var ticks=[]
+	var intervals=[]
+	var finish_at=-1
+	var stop_status=""
+
+	func begin(_core,tick,a,b):
+		recording=true
+		status="recording"
+		ticks=[tick]
+		intervals=[a,b]
+
+	func advance(_core,tick):
+		ticks.append(tick)
+		if stop_status=="":return false
+		recording=false
+		status=stop_status
+		stop_status=""
+		return true
+
+	func finish(_core,tick):
+		recording=false
+		status="finished"
+		finish_at=tick
+
+	func clear():
+		recording=false
+		status="idle"
+		ticks.clear()
+
+	func spacing(a,b):
+		intervals=[a,b]
+
+class TraceDisplay:
+	var discarded=0
+	var placed=0
+	var cycled=0
+	var synced=0
+
+	func discard():discarded+=1
+	func place():placed+=1
+	func cycle():cycled+=1
+	func sync():synced+=1
+
+func check_tracer_host():
+	var original_clip=g.trail_clip
+	var original_world=g.trail_world
+	var clip=TraceCalls.new()
+	var display=TraceDisplay.new()
+	g.trail_clip=clip
+	g.trail_world=display
+	tap(KEY_C)
+	expect(not clip.recording,"tracer shortcut stays in flight")
+	g.launch()
+	frames(3)
+	tap(KEY_C)
+	expect(clip.recording and clip.ticks==[g.state.tick] and clip.intervals==[5,12] and display.discarded==1,"capture begins at the current flight tick")
+	frames(3)
+	expect(clip.ticks.size()==4 and clip.ticks.back()==g.state.tick,"one advance per flight update")
+	tap(KEY_ESCAPE)
+	tap(KEY_C)
+	tap(KEY_T)
+	expect(g.page=="pause" and clip.recording and display.cycled==0,"paused flight ignores capture and cycle")
+	tap(KEY_ESCAPE)
+	frames(2)
+	tap(KEY_C)
+	expect(not clip.recording and clip.finish_at==g.state.tick and display.placed==1,"finish uses the resumed tick and places once")
+	tap(KEY_T)
+	g._trail_set_spacing(8,16)
+	expect(display.cycled==1 and display.synced==1 and clip.intervals==[8,16],"cycle and spacing use the existing clip")
+	tap(KEY_C)
+	tap(KEY_R)
+	expect(clip.status=="idle" and display.discarded==3 and g.trail_status.is_empty(),"reset clears interrupted capture")
+	for reason in ["full","gap"]:
+		tap(KEY_C)
+		clip.stop_status=reason
+		var before=display.placed
+		frames(2)
+		expect(display.placed==before+1 and not clip.recording,"terminal event places only once "+reason)
+		expect(g.trail_status.contains("3 min" if reason=="full" else "last valid pose"),"terminal status "+reason)
+	expect(g.race.start_fly_to_build(),"start track recording during tracer test")
+	var cycles=display.cycled
+	tap(KEY_T)
+	expect(display.cycled==cycles,"gate drop takes priority over tracer cycle")
+	g._trail_clear()
+	g.pause_flight()
+	g.action("home")
+	g.trail_clip=original_clip
+	g.trail_world=original_world
+	g._trail_refresh_status()
+	print("TRACE_HOST control contract ",passed)
+
 func redraw():
 	g.deck.queue_redraw()
 	await process_frame
@@ -106,6 +202,131 @@ func check_link():
 	g.action("back")
 	print("MAP_LINK verified bundle and loopback lifecycle ",passed)
 
+func has_target(id):
+	for t in g.deck.targets:
+		if t[1]==id:return true
+	return false
+
+func battery_trace(held=false,retry=false):
+	var journal=g.practice.journal
+	var origin=g.core.telemetry()
+	expect(origin.tick==0 and g.spec.get("infinite_battery",false)==held,"fresh battery mode")
+	var trace=[]
+	for phase in [[false,0.,40],[true,0.,12],[true,.6,35]]:
+		var sticks=Vector4(0,0,0,phase[1])
+		for i in phase[2]:
+			g.core.tick(.01,sticks,phase[0],false)
+			if retry:journal.capture(g.core.telemetry(),sticks,phase[0])
+		var t=g.core.telemetry()
+		trace.append([t.volts,t.amps,t.mah,t.soc,t.armed])
+		if held:expect(t.mah==0. and t.soc==origin.soc,"charge held at launch level")
+	expect(trace[2][4] and trace[2][0]<trace[0][0] and trace[2][1]>trace[0][1],"native sag under load")
+	if not held:expect(trace[2][2]>trace[0][2] and trace[2][3]<trace[0][3],"normal drain")
+	if retry:
+		var identity=g.practice._identity()
+		expect(journal.start(identity,800),"start held-charge retry")
+		while journal.step(identity):pass
+		expect(journal.ready and journal.state.tick==800 and journal.state.mah==0.,"retry reproduces held charge")
+	return trace
+
+func check_settings():
+	g.action("options")
+	await redraw()
+	for id in ["wind","wind_dir","wind_gust"]:
+		expect(not has_target(id+"-") and not has_target(id+"+"),"no Settings stepper "+id)
+	expect(not g.pilot.infinite_battery,"real drain by default")
+	g.action("back")
+	g.launch()
+	var baseline=battery_trace()
+	var spec=g.spec.duplicate(true)
+	g.pause_flight()
+	g.action("options")
+	await redraw()
+	click(target("infinite_battery"))
+	var reader=Profiles.new()
+	expect(g.pilot.infinite_battery and reader.restore() and reader.global_settings.infinite_battery,"battery preference enabled and saved")
+	expect(g.spec==spec,"toggle waits for next launch")
+	g.action("back")
+	g.launch()
+	var held=battery_trace(true,true)
+	expect(g.race.start_race() and g.race.mode=="race","start stock race from free flight")
+	battery_trace()
+	g.action("reset")
+	battery_trace()
+	g.race.press("race/clear")
+	g.action("reset")
+	expect(g.pilot.infinite_battery and battery_trace(true)==held,"free-flight reset restores preference")
+	expect(g.race.start_race(),"second race starts")
+	var running=g.race.loop.course
+	var preview=running.duplicate_course()
+	preview.id="fixture.other"
+	g.race.selected_course=preview
+	g.action("reset")
+	expect(g.race.loop.course==running,"reset keeps the raced course when browsing another")
+	g.race.selected_course=running
+	g.pause_flight()
+	g.action("home")
+	expect(g.race.mode=="off" and not g.race._collision_has_gates and g.race.renderer.get_child_count()==0,"hangar removes race timing, collision and visuals")
+	g.launch()
+	expect(g.spec.get("infinite_battery",false),"leaving the race restores the free-flight battery preference")
+	g.pause_flight()
+	g.action("back")
+	var compatible=g.spec.compatible
+	g.spec.compatible=false
+	expect(not g.race.start_race() and not g.race._collision_has_gates and g.race.mode=="off","failed launch leaves no race")
+	expect(not g.race.start_fly_to_build() and not g.race.builder.recording_active,"failed launch leaves no track recording")
+	g.spec.compatible=compatible
+	g.action("watch")
+	if g.page=="demo":
+		g.demo.advance_to(1234)
+		expect(g.state.mah>0. and g.state.soc<1.,"stock replay still drains")
+		g.demo.leave()
+		g.action("back")
+	else:expect(false,"stock replay launched")
+	g.action("options")
+	await redraw()
+	click(target("infinite_battery"))
+	expect(not g.pilot.infinite_battery and reader.restore() and not reader.global_settings.infinite_battery,"battery preference disabled and saved")
+	g.action("back")
+	g.launch()
+	expect(battery_trace()==baseline and g.spec==spec,"normal free-flight trajectory restored")
+	g.pause_flight()
+	g.action("back")
+
+func check_aircraft():
+	tap(KEY_B)
+	await redraw()
+	for cid in g.Fleet.ORDER:
+		expect(not has_target("fleet/"+cid),"no separate Workbench preset "+cid)
+	click(target("aircraft"))
+	expect(g.page=="aircraft" and g.deck.targets.is_empty(),"aircraft menu clears Workbench targets")
+	g.saves.allow_write=false
+	await redraw()
+	expect(has_target("fleet/freestyle5") and not has_target("fleet/micro3"),"read-only presets limited to saved classes")
+	tap(KEY_1)
+	expect(g.page=="aircraft" and g.saves.airframes.size()==1,"keyboard respects disabled preset")
+	g.saves.allow_write=true
+	tap(KEY_ESCAPE)
+	expect(g.page=="bench","escape closes selector")
+	for cid in g.Fleet.ORDER:
+		tap(KEY_B)
+		await redraw()
+		click(target("fleet/"+cid))
+		expect(g.page=="bench" and g.Fleet.detect_class(g.spec)==cid and g.fc.active,"select preset "+cid)
+		if cid!="freestyle5":expect(g.fc.p==g.Fleet.info(cid).pid.p,"class tune "+cid)
+	tap(KEY_B)
+	tap(KEY_1)
+	expect(g.page=="bench" and g.Fleet.detect_class(g.spec)=="micro3" and g.saves.airframes.size()==4,"keyboard reuses saved preset")
+	tap(KEY_B)
+	await redraw()
+	click(target("saved/0"))
+	expect(g.page=="bench" and g.aircraft.id=="k5","return to saved K5")
+	tap(KEY_PAGEDOWN)
+	expect(g.saves.index==1,"next saved build")
+	tap(KEY_PAGEUP)
+	expect(g.saves.index==0,"previous saved build")
+	tap(KEY_ESCAPE)
+
 func check_map():
 	tap(KEY_M)
 	await redraw()
@@ -154,7 +375,20 @@ func configure_pilot():
 	g.select_part("battery","rl5")
 	for id in ["tilt+","fov-","back","fc","t/rate_01+","t/save","t/battery","t/power/warn+","t/save","back"]:
 		g.action(id)
-	for id in ["options","latency","wind+","osd","sticks","back"]:g.action(id)
+	for id in ["options","latency","osd","sticks","back"]:g.action(id)
+	tap(KEY_M)
+	await redraw()
+	for key in ["wind","wind_dir","wind_gust"]:
+		click(target(key+"+"))
+		expect(g.pilot[key]==1,"increase "+key)
+		click(target(key+"-"))
+		expect(g.pilot[key]==0,"decrease "+key)
+		click(target(key+"+"))
+	var reader=Profiles.new()
+	expect(reader.restore() and reader.global_settings.wind==1 and reader.global_settings.wind_dir==1 and reader.global_settings.wind_gust==1,"map conditions saved")
+	var env=g.WindConfig.compute(1,1,1,g.location)
+	expect(g.page=="map" and g.spec.wind==env.wind and g.spec.gust==env.gust,"live wind spec")
+	tap(KEY_M)
 	expect(g.aircraft.id!="k5" and not g.spec.hd and g.fc.srate.x==71 and g.fc.warn==351,"distinct analog aircraft and pilot tune")
 	var preset=await calibrate()
 	sample("0 0 0 0 -1 0 0")
@@ -387,6 +621,7 @@ func check_shutdown():
 		g.demo.advance_to(1234)
 		expect(g.page=="demo" and g.fc.active,"quit during line "+str(i))
 		g._notification(g.NOTIFICATION_WM_CLOSE_REQUEST)
+		expect(g.get_meta("qa_exit_requested",false),"quit requested after save "+str(i))
 		var core=g.core.firmware_state()
 		expect(not core.active and core.port==0 and fingerprints()==original,"close discards stock controller "+str(i))
 		await close()
@@ -407,6 +642,9 @@ func exercise():
 		quit(1)
 		return
 	if "--link" in OS.get_cmdline_user_args():await check_link()
+	check_tracer_host()
+	await check_settings()
+	await check_aircraft()
 	await check_map()
 	await configure_pilot()
 	await check_lines()

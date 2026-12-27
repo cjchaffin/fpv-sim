@@ -42,7 +42,6 @@ func test(sim):
 	sim.action("t/rate_01+")
 	sim.action("t/save")
 	sim.action("options")
-	sim.action("wind+")
 	sim.action("latency")
 	sim.action("format")
 	sim.action("tilt+")
@@ -55,6 +54,7 @@ func test(sim):
 	if not require(sim.page=="map" and sim.map.chart!=null,"map opened"):
 		await finish(sim)
 		return
+	sim.action("wind+")
 	var pads=sim.site.meta.pads
 	for i in pads.size():
 		var point=sim.map.marker_pos(pads[i])

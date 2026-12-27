@@ -11,10 +11,14 @@
 | Release | Status | Highlights |
 | --- | --- | --- |
 | **1.5.0** | Shipped | Multi-class open-prop fleet (3″ Micro, 5″ Freestyle, 5″ Racer, 7″ Cruiser) with matched Betaflight profiles · Race Modes and Fly-to-Build Track Creator · Wind and Turbulence · Multiplayer 2.0 Prep · Wireless Wi-Fi UDP joystick input (ELRS 3.4+ and TBS) |
-| **1.5.1** | In progress | Flight, race and UX polish: solid race-gate collisions, clearer gate cues, wind controls on the Maps screen, optional no-drain battery testing with live sag, unified Workbench Aircraft and Presets menu, and the community 3D live flight-tracer ([Issue #4](https://github.com/cjchaffin/fpv-sim/issues/4)) |
-| **2.0** | Planned | Live Multiplayer · class-based modular parts catalog · iOS port reusing the Wi-Fi UDP radio input backend |
+| **1.5.1** | Pilot testing | Solid gates and race cues, safer course exports, wind on Maps, optional charge hold with voltage sag, aircraft presets and radio switch mapping |
+| **1.6** | Windows preview | Shared flight controller, input and profile interfaces · Tango II Wi-Fi throttle calibration · Apple replay checks |
+| **2.0** | Planned | Desktop live multiplayer · shared class-based parts catalog · independently scheduled [single-player iOS beta](docs/Roadmap-1.5.md#ios-flight-feasibility) |
+| **2.1** | Planned | Shared feature updates, iOS performance and flight parity |
 | **2.5** | Planned | 65/75 mm ducted whoops and indoor maps |
 | **3.0** | Planned | Road-aware, collision-aware moving chase targets |
+
+The [community flight tracer](https://github.com/cjchaffin/fpv-sim/issues/4) can join the next suitable build after review and testing.
 
 ### First flight
 
@@ -65,7 +69,7 @@ For a quick [latency comparison](docs/Latency.md), select Violet City, return to
 
 Describe a line you want to fly or something that feels off. No code required. On Windows with Python 3 and Tk, run [Open Dashboard.cmd](outputs/Open%20Dashboard.cmd) from a checkout. GitHub activity needs a signed-in GitHub CLI. The Ideas tab saves locally. Use GitHub Issues to share suggestions publicly.
 
-- [Current playable and test ledger](outputs/Build-Status.md) · [Version roadmap](docs/Roadmap.md) · [Roadmap for 1.5, 2.0 and 2.5](docs/Roadmap-1.5.md) · [Fourteen flight timings](docs/Connected-World.md) · [Night flights](docs/Night-Flights.md) · [Flight contact checks](docs/Route-Contacts.md) · [Earlier timings](docs/Nine-Flights.md) · [Northbank timings](docs/Release.md)
+- [Current playable and test ledger](outputs/Build-Status.md) · [Version roadmap](docs/Roadmap.md) · [Desktop and iOS roadmap](docs/Roadmap-1.5.md) · [Fourteen flight timings](docs/Connected-World.md) · [Night flights](docs/Night-Flights.md) · [Flight contact checks](docs/Route-Contacts.md) · [Earlier timings](docs/Nine-Flights.md) · [Northbank timings](docs/Release.md)
 - [Pilot experience](docs/Design.md) · [Radio calibration](docs/Radio.md) · [Virtual controller](docs/Virtual-Controller.md) · [Troubleshooting](docs/Known-Issues.md)
 - [Parts catalog](docs/Catalog.md) · [Flight model](docs/Flight.md) · [Handling tests](docs/Validation.md) · [Compare a trace](docs/Trace-Comparison.md)
 - [Architecture](docs/Architecture.md) · [Decisions](docs/Decisions.md) · [Asset and dependency records](docs/Provenance.md) · [Project instructions](AGENTS.md)

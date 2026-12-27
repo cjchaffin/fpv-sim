@@ -10,6 +10,18 @@ Guides and the delay inspector keep a resident controller for ordinary resets. [
 
 ## Host contract
 
+In 1.6, [ControllerSession](../src/ControllerSession.hpp) owns thread checks, ABI validation, call dispatch and shutdown. The [Windows loader](../src/ControllerModule.hpp) owns the file pin, process claim and image handle. A load that fails before acquiring an image can be retried. A failure after loading, during shutdown or while releasing the image permanently blocks that session. The Windows loader retains its process claim on these failures.
+
+The [static host](../src/StaticControllerModule.hpp) is limited to a single acquisition per process. Reset works inside the session. A cold restart requires another process. This limitation prevents the static path from claiming the DLL's clean reload behavior.
+
+The [preview regression](../tests/flight/preview.py) runs two cold starts of each frozen K5 maneuver through both the Win64 loader and a test host with the eight Gate B functions. Both paths use the same approved Windows firmware. The limited host uses a test import library, so this verifies the interface on Windows only. Run the script with a fresh local work folder and the verified 1.6 preview directory.
+
+```powershell
+python -B tests/flight/preview.py $work $package
+```
+
+The [flight-only adapter](../tests/flight/FlightOnly.cpp) is exclusive to the process-per-case test. It rejects virtual mode switching, settings, editing, OSD, rendering and Configurator. Closing the memory-only controller disarms it. The probe then checks for a closed port and exits. Only link this adapter to the eight-symbol bridge. The [Apple runner](../tests/flight/apple-preview.sh) reuses each SDK's offline Gate B build and the original Gate C comparator. It does not sign an app or test a physical device.
+
 Include `ControllerModule.hpp` for the terminal-capable build. Keep `kiln::ControllerModule bf;` as a non-copyable, non-movable member of the simulation core. Construct it on the calling thread, which must remain alive through release. Keep the profile lock through the final release.
 
 1. Call `bf.acquire()` and check for `BF_OK` before opening a profile. `bf.ready()` is true only on the owner thread while the full interface is usable. Copy `bf.reason()` for host-side load and release errors.
