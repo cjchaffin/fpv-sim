@@ -151,14 +151,27 @@ func calibrated_checks() -> void:
 	calibrate()
 	expect(hold(REST_SAMPLE, 0).ready and send(REST_SAMPLE, HIGH).armed, "arm before loss")
 	now += rx.failsafe_ms + 1
-	expect(not sample_input().armed and rx.tango_range == Vector2i.ZERO, "loss forgets calibration")
-	expect(not hold(0, HIGH).ready and not send(0, HIGH).armed, "held high reconnect")
-	stable(REST_SAMPLE)
+	expect(not sample_input().armed and rx.tango_range == Vector2i.ZERO, "loss deactivates range and disarms")
+	expect(not hold(REST_SAMPLE, HIGH).ready and not send(REST_SAMPLE, HIGH).armed, "held high reconnect")
+	expect(rx.tango_range == Vector2i(2063,31087) and rx.sticks.w == 0., "same Tango gets confirmed range")
+	expect(not send(REST_SAMPLE, 0).ready and not send(REST_SAMPLE, HIGH).armed, "no early rearm")
+	expect(hold(REST_SAMPLE, 0).ready and send(REST_SAMPLE, HIGH).armed, "rearm without recapture")
+	expect(not send(REST_SAMPLE, 0).armed, "disarm after reconnect")
+	now += Joystick.RANGE_GRACE_MS + 1
+	expect(not sample_input().ok and not hold(REST_SAMPLE,0).ready and rx.tango_range.y==0,"long outage forgets endpoints")
 	calibrate()
 	var losses := rx.loss_count
 	rx._ingest(Joystick.parse_packet(frame(REST_SAMPLE, 0, 0), rx.mode), "127.0.0.2", now)
 	expect(rx.loss_count > losses and rx.tango_range == Vector2i.ZERO and rx.sticks.w > .06, "source change")
-	expect(not send(REST_SAMPLE, 0).ok, "switching back interrupts native gate")
+	now += rx.failsafe_ms + 1
+	expect(not sample_input().ok,"sender expires before reselect")
+	calibrate()
+	now += rx.failsafe_ms + 1
+	expect(not sample_input().ok,"interruption before new sender")
+	rx._ingest(Joystick.parse_packet(frame(REST_SAMPLE, 0, 0), rx.mode), "127.0.0.2", now+5)
+	expect(rx.tango_range.y==0 and rx.sticks.w>.06,"new sender never gets cached endpoints")
+	now += rx.failsafe_ms + 10
+	expect(not sample_input().ok,"new sender expires")
 	calibrate()
 	losses = rx.loss_count
 	var crsf := Joystick.encode_crsf_rc_frame([0.,0.,-1.,0.,-1.,-1.,0.,0.])

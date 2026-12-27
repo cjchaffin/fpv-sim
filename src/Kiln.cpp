@@ -17,6 +17,7 @@
 #include "Sound.hpp"
 #include "FlightHistory.hpp"
 #include "flight/PadRest.hpp"
+#include "flight/Turtle.hpp"
 #include "ProfileLock.hpp"
 #ifdef KILN_BF
 #include "ControllerModule.hpp"
@@ -44,6 +45,20 @@ class KilnCore final : public RefCounted {
     kiln::Rotors rotors;
     kiln::FlightHistory history;
     kiln::PadRest rest;
+    kiln::Turtle turtle;
+    double last_contact{};
+    bool turtle_on{},turtle_off{true},turtle_selected{},turtle_cut{};
+    void clear_turtle(){
+        turtle.reset();
+        turtle_on=turtle_selected=turtle_cut=false;
+        turtle_off=true;
+    }
+    bool turtle_ready() const{
+        #ifdef KILN_BF
+        if(bf_active && (brain.armed || brain.failsafe || !fc_message.is_empty()))return false;
+        #endif
+        return !powered && !practice_blocked && kiln::Turtle::eligible(craft,air,last_contact);
+    }
     fpv::radio::Radio radio;
     fpv::radio::Interlock gate;
     flight::Environment air;
@@ -70,6 +85,7 @@ protected:
         KILN_BIND(begin_site); KILN_BIND(probe_site); KILN_BIND(finish_site);
         KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(reset_pad); KILN_BIND(tick); KILN_BIND(telemetry);
         KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(sample_udp); KILN_BIND(interrupt); KILN_BIND(audio);
+        KILN_BIND(turtle_switch);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
         KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
         KILN_BIND(past_pose); KILN_BIND(select_mode); KILN_BIND(reset_practice);
@@ -179,6 +195,7 @@ public:
         rest.reset(true);
     }
     void reset(Vector3 p,double yaw){
+        clear_turtle();last_contact=0;
         rest.reset(false);
         selected_mode=-1;
         gate.reset();craft.reset(si(p),yaw);
@@ -198,6 +215,7 @@ public:
         #endif
     }
     void interrupt(){
+        clear_turtle();
         gate.reset();fraction=0;rotors.reset();
         history.interrupt();
     }
@@ -219,6 +237,7 @@ public:
         else if(action=="cancel")radio.cancel();
         else if(action=="center_cancel")radio.cancelCenterCheck();
         else if(action=="mode_cancel")radio.cancelMode();
+        else if(action=="turtle_cancel")radio.cancelTurtle();
         else if(action=="unbind")radio.clearArm();
         else if(action=="deadband")ok=radio.setDeadband(float(value)*.001f);
         if(!action.is_empty())gate.reset();
@@ -228,6 +247,9 @@ public:
         else if(action=="mode_low")ok=fresh && radio.markModeLow();
         else if(action=="mode_high")ok=fresh && radio.bindMode();
         else if(action=="mode_clear")ok=fresh && radio.clearMode();
+        else if(action=="turtle_low")ok=fresh && radio.markTurtleLow();
+        else if(action=="turtle_high")ok=fresh && radio.bindTurtle();
+        else if(action=="turtle_clear")ok=fresh && radio.clearTurtle();
         else if(action=="calibrate")ok=radio.startCalibration();
         else if(action=="center")ok=radio.startCenterCheck();
         else if(action=="center_tick")ok=radio.advanceCenterCheck();
@@ -253,7 +275,15 @@ public:
         d["bound"]=stick.armBound;d["on"]=stick.armOn;d["safe"]=stick.armSafe;
         d["mode_bound"]=radio.modeBound();d["mode_pending"]=radio.modePending();
         d["mode_mapping"]=text(radio.modeMapping());d["mode_us"]=stick.modeUs;
+        d["turtle_bound"]=radio.turtleBound();d["turtle_pending"]=radio.turtlePending();
+        d["turtle_mapping"]=text(radio.turtleMapping());
+        d["turtle_on"]=stick.turtleOn;d["turtle_safe"]=stick.turtleSafe;
         return d;
+    }
+    // U or Wi-Fi supplies the selector. A mapped USB switch takes priority.
+    void turtle_switch(bool on,bool off){
+        turtle_on=on && !off;
+        turtle_off=off && !on;
     }
     Dictionary sample(double seconds,bool use_radio,Vector4 channels,bool arm_edge){
         fpv::radio::Sticks s{};bool ok=true;
@@ -272,13 +302,32 @@ public:
     }
     Dictionary sample_input(double seconds,const fpv::radio::Sticks& s,bool ok,bool arm_edge){
         const bool empty=craft.state.soc<=0;
-        if(!ok || empty || practice_blocked)gate.reset();
+        if(s.turtleBound)turtle_switch(s.turtleOn,s.turtleSafe);
+        if(!ok || empty || practice_blocked){gate.reset();clear_turtle();}
+        // Latch the drive direction at arm. Never cross from reverse to
+        // forward while armed, even if the selector is moved through MID.
+        const char* block=nullptr;
+        if(!gate.armed()){
+            if(turtle_selected!=turtle_on){
+                gate.reset();
+                history.interrupt();
+                turtle_selected=turtle_on;
+            }
+            if(!turtle_on && !turtle_off)block="Set Turtle switch ON or OFF.";
+            else if(craft.state.reversing)block="Waiting for motors to stop.";
+            else if(turtle_selected && !turtle_ready())block="Turtle needs a settled, inverted quad.";
+            if(block)gate.reset();
+        }
         Dictionary d;
-        d["ok"]=ok;d["armed"]=ok && !empty && !practice_blocked && gate.update(s,seconds,arm_edge);
+        const bool armed=ok && !empty && !practice_blocked && !block && gate.update(s,seconds,arm_edge);
+        if(!armed){turtle.reset();turtle_cut=false;}
+        else if(turtle_selected && (!turtle_on || s.throttle>.05f))turtle_cut=true;
+        d["ok"]=ok;d["armed"]=armed;
+        d["turtle"]=turtle_selected;
         d["ready"]=gate.ready();d["bound"]=s.armBound;d["safe"]=s.armSafe;
         d["mode_us"]=ok?s.modeUs:0;
         d["status"]=practice_blocked?fc_message:!ok?String("Radio lost. Reconnect and rescan."):
-            (empty?String("Battery empty. Press R to reset."):String::utf8(gate.status()));
+            (empty?String("Battery empty. Press R to reset."):String::utf8(block?block:gate.status()));
         d["sticks"]=Vector4(s.roll,s.pitch,s.yaw,s.throttle);
         return d;
     }
@@ -301,10 +350,15 @@ public:
             // The last powered tick can spend the remaining charge. On the next
             // tick disarm upstream of both the delayed input queue and mixer.
             if(s.soc<=0){rc={};gate.reset();}
+            // The virtual FC stays disarmed throughout simulated recovery.
+            // Keep advancing the camera clock with neutral flight commands.
+            if(turtle_selected || s.reversing)rc={};
             if(stationary)rc={};
             else rc=history.command(rc);
             #ifdef KILN_BF
             if(bf_active)firmware_step(rc);
+            if(turtle_selected && bf_active && (brain.armed || brain.failsafe || !fc_message.is_empty()))
+                turtle_cut=true;
             #endif
             powered=rc.armed && s.soc>0;
             if(stationary)continue;
@@ -312,9 +366,13 @@ public:
             const auto before=s.attitude;
             air.heightAboveSurface=site.height(s.position,.65);
             rest.beforeStep(craft,air,arm || rc.armed);
-            craft.step(rc,air,bf_active?&drives:nullptr);
+            if(turtle_selected && gate.armed() && arm && !turtle_cut){
+                turtle.step(craft,air,channels.x,channels.y,last_contact);
+                turtle_cut=turtle.stopped();
+            }else craft.step(rc,air,bf_active?&drives:nullptr);
             if(!bf_active){requested=view(s.targetDps);drives.fill(0);}
             const double contact=site.resolve(craft,start,before);
+            last_contact=contact;
             rest.afterStep(craft,site,contact);
             history.record(s);
             impact=std::max(impact*.988,contact);
@@ -342,6 +400,8 @@ public:
         d["contacts"]=bumps;d["peak"]=peak;d["volts"]=s.voltage;
         d["amps"]=s.current;d["mah"]=s.usedMah;d["soc"]=s.soc;d["ground"]=ground;
         d["hover"]=craft.hoverThrottle();d["armed"]=powered;
+        d["turtle"]=turtle_selected;d["turtle_armed"]=turtle_selected && gate.armed();
+        d["turtle_cut"]=turtle_cut;d["can_turtle"]=turtle_ready();
         d["firmware"]=bf_active;d["status"]=fc_message;
         d["motor_limit"]=bf_active?motor_scale*100.:100.;
         d["modes"]=0;

@@ -1,18 +1,18 @@
 # Kiln FPV
 
-**Kiln FPV · Windows · 1.5.0** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
+**Kiln FPV · Windows · 1.6.0** Fly a five-inch freestyle quad through a derelict factory, a working dock, a sandstone canyon, a city plaza, a neon skyline or a four-kilometre harbour. Dive a tower, loop a crane or build a heavier quad and try the same line. Godot 4.8 renders the six locations. Virtual Betaflight runs on a native fixed-step flight model. Handling and parts data include estimates.
 
 **[Start contributing](docs/Getting-Started.md)** · [Build on Windows](docs/Building.md) · [Design a fly-through with Python](docs/Scenery.md) · [Pilot controls](tools/Flight%20card.txt)
 
 ## Roadmap
 
-**1.5.0 is the current release.** Full details are in the [version roadmap](docs/Roadmap.md).
+**[1.6.0 is the current Windows release](docs/Release-1.6.md).** See the [radio guide](docs/Radio.md) for Tango II calibration and Turtle Mode. The [version roadmap](docs/Roadmap.md) tracks the separate iOS prototype.
 
 | Release | Status | Highlights |
 | --- | --- | --- |
 | **1.5.0** | Shipped | Multi-class open-prop fleet (3″ Micro, 5″ Freestyle, 5″ Racer, 7″ Cruiser) with matched Betaflight profiles · Race Modes and Fly-to-Build Track Creator · Wind and Turbulence · Multiplayer 2.0 Prep · Wireless Wi-Fi UDP joystick input (ELRS 3.4+ and TBS) |
-| **1.5.1** | Pilot testing | Solid gates and race cues, safer course exports, wind on Maps, optional charge hold with voltage sag, aircraft presets and radio switch mapping |
-| **1.6** | Windows preview | Shared flight controller, input and profile interfaces · Tango II Wi-Fi throttle calibration · Apple replay checks |
+| **1.5.1** | Included in 1.6 | Solid gates and race cues, safer course exports, wind on Maps, optional charge hold with voltage sag, aircraft presets and radio switch mapping |
+| **1.6.0** | Shipped on Windows | Turtle Mode with separate arming · Tango II calibration and Wi-Fi recovery · shared flight controller, input and profile interfaces |
 | **2.0** | Planned | Desktop live multiplayer · shared class-based parts catalog · independently scheduled [single-player iOS beta](docs/Roadmap-1.5.md#ios-flight-feasibility) |
 | **2.1** | Planned | Shared feature updates, iOS performance and flight parity |
 | **2.5** | Planned | 65/75 mm ducted whoops and indoor maps |

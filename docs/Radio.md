@@ -1,5 +1,16 @@
 # Five-inch radio input
 
+## Turtle Mode
+
+Use separate Arm and Turtle switches. On Wi-Fi UDP, move an unused switch and find its channel in Radio. Choose that channel in the Turtle row and verify the OFF and ON labels. Select Rev if reversed. On USB, calibrate first, keep Arm off, then use **Record low**, move only the Turtle switch and choose **Bind high**. USB profiles with a Turtle assignment use FPVR3. Keep a backup before trying an older build.
+
+1. Disarm and let the inverted aircraft settle on the ground. Select Turtle using the assigned switch or **U** if unassigned.
+2. Keep throttle low with the other sticks centered for 200 ms. Arm with the arm switch or **F** if unbound. Selecting Turtle alone never powers a motor.
+3. Push full roll or pitch, or use **A/D** or **W/S**. Release after the flip. If one side is obstructed, disarm and try the other direction.
+4. Disarm, turn Turtle off, center and arm again for normal flight. If the selector leaves ON before you disarm, reverse drive stops and you still need to disarm. Turning Turtle on during normal armed flight does not change motor direction.
+
+The simulator drives one motor pair in reverse while its virtual flight controller stays disarmed. Reverse lift is estimated at 55% of forward lift. Releasing the stick cuts drive. Passing upright, raising throttle, losing support or reaching 1.5 seconds after the first stick demand ends the attempt. A lost link interrupts arming. Reconnect with Arm off and repeat the hold. DVR can record the recovery, but the retry input journal needs a new launch.
+
 ## Wi-Fi UDP switch assignments
 
 In **Radio → Wi-Fi UDP**, CH1–4 provide roll, pitch, throttle and yaw. **Arm** and **Flight mode** each accept Auto, Keyboard or a channel from AUX1 / CH5 through AUX12 / CH16. **Rev** reverses the switch. A channel used by one control is skipped when cycling the other. The settings are saved per pilot.
@@ -19,7 +30,13 @@ Select **Radio → Wi-Fi UDP**, port **11000**, with **Auto** or **TBS**. Wait f
 3. At full throttle click **Record high**. Return to the bottom and click **Confirm low**. Hold each stop still. Cancel or leave Radio to discard an incomplete capture.
 4. Verify approximately 0% and 100% through the full travel. **Clear range** restores the nominal scale. Allow a fresh low hold with Arm OFF before arming. Never use a partial stop to compensate for a raised stick.
 
-Only CH3 changes. Calibration requires endpoints in the lower and upper 15% of the nominal range, at least 75% travel and a repeated low within 160 counts. No trim or fixed offset is added. The normal 5% arm limit applies to the resulting throttle. The range stays in memory for this link and clears on loss, a new sender or format, binding changes, receiver restart or game exit. Recheck after a long loading pause. No pilot save fields change.
+Only CH3 changes. Calibration requires endpoints in the lower and upper 15% of the nominal range, at least 75% travel and a repeated low within 160 counts. No trim or fixed offset is added. The normal 5% arm limit applies to the resulting throttle.
+
+Preview 3 remembers confirmed endpoints in memory during a short interruption. A fresh Tango II frame from the same IP within 30 seconds of the last valid packet restores the range. A different sender or format, longer outage, binding change, listener restart or game exit clears it. The address is a hint, not a device identifier. If you change radios at the same address, click **Clear range** and recalibrate. Recheck low before a fresh hold with Arm OFF. Unfinished captures and arm requests never carry over.
+
+### If the Wi-Fi link drops
+
+Open **Radio → Wi-Fi UDP** and read **Last interruption**. The reason stays visible after a quick reconnect. A polling pause means the app did not service input in time. A backlog means it had more queued packets than it could safely drain. No stick packets means Kiln received no usable stick traffic from that sender during the gap. Invalid input includes the rejected channel when available. These observations alone cannot isolate the sender, network or PC as the cause. A switch warning means the assigned channel was missing from a received packet.
 
 ## USB pilot setup
 

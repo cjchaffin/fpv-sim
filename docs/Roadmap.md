@@ -18,15 +18,15 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 | 0.9 | [Local DVR, rewind, saved spots and ghosts](Practice.md) | Compare playback to the recorded flight. Check seeking, time alignment, storage, re-entry and safe control transfer. See the [Windows checks](Practice-Release.md). |
 | 1.0 (released) | A polished, validated Windows simulator | Repeat the acceptance flights, input checks, performance survey and recovery tests on the release package. Report hardware and data limits explicitly. |
 
-**1.5.0 is released.** The current release and the upcoming releases are summarized below. The detailed 1.5–2.5 feature plan is in the [1.5–2.5 roadmap](Roadmap-1.5.md).
+**1.6.0 is the current Windows release.** The detailed 1.5–2.5 feature plan is in the [1.5–2.5 roadmap](Roadmap-1.5.md).
 
-## Upcoming releases
+## Release status
 
 | Release | Status | Focus |
 | --- | --- | --- |
 | [1.5.0](#150--shipped) | Shipped | Fleet, race modes, wind, multiplayer prep and Wi-Fi UDP input |
-| [1.5.1](#151--pilot-testing) | Pilot testing | Flight, race and UX polish |
-| [1.6](#16--windows-preview) | Windows preview | Shared platform interfaces, Tango II calibration and Apple replay checks |
+| [1.5.1](#151--included-in-16) | Included in 1.6 | Flight, race and UX polish |
+| [1.6.0](#160--windows-release) | Shipped | Turtle Mode, Tango II calibration and recovery, shared flight interfaces |
 | [2.0](#20--planned) | Planned | Desktop multiplayer, shared parts catalog and separate single-player iOS beta |
 | [2.1](#21--planned) | Planned | Shared updates, mobile performance and flight parity |
 | [2.5](#25--planned) | Planned | Whoops and indoor flight |
@@ -40,7 +40,7 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 - **Multiplayer 2.0 Prep:** N-drone remote renderer, network-ready snapshot schema, and Ghost/Course/Tune pack export and import.
 - **Wireless Wi-Fi UDP Joystick Input:** ELRS 3.4+ and TBS Tango 2 / Crossfire / Tracer, with automatic discovery.
 
-### 1.5.1 · Pilot testing
+### 1.5.1 · Included in 1.6
 
 [Five-minute pilot check and profile compatibility](Release-1.5.1.md)
 
@@ -51,9 +51,9 @@ The [six original stages](../outputs/Build-Plan.md) reached a complete Windows r
 - **Workbench & Radio Setup:** A unified Workbench Aircraft and Presets menu, Betaflight-style Radio Setup AUX switch mapping, and a class-by-class build and connector realism pass.
 - Stock course exports have separate identities. Repeated exports preserve edits and reopening a saved course restores its page.
 
-### 1.6 · Windows preview
+### 1.6.0 · Windows release
 
-The [Windows preview](Release-1.6.md) separates controller loading, receiver selection and profile validation from Windows services. Preview 2 adds Tango II Wi-Fi throttle calibration. The original closed-loop K5 harness matched the frozen Windows traces on macOS ARM64 and the iOS Simulator. The new controller session still needs Apple validation. Signed device replay and an internal single-aircraft [iOS prototype](Roadmap-1.5.md#ios-flight-feasibility) remain separate milestones.
+The [Windows release](Release-1.6.md) adds Turtle Mode, Tango II throttle calibration and reliable handling of packets that arrive at the end of a poll. Controller loading, receiver selection and profile validation have separate platform interfaces. The next [iOS prototype](Roadmap-1.5.md#ios-flight-feasibility) milestone is a playable K5 in the Simulator with touch controls and safe pause and resume. Signed device replay and sustained performance checks follow separately.
 
 The [community 3D flight tracer](https://github.com/cjchaffin/fpv-sim/issues/4) can join the next suitable build after review. Its timing is independent of 1.6.
 

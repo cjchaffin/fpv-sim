@@ -692,6 +692,31 @@ void centerInterruptions() {
 }
 
 void gates() {
+    // A fresh 100 Hz packet arrives once per five 500 Hz game polls.
+    // Only full intervals between confirmed centered samples count.
+    for (int polls : {2,5,10}) {
+        Interlock link;
+        Sticks packet;
+        packet.armBound = true;
+        packet.timestamp = 1;
+        const double dt = .010 / polls;
+        for (int i = 0; i <= 20 * polls; ++i) {
+            if (i && i % polls == 0) packet.timestamp += .010;
+            REQUIRE(!link.update(packet, dt, false));
+            REQUIRE(link.ready() == (i == 20 * polls));
+        }
+        packet.armSafe = false;
+        packet.armOn = true;
+        REQUIRE(!link.update(packet, dt, false)); // stale switch edge
+        packet.timestamp += .010;
+        REQUIRE(!link.update(packet, dt, false)); // held high
+        packet.armOn = false;
+        packet.armSafe = true;
+        for (int i = 0; i < 20 * polls; ++i)
+            REQUIRE(!link.update(packet, dt, false) && !link.ready());
+        packet.timestamp += .210;
+        REQUIRE(!link.update(packet, dt, false) && !link.ready());
+    }
     int cases = 0;
     for (int hz : {20, 24, 30, 60, 90, 120, 144, 180, 240, 500, 1000})
     for (bool useSwitch : {false, true}) for (bool stamped : {false, true}) {

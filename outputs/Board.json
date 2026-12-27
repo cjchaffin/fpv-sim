@@ -1,6 +1,6 @@
 {
-  "checkpoint": "2026-12-26 17:10 UTC · 1.0.0 · Release installed and checked",
-  "as_of": "26 Dec 2026  •  17:10 UTC",
+  "checkpoint": "2026-12-27 04:09 UTC · 1.6.0 · Windows release",
+  "as_of": "27 Dec 2026  •  04:09 UTC",
   "paths": {
     "Release": ["tools/build.py","game/BuildInfo.gd","tools/export.cfg","tools/release.py","tools/Flight card.txt","tools/bootstrap.py","docs/Building.md","tests/PackageAudit.py","docs/Provenance.md","CONTRIBUTING.md","docs/Getting-Started.md","tests/BootstrapTests.py","docs/RuntimeCheck.md","docs/Known-Issues.md","outputs/Dashboard.pyw","tests/test_dashboard_play.py","tests/test_dashboard_versions.py","docs/Roadmap.md"],
     "Flight": ["src/flight/","tests/flight/","game/aircraft/","game/catalog/","game/Workshop.gd","docs/Flight.md","game/lines/","game/Map.gd","game/FlightDemo.gd","src/Sound.hpp","tests/audio/","tests/AudioTests.cpp","docs/Trace-Comparison.md","docs/Route-Contacts.md","docs/Aircraft-Match.md","docs/Aircraft-Matching.md","docs/Flight-Modes.md","docs/Matched-Flights.md","docs/EstuaryCircuit.md","docs/EstuarySprint.md","docs/EstuaryReach.md","docs/HarbourRun.md","tests/site/harbour_run.py","tests/flight/endurance.py","tests/flight/Endurance.cpp","docs/Endurance.md","docs/SoundCrossing.md"],
@@ -146,6 +146,35 @@
         ["Delivered","Repeat the pilot, handling and radio acceptance checks"],
         ["Delivered","Audit performance, content, usability and save recovery"],
         ["Delivered","Verify the final package and document remaining limits"]
+      ]
+    },
+    {
+      "version": "1.5",
+      "title": "Fleet, racing and wind",
+      "state": "Delivered",
+      "summary": "Four open-prop aircraft, race courses, wind and Wi-Fi joystick input.",
+      "checks": [["Delivered","Fleet selection, race gates, track building and flight settings"]]
+    },
+    {
+      "version": "1.6",
+      "title": "Turtle Mode and radio recovery",
+      "state": "Delivered",
+      "summary": "Windows 1.6.0 carries forward Preview 5 with separate Turtle and Arm switches.",
+      "checks": [
+        ["Delivered","Tango II throttle calibration, wireless recovery and switch assignments"],
+        ["Delivered","Turtle Mode with explicit arm, recovery cutoff and disarm"],
+        ["Delivered","Shared controller, receiver and profile interfaces"]
+      ]
+    },
+    {
+      "version": "iOS prototype",
+      "title": "K5 flight in the Simulator",
+      "state": "Active",
+      "summary": "Verify the shared controller and fly one rendered aircraft with touch controls.",
+      "checks": [
+        ["Active","Simulator build, launch and controller parity"],
+        ["Next","Touch takeoff, steering, disarm, reset and safe pause and resume"],
+        ["Next","Signed device replay and sustained performance"]
       ]
     }
   ],
