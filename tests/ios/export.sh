@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+root=$PWD
+cd "$1"
+mkdir project out
+cp "$root"/tests/ios/app/* project/
+url=https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable
+fetch(){
+    curl -fsSL --retry 3 "$url$1" -o "$2"
+    echo "$3  $2" | shasum -a 256 -c -
+}
+fetch _macos.arm64.zip editor.zip dfeed8673bc0795672fd895cec7ec0b0a7fe11185b1bff75cfe9883af6f1868a
+unzip -q editor.zip
+editor="$PWD/Godot.app/Contents/MacOS/Godot"
+touch _sc_
+"$editor" --headless --path project --import
+fetch _export_templates.tpz templates.zip b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78
+unzip -Z1 templates.zip | grep -Ei 'ios|apple'
+mkdir -p editor_data/export_templates/4.8.stable
+unzip -jo templates.zip 'templates/*ios*.zip' -d editor_data/export_templates/4.8.stable
+"$editor" --headless --path project --export-release iOS "$PWD/out/Kiln.ipa"
+cd out
+xcodebuild -project Kiln.xcodeproj -target Kiln -configuration Release -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/bin" > build.log 2>&1 || {
+    tail -50 build.log
+    exit 1
+}
+ls bin/Kiln.app
