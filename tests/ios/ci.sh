@@ -15,7 +15,8 @@ case "$sdk" in
     triple=arm64-apple-macos13
     deploy=13.0
     platform=MACOS
-    run() { "$@"; }
+    # Start each native probe with only its standard streams, like the timing runs.
+    run() { python3 -c 'import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:], close_fds=True))' "$@"; }
     set -- ;;
   iphonesimulator)
     triple=arm64-apple-ios17.0-simulator
@@ -45,6 +46,13 @@ cxx() { xcrun --sdk "$sdk" clang++ "${flags[@]}" -std=c++20 "$@"; }
 echo "::group::Gate A input fixture"
 python3 -B "$src/vectors.py" inputs "$stage/inputs.bin"
 cc "$src/probe.c" -o "$stage/fixture"
+if [ "$sdk" = macosx ]; then
+    # The hosted shell may have an unlimited soft open-file limit.
+    echo "Original soft file limit: $(ulimit -Sn)"
+    if [ "$(ulimit -Sn)" = unlimited ] || [ "$(ulimit -Sn)" -gt 1024 ]; then
+        ulimit -Sn 1024
+    fi
+fi
 run "$stage/fixture" inputs "$stage/inputs.bin" -
 summary "ABI 1 and 2,000 frozen inputs passed. Output fixture pending Gate B."
 echo "::endgroup::"

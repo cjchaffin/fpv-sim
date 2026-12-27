@@ -15,10 +15,11 @@ int replay(const char *bundle_input, const char *sandbox_output) {
             for (int t = 0; t < 2000; ++t) {
                 bf_input i;
                 bf_output o = {0};
-                if (fread(&i, sizeof i, 1, in) != 1 || bf_step(&i, &o) ||
-                    o.clients || o.failsafe || !check_transport(t) ||
-                    fwrite(&o, sizeof o, 1, out) != 1)
-                    goto finish;
+                if (fread(&i, sizeof i, 1, in) != 1) { result = 5; goto finish; }
+                if (bf_step(&i, &o)) { result = 6; goto finish; }
+                if (o.clients || o.failsafe) { result = 7; goto finish; }
+                if (!check_transport(t)) { result = 8; goto finish; }
+                if (fwrite(&o, sizeof o, 1, out) != 1) { result = 9; goto finish; }
             }
             if (fgetc(in) == EOF && !ferror(in) && !bf_port()) result = 0;
         }
