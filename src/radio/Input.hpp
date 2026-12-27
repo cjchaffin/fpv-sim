@@ -740,7 +740,12 @@ public:
                 }
                 dt = 0;
             } else {
-                dt = (std::min)(dt, s.timestamp - lastTime_);
+                // Several render frames can share a single wireless packet.
+                // Count the intervening time only on a new, centered sample
+                // during an existing hold. Never outrun either clock. The
+                // usual per-sample cap and all switch vetoes still apply.
+                const double elapsed = dt + (centered_ > 0 ? stale_ : 0.);
+                dt = (std::min)(elapsed, s.timestamp - lastTime_);
                 stale_ = 0;
             }
         }
