@@ -44,10 +44,23 @@ bash tests/ios/demo.sh "$sim"
 ```
 
 - **E** builds independent ARM64 libraries and GDExtensions. The device job ends at an unsigned native library. The Simulator app embeds an ad hoc signed framework. The placeholder team string satisfies the project generator only. Xcode signing is disabled.
-- **F** uses a flat launch surface and visual gates without collision geometry. The FPV camera follows K5 attitude with a 12 degree uptilt. The mobile renderer uses simple meshes. The engine accumulates elapsed microseconds and runs one Betaflight step and one flight step per millisecond in batches on the main thread. It cannot guarantee real-time scheduling. Interactive gaps over 100 ms while armed interrupt the flight.
+- **F** uses a flat launch surface and visual gates without collision geometry. The FPV camera follows K5 attitude with a 12 degree uptilt. The project specifies the mobile renderer. Simulator export selects GL Compatibility because [Godot 4.8 disables Metal and Vulkan for Simulator](https://github.com/godotengine/godot/blob/6b1d9928daae3867beddb1110a99468b4b09cf34/platform/ios/detect.py). The meshes use basic materials. The [official 4.8 template issue](https://github.com/godotengine/godot/issues/126450) can leave the Simulator library without ARM64 code. The export checks for ARM64 main and builds only the replacement Simulator engine from the exact Godot release commit when needed. The engine accumulates elapsed microseconds and runs one Betaflight step and one flight step per millisecond in batches on the main thread. It cannot guarantee real-time scheduling. Interactive gaps over 100 ms while armed interrupt the flight.
 - **G** starts paused. Tap Fly, wait for 300 idle ticks and tap Arm with both sticks released. Left controls yaw and throttle, right controls roll and pitch. Start throttle at the bottom of the left circle. Releasing it cuts throttle. Cancel, reset, pause and loss of focus clear both fingers and disarm. Disarm and pause also return the K5 to the pad. Resume requires a fresh arm action. Use Reset after a crash.
 - **H** uses only synthetic loopback traffic in the separate input suite. It exercises ELRS and TBS, nominal and calibrated Tango ranges, stale packets, sender changes, link loss and held-high reconnect. The practice app itself accepts touch only.
 - **I** uses the Simulator app sandbox. Only the launch counter persists. The automation checks a real armed climb above one metre, backgrounds through Settings, checks safe resume and terminates and relaunches to verify the counter. The scripted flight freezes the view at 1.6 s and resets the controller. The second launch leaves the app at the manual menu. Inspect the screenshot and JSON in `$sim/evidence`. Batch times are measured in microseconds and exclude rendering. No flight state or pilot profile is restored.
+
+### Local launch after the demo
+
+The ad hoc Simulator bundle stays at `$sim/out/bin/Kiln.app` on the building Mac. Only JSON and screenshots are eligible for CI upload. Use the same disposable Simulator and a clean shell without injected demo flags. The second launch exercises the scene through synthetic touch events before returning to the menu.
+
+```sh
+udid=$(cat "$sim/udid")
+open -a Simulator --args -CurrentDeviceUDID "$udid"
+xcrun simctl terminate "$udid" org.kiln.practice
+env -u SIMCTL_CHILD_KILN_DEMO -u SIMCTL_CHILD_KILN_CHECK xcrun simctl launch "$udid" org.kiln.practice
+```
+
+Tap Fly, wait half a second with both sticks released, then tap Arm. Start at the **bottom** of the left circle and slide up gradually. Touching its center gives half throttle. Release to cut throttle. Tap Disarm or Reset to return to the pad. After leaving the app, verify that it stays paused and requires an explicit arm.
 
 ## Distribution review
 
