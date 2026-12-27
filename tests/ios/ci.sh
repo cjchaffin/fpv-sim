@@ -126,3 +126,17 @@ for id in 0 1 2; do
 done
 summary "Runtime transport passed. No IPv4 or IPv6 sockets at ticks 0, 1000 and 1850 in open and closed loop."
 echo "::endgroup::"
+
+echo "::group::Gate D shared static session"
+link_probe "$stage/session" -I"$PWD" -I"$PWD/firmware" -DBF_STATIC -DKILN_FLIGHT_ONLY \
+    -DKILN_APPLE_TRANSPORT tests/flight/{ClosedLoop,FlightOnly}.cpp
+for id in 0 1 2; do
+    for n in 1 2; do
+        run "$stage/session" "$id" "$stage/session-case$id-$n.bin"
+        python3 -B "$src/vectors.py" "$id" "$stage/session-case$id-$n.bin"
+    done
+    cmp "$stage/session-case$id-1.bin" "$stage/session-case$id-2.bin"
+    summary "Gate D case $id passed. Two 3,000-tick runs matched Windows exactly."
+done
+summary "Runtime transport passed. No IPv4 or IPv6 sockets at ticks 0, 1000 and 1850 in open and closed loop."
+echo "::endgroup::"

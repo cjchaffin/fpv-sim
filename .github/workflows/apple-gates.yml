@@ -1,12 +1,13 @@
 name: Apple parity gates
 on:
   push:
-    branches: [ci/apple-gates, main]
+    branches: [ci/apple-gates, ios/k5-simulator, main]
     paths:
       - '.github/workflows/apple-gates.yml'
       - 'tests/ios/**'
       - 'firmware/**'
-      - 'src/flight/Flight.hpp'
+      - 'src/**'
+      - 'tests/flight/**'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,7 @@ permissions:
 
 jobs:
   parity:
-    name: Gates A-C / ${{ matrix.sdk }}
+    name: Gates A-D / ${{ matrix.sdk }}
     runs-on: macos-26
     timeout-minutes: 30
     strategy:

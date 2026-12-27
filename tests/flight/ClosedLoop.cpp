@@ -8,6 +8,9 @@ using Host = kiln::StaticControllerModule;
 #include "src/ControllerModule.hpp"
 using Host = kiln::ControllerModule;
 #endif
+#ifdef KILN_APPLE_TRANSPORT
+#include "tests/ios/network.h"
+#endif
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -90,6 +93,9 @@ int main(int argc,char** argv) {
         in.amps=float(s.current); in.mah=float(s.usedMah); in.cells=m.config.cells;
         require(host.bf_step(&in,&out)==BF_OK,t,"firmware");
         require(!out.clients && !out.failsafe && !(out.modes&3) && !host.bf_port(),t,"status");
+#ifdef KILN_APPLE_TRANSPORT
+        require(check_transport(t),t,"transport");
+#endif
         if(out.armed){if(first<0)first=t; last=t;}
         if(t>=500 && t<2800) require(out.armed,t,"disarmed during flight");
         Controls drive=rc; drive.armed=rc.armed && out.armed && !out.failsafe;
