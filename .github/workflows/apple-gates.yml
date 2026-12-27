@@ -28,6 +28,14 @@ jobs:
           persist-credentials: false
       - name: Build and replay on ARM64
         run: bash tests/ios/ci.sh "${{ matrix.sdk }}"
+  device:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: bash tests/ios/native.sh iphoneos "$(mktemp -d)"
   app:
     runs-on: macos-26
     timeout-minutes: 30
@@ -35,4 +43,5 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - run: bash tests/ios/export.sh "$(mktemp -d)"
+      - run: bash tests/ios/native.sh iphonesimulator "$RUNNER_TEMP"
+      - run: bash tests/ios/export.sh "$RUNNER_TEMP"

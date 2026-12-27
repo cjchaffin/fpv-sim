@@ -34,7 +34,7 @@ def fetch(folder, url, pin):
     print(folder.name, pin, flush=True)
 
 
-if sdk not in ("macosx", "iphonesimulator") or root in (stage, *stage.parents):
+if sdk not in ("macosx", "iphonesimulator", "iphoneos") or root in (stage, *stage.parents):
     raise SystemExit("Use a separate stage and supported SDK")
 dest = stage / (sdk + "-src")
 fetch(dest, "https://github.com/hammerill/libfpv.git", modules.pop("."))

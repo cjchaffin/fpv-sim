@@ -34,6 +34,12 @@ print(max(choices)[1])')
     xcrun simctl list devices booted
     run() { xcrun simctl spawn "$udid" "$@"; }
     set -- -DCMAKE_SYSTEM_NAME=iOS ;;
+  iphoneos)
+    triple=arm64-apple-ios17.0
+    deploy=17.0
+    platform=IOS
+    test -n "${APP_STAGE:-}"
+    set -- -DCMAKE_SYSTEM_NAME=iOS ;;
   *) exit 2 ;;
 esac
 
@@ -43,6 +49,7 @@ flags=(-isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" -target "$triple"
 cc() { xcrun --sdk "$sdk" clang "${flags[@]}" -std=c11 "$@"; }
 cxx() { xcrun --sdk "$sdk" clang++ "${flags[@]}" -std=c++20 "$@"; }
 
+if [[ -z "${APP_STAGE:-}" ]]; then
 echo "::group::Gate A input fixture"
 python3 -B "$src/vectors.py" inputs "$stage/inputs.bin"
 cc "$src/probe.c" -o "$stage/fixture"
@@ -57,6 +64,7 @@ run "$stage/fixture" inputs "$stage/inputs.bin" -
 summary "ABI 1 and 2,000 frozen inputs passed. Output fixture pending Gate B."
 echo "::endgroup::"
 
+fi
 echo "::group::Build pinned firmware"
 export GIT_COMMITTER_NAME="Kiln CI" GIT_COMMITTER_EMAIL="github-actions[bot]@users.noreply.github.com"
 python3 -B "$src/stage_core.py" "$stage" "$sdk"
@@ -78,6 +86,11 @@ cxx -DFMT_HEADER_ONLY=1 -I"$fpv/include" -I"$fpv/src/server" -I"$fpv/src/shared"
   -I"$fpv/src/client" -I"$fpv/third_party/SimITL/src" -I"$fpv/third_party/SimITL/lib" \
   -I"$fpv/third_party/fmt/include" -c "$stage/apple_bridge.cpp" -o "$stage/bridge.o"
 echo "::endgroup::"
+
+if [[ -n "${APP_STAGE:-}" ]]; then
+    source "$src/extension.sh"
+    exit 0
+fi
 
 link_probe() {
     local probe=$1
