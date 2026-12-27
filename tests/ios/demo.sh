@@ -1,22 +1,14 @@
 #!/bin/bash
 set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
 cd "$1"
 udid=$(cat udid)
 xcrun simctl bootstatus "$udid" -b
 app="$PWD/out/bin/Kiln.app"
 id=org.kiln.practice
-fw="$app/Frameworks/Pilot.framework"
-mkdir -p "$fw" evidence
-cp iphonesimulator "$fw/Pilot"
-cat > "$fw/Info.plist" <<'PLIST'
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>org.kiln.practice.pilot</string>
-<key>CFBundleExecutable</key><string>Pilot</string>
-<key>CFBundlePackageType</key><string>FMWK</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-</dict></plist>
-PLIST
+mkdir -p evidence
+sdk=iphonesimulator
+source "$src/embed.sh"
 # Local Simulator ad hoc signatures only. No identity, provisioning or device.
 codesign --force --sign - "$fw"
 codesign --force --sign - "$app"

@@ -1,5 +1,5 @@
 # Sourced in the exported Xcode directory. Never substitute an iphoneos slice.
-engine=$(find . -path '*simulator/libgodot.a' -print -quit)
+engine=$(find . -path '*simulator/libgodot.a' -print)
 test -f "$engine"
 inspect(){
     file "$1"

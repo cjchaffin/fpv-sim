@@ -199,7 +199,12 @@ func draw_hud():
 	for i in 3:
 		var b: Rect2 = sticks.buttons[i]
 		hud.draw_rect(b.grow(-3),Color("122735dd"))
-		var title = ["DISARM" if sticks.armed else "ARM","RESET","FLY" if sticks.paused else "PAUSE"][i]
+		var arm_title := "WAIT"
+		if sticks.armed:
+			arm_title = "DISARM"
+		elif sticks.ready and not sticks.paused:
+			arm_title = "ARM" if sticks.axes.length() < .03 else "CENTER"
+		var title = [arm_title,"RESET","FLY" if sticks.paused else "PAUSE"][i]
 		hud.draw_string(font,Vector2(b.position.x,b.get_center().y+fs*.32),title,HORIZONTAL_ALIGNMENT_CENTER,b.size.x,fs)
 	hud.draw_string(font,Vector2(0,sticks.bounds.end.y-fs),status,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
 	hud.draw_line(c-Vector2(12,0),c+Vector2(12,0),Color.WHITE,2)

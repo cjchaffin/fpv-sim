@@ -37,8 +37,12 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - run: bash tests/ios/native.sh iphoneos "$(mktemp -d)"
+      - run: bash tests/ios/native.sh iphoneos "$RUNNER_TEMP"
+      - run: bash tests/ios/export.sh "$RUNNER_TEMP" iphoneos
   app:
+    # The same Simulator engine is already queued on this topic. Keep parity
+    # and device checks mandatory, and always run the app on main and dispatch.
+    if: github.ref != 'refs/heads/ios/k5-simulator' || github.event_name != 'push' || !contains(github.event.head_commit.message, '[device-packaging]')
     runs-on: macos-26
     timeout-minutes: 100
     steps:

@@ -38,12 +38,13 @@ Run in an isolated macOS account with a disposable iPhone Simulator, Xcode, SCon
 device=$(mktemp -d)
 sim=$(mktemp -d)
 bash tests/ios/native.sh iphoneos "$device"
+bash tests/ios/export.sh "$device" iphoneos
 bash tests/ios/native.sh iphonesimulator "$sim"
 bash tests/ios/export.sh "$sim"
 bash tests/ios/demo.sh "$sim"
 ```
 
-- **E** builds independent ARM64 libraries and GDExtensions. The device job ends at an unsigned native library. The Simulator app embeds an ad hoc signed framework. The placeholder team string satisfies the project generator only. Xcode signing is disabled.
+- **E** builds independent ARM64 libraries and GDExtensions. The device job embeds its native library in the unsigned mobile-renderer app, verifies the app and framework are ARM64 iOS Mach-O files, checks that neither has a signature command, and checks the game pack. The Simulator app embeds an ad hoc signed framework. The placeholder team string satisfies the project generator only. Xcode signing is disabled.
 - **F** uses a flat launch surface and visual gates without collision geometry. The FPV camera follows K5 attitude with a 12 degree uptilt. The project specifies the mobile renderer. Simulator export selects GL Compatibility because [Godot 4.8 disables Metal and Vulkan for Simulator](https://github.com/godotengine/godot/blob/6b1d9928daae3867beddb1110a99468b4b09cf34/platform/ios/detect.py). The meshes use basic materials. The [official 4.8 template issue](https://github.com/godotengine/godot/issues/126450) can leave the Simulator library without ARM64 code. The export checks for ARM64 main and builds only the replacement Simulator engine from the exact Godot release commit when needed. The engine accumulates elapsed microseconds and runs one Betaflight step and one flight step per millisecond in batches on the main thread. It cannot guarantee real-time scheduling. Interactive gaps over 100 ms while armed interrupt the flight.
 - **G** starts paused. Tap Fly, wait for 300 idle ticks and tap Arm with both sticks released. Left controls yaw and throttle, right controls roll and pitch. Start throttle at the bottom of the left circle. Releasing it cuts throttle. Cancel, reset, pause and loss of focus clear both fingers and disarm. Disarm and pause also return the K5 to the pad. Resume requires a fresh arm action. Use Reset after a crash.
 - **H** uses only synthetic loopback traffic in the separate input suite. It exercises ELRS and TBS, nominal and calibrated Tango ranges, stale packets, sender changes, link loss and held-high reconnect. The practice app itself accepts touch only.
@@ -61,6 +62,12 @@ env -u SIMCTL_CHILD_KILN_DEMO -u SIMCTL_CHILD_KILN_CHECK xcrun simctl launch "$u
 ```
 
 Tap Fly, wait half a second with both sticks released, then tap Arm. Start at the **bottom** of the left circle and slide up gradually. Touching its center gives half throttle. Release to cut throttle. Tap Disarm or Reset to return to the pad. After leaving the app, verify that it stays paused and requires an explicit arm.
+
+### Local-only iPhone handoff
+
+Keep `$device/out/Kiln.xcodeproj`, `$device/out/bin/Kiln.app` and `$device/iphoneos` together on a private build Mac. The Mach-O target must be IOS for both executables. The Simulator app is incompatible. The generated project uses a placeholder team. The post-build step in `embed.sh` adds Pilot to the assembled app, so a fresh Xcode build alone does not preserve it.
+
+An unsigned build cannot be installed on an iPhone as delivered. For a separately approved development build the signing owner must choose their own development team, app identifier and provisioning in a private workspace, include the matching Pilot framework with Embed & Sign, and verify the nested signature, app signature and entitlements. Keep identifiers, profiles, keys, device data and the signed app out of source control and public Actions. No credentials are read by these scripts. No device install, store upload or distribution is authorized by the test plan.
 
 ## Distribution review
 
