@@ -80,4 +80,4 @@ for token in ("__wrap_", "fs::", "DWORD", "GetCurrentThreadId", "renderer", "win
 write("apple_bridge.cpp", bridge)
 cm = (fw / "BfTargets.cmake").read_text(encoding="utf8")
 write("patches.cmake", cut(cm, "  function(sim_replace_source", "  # libfpv's optional"))
-print("Staged bridge, and firmware patches", out)
+print("Staged bridge and firmware patches", out)

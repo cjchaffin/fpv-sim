@@ -1,6 +1,7 @@
 /* Compile as C11 with the ported ABI header. Run on one simulation thread. */
 #include "../../firmware/bf_flight.h"
 #include <stdio.h>
+#include "network.h"
 _Static_assert(sizeof(bf_input) == 120 && sizeof(bf_output) == 68, "ABI layout");
 
 int replay(const char *bundle_input, const char *sandbox_output) {
@@ -15,7 +16,8 @@ int replay(const char *bundle_input, const char *sandbox_output) {
                 bf_input i;
                 bf_output o = {0};
                 if (fread(&i, sizeof i, 1, in) != 1 || bf_step(&i, &o) ||
-                    o.clients || o.failsafe || fwrite(&o, sizeof o, 1, out) != 1)
+                    o.clients || o.failsafe || !check_transport(t) ||
+                    fwrite(&o, sizeof o, 1, out) != 1)
                     goto finish;
             }
             if (fgetc(in) == EOF && !ferror(in) && !bf_port()) result = 0;

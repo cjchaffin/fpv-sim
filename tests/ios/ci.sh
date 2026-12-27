@@ -65,7 +65,7 @@ cmake --build "$stage/core" --target kiln_archive --parallel 3 > "$stage/build.l
 lib="$stage/$sdk-core.a"
 test -s "$lib"
 cc -DKILN_CORE -c "$src/probe.c" -o "$stage/probe.o"
-cc -c "$stage/replay.c" -o "$stage/replay.o"
+cc -I"$src" -c "$stage/replay.c" -o "$stage/replay.o"
 cxx -DFMT_HEADER_ONLY=1 -I"$fpv/include" -I"$fpv/src/server" -I"$fpv/src/shared" \
   -I"$fpv/src/client" -I"$fpv/third_party/SimITL/src" -I"$fpv/third_party/SimITL/lib" \
   -I"$fpv/third_party/fmt/include" -c "$stage/apple_bridge.cpp" -o "$stage/bridge.o"
@@ -99,6 +99,11 @@ summary "Gate B passed. Two 2,000-tick Betaflight runs matched Windows exactly."
 # Use only a digest-verified copy of the Windows output for the firmware-free fixture.
 run "$stage/fixture" fixture "$stage/inputs.bin" "$stage/open-1.bin"
 summary "Gate A passed. All 2,000 input and output records verified."
+if [ "$sdk" = iphonesimulator ]; then
+    python3 -B "$src/timing.py" "$stage" "$udid"
+else
+    python3 -B "$src/timing.py" "$stage"
+fi
 echo "::endgroup::"
 
 echo "::group::Gate C closed loop"
@@ -111,4 +116,5 @@ for id in 0 1 2; do
     cmp "$stage/case$id-1.bin" "$stage/case$id-2.bin"
     summary "Gate C case $id passed. Two 3,000-tick runs matched Windows exactly."
 done
+summary "Runtime transport passed. No IPv4 or IPv6 sockets at ticks 0, 1000 and 1850 in open and closed loop."
 echo "::endgroup::"

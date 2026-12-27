@@ -2,6 +2,7 @@
 // Read no reference data. One firmware step and one external-motor step per ms.
 #include "src/flight/Flight.hpp"
 #include "bf_flight.h"
+#include "network.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -73,6 +74,7 @@ int main(int argc,char** argv) {
         in.amps=float(s.current); in.mah=float(s.usedMah); in.cells=m.config.cells;
         require(bf_step(&in,&out)==BF_OK,t,"firmware");
         require(!out.clients && !out.failsafe && !(out.modes&3) && !bf_port(),t,"status");
+        require(check_transport(t),t,"internet socket or descriptor inspection error");
         if(out.armed){if(first<0)first=t; last=t;}
         if(t>=500 && t<2800) require(out.armed,t,"disarmed during flight");
         Controls drive=rc; drive.armed=rc.armed && out.armed && !out.failsafe;
