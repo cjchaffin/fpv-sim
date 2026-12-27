@@ -149,6 +149,7 @@ struct State {
     Motors duty{}, motorC{25,25,25,25};
     Vec3 integral{}, previousRates{}, filteredSlope{};
     double polarization{}, yawDemand{};
+    bool reversing{};                          // sim recovery only, includes rotor rundown
 };
 
 class Model {
@@ -251,9 +252,29 @@ public:
     // An external command is the final normalized ESC duty including armed idle.
     // Host must set armed false on failsafe. Host owns all contact and reset decisions.
     void step(Controls in, const Environment& env = {}, const Motors* externalMotors = nullptr) {
+        integrate(in, env, externalMotors, false);
+    }
+
+    // Simulation-only reverse drive. Never route these commands through a flight controller.
+    void stepReverse(const Environment& env, const Motors& reverse) {
+        Controls demand{};
+        demand.armed = true;
+        integrate(demand, env, &reverse, true);
+    }
+
+private:
+    void integrate(Controls in, const Environment& env, const Motors* externalMotors, bool reverse) {
         State& s = state;
         const Config& c = config;
         const Prop p(c);
+        // Cut the command immediately, then brake residual reverse rotation
+        // through the existing current limits before allowing forward drive.
+        if (reverse) s.reversing = true;
+        else if (s.reversing) {
+            in.armed = false;
+            s.duty.fill(0);
+            if (*std::max_element(s.rpm.begin(),s.rpm.end()) < 1) s.reversing = false;
+        }
         const bool powered = in.armed && s.soc > 0;
         s.saturated = false;
         if (!powered || externalMotors) {
@@ -270,7 +291,7 @@ public:
         }
         const Vec3 air = s.attitude.inverseRotate(s.velocity - windAtTick(env));
         updateWake(env, p, air);
-        updateBus(powered);
+        updateBus(powered || (s.reversing && s.soc > 0));
 
         Vec3 force{}, torque{};
         const double airspeed = air.length();
@@ -283,8 +304,9 @@ public:
             const Vec3 arm = motorLocation(i) - c.cg;
             const Vec3 inflow = air + s.omega.cross(arm);
             const double n0 = s.rpm[i] / 60.0;
-            const double advance = bounded(inflow.y /
-                (n0*(inflow.y > 0 ? p.axialLength : p.diameter) + 1.0), -0.55, 1.1);
+            const double axial = s.reversing ? -inflow.y : inflow.y;
+            const double advance = bounded(axial /
+                (n0*(axial > 0 ? p.axialLength : p.diameter) + 1.0), -0.55, 1.1);
             const double load = p.load(n0)*(1 - 0.46*advance) + friction(n0);
             const double drive = p.ktMotor*s.phaseA[i];
             const double n1 = (std::max)(0.0, n0 + dt*(drive - load)/(2*pi*c.rotorInertia));
@@ -295,7 +317,9 @@ public:
                 (86.0 + i*13.0)*dt*static_cast<double>(s.tick) + i*2.23)) : 1;
             s.thrustN[i] = p.kT*n*n*lift*disturbed*s.groundGain;
             const double h = -p.lateral*n;
-            const Vec3 rotorForce{h*inflow.x, s.thrustN[i], h*inflow.z};
+            // Backwards props have reduced lift. Estimate only, unmeasured.
+            if (s.reversing) s.thrustN[i] *= 0.55;
+            const Vec3 rotorForce{h*inflow.x, s.reversing ? -s.thrustN[i] : s.thrustN[i], h*inflow.z};
             force += rotorForce;
             torque += arm.cross(rotorForce);
             // Stator reaction includes rotor acceleration and prop loading, exactly once.
@@ -329,6 +353,7 @@ public:
         ++s.tick;
     }
 
+public:
     Vec3 motorLocation(int i) const {
         const double arm = config.wheelbaseM * 0.3535533905932738;
         return {i < 2 ? arm : -arm, 0, (i & 1) ? -arm : arm};
@@ -396,7 +421,7 @@ private:
     };
     static double friction(double n) { return 0.000007*n; }
     double spin(int i) const {
-        return ((i == 1 || i == 2) != config.propsOut) ? 1.0 : -1.0;
+        return ((i == 1 || i == 2) != (config.propsOut != state.reversing)) ? 1.0 : -1.0;
     }
     Vec3 windAtTick(const Environment& env) const {
         if (env.turbulence <= 0) return env.wind;
