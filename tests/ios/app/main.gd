@@ -5,7 +5,7 @@ const CAMERA_LIFT := .095
 const LENS_RADIUS := .045
 const TILT := Quaternion(Vector3.RIGHT,deg_to_rad(12.))
 var site = preload("res://northbank.gd").new()
-var pads = preload("res://pads.gd").new()
+var pads
 var quality = preload("res://quality.gd").new()
 var warning := ""
 var impact_until := 0
@@ -14,7 +14,7 @@ var sticks = preload("res://sticks.gd").new()
 var camera := Camera3D.new()
 var hud := Control.new()
 var rx = preload("res://transmitter.gd").new()
-var menu = preload("res://radio_menu.gd").new()
+var menu
 var use_radio := false
 var radio_clock := -1
 var pilot
@@ -31,10 +31,10 @@ var initialized := false
 var pose := Vector3.ZERO
 
 var prefs = preload("res://profile.gd").new()
-var rotors = preload("res://rotors.gd").new()
-var session = preload("res://session.gd").new()
+var rotors
+var session
 var flight_ui = preload("res://osd.gd").new()
-var deck = preload("res://deck.gd").new()
+var deck
 var telemetry := {}
 var live_result := []
 var need_edge := false
@@ -69,9 +69,14 @@ func _ready():
 		status = "Northbank unavailable   /   "+site.error
 		pilot = null
 		return
+	session = preload("res://session.gd").new()
 	if not session.setup(self):
 		status = "Course unavailable"
 		return
+	pads = preload("res://pads.gd").new()
+	menu = preload("res://radio_menu.gd").new()
+	rotors = preload("res://rotors.gd").new()
+	deck = preload("res://deck.gd").new()
 	rx.setup()
 	hud.add_child(menu)
 	menu.setup(self)
@@ -177,7 +182,7 @@ func begin_touch(paused := false):
 
 func _exit_tree():
 	if rx.gate != null:rx.disconnect_radio()
-	rotors.silence()
+	if rotors:rotors.silence()
 	pilot = null
 
 func change_pad(step: int):
@@ -451,6 +456,7 @@ func present(result: Array):
 	status = "%s   %.1f V   %.1f m   %d ms" % ["ARMED" if result[2] else "SAFE",result[3],pose.y,result[4]]
 	if demo and elapsed >= 1600 and result[2] and peak > 1 and not captured:
 		captured = true
+		rotors.silence()
 		record("flight")
 		sticks.paused = true
 		demo = false

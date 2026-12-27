@@ -45,7 +45,37 @@ func setup(owner):
 	host.add_child(gates)
 	ghost.occlusion_probe = Callable(host.pilot,"sweep")
 	circuit = Course.from_dict(Stock._northbank_apron(),true)
+	_warm_effects()
 	return circuit!=null and circuit.is_valid()
+
+func _warm_effects():
+	# A cold pipeline can take longer than one radio loss interval. Draw the
+	# gate fade and both ghost surfaces at zero opacity during the first
+	# hangar frame. Keep their materials resident, with no flight draws.
+	if DisplayServer.get_name()=="headless":return
+	var group := Node3D.new()
+	host.camera.add_child(group)
+	group.position = Vector3(0.,0.,-1.)
+	group.scale = Vector3.ONE*.03
+	var fade := Gates._make_material(Color(0.,0.,0.,0.),0.)
+	fade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ink := ShaderMaterial.new()
+	ink.shader = Ghost.INK
+	ink.set_shader_parameter("opacity",0.)
+	var ribbon := ImmediateMesh.new()
+	ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for point in [Vector3.ZERO,Vector3.RIGHT,Vector3.UP,Vector3(1.,1.,0.)]:
+		ribbon.surface_set_color(Color.WHITE)
+		ribbon.surface_add_vertex(point)
+	ribbon.surface_end()
+	for shape in [BoxMesh.new(),Ghost._quad_mesh(),ribbon]:
+		var sample := MeshInstance3D.new()
+		sample.mesh = shape
+		sample.material_override = fade if shape is BoxMesh else ink
+		sample.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sample.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		group.add_child(sample)
+	RenderingServer.frame_post_draw.connect(group.hide,CONNECT_ONE_SHOT)
 
 func pad_id() -> String:
 	return Recording.PADS[0][host.site.pad_index] if spot.is_empty() else ""

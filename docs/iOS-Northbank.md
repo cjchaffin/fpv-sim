@@ -1,4 +1,6 @@
-# Northbank Works on iPhone · NB4
+# Northbank Works on iPhone · NB4 R1
+
+R1 (1.0.5) supersedes the first NB4 export. The first hangar frame draws the transparent gate and ghost materials at zero opacity to avoid compiling them mid-race. This keeps the 250 ms input-loss response intact. The app identity and controls are unchanged from NB4.
 
 NB4 is a private engineering candidate for ARM64 iPhones on iOS 17 or later. It keeps the flown K5 controller baseline `65009b2` and the NB1 Northbank conversion `232be5a`. The separate app identity `org.kiln.practice.northbank4` and display name **Kiln NB4** keep the existing installations and pilot data separate. Godot 4.8 can export the project from Windows. Completing the device build requires Apple silicon, Xcode and the iPhoneOS SDK. The Windows 1.6.0 release, shared solver, fleet, contacts, practice and timing sources are unchanged.
 
@@ -68,7 +70,7 @@ To prepare an offline kit, use `prepare.py` to create an empty Apple build stage
 python3 -B tools/ios/dependencies.py "$STAGE" "$APPLE/inputs"
 python3 -B tools/ios/handoff.py --xcode "$OUT" --apple "$APPLE" --bake "$W/bake" \
     --notices "$FW_NOTICES" --out "$KITS"
-python3 -B tests/ios/northbank/kit_check.py "$KITS/Kiln-Northbank-NB4-offline"
+python3 -B tests/ios/northbank/kit_check.py "$KITS/Kiln-Northbank-NB4-R1-offline"
 ```
 
 Use the [kit instructions](../tools/ios/kit/README.md) for the private build. The compact ZIP restores pinned public inputs and fits a 100 MB upload limit. The offline kit includes those inputs. Both kits use the same game pack. Generated kits, binaries and local logs stay out of source control. The verifier checks the embedded pack and Mach-O structure. A trusted builder is still required. No signing, installation, hardware session or publication is part of this milestone.
@@ -76,6 +78,14 @@ Use the [kit instructions](../tools/ios/kit/README.md) for the private build. Th
 ## Host regression tests
 
 [windows.py](../tests/ios/northbank/windows.py) links the test extension against a hash-checked copy of the 1.6.0 virtual BF DLL. It expects the Windows godot-cpp template release library in `$W/cpp` from the same pin, 4.8 API and RefCounted/OS profile as the Apple build. Use `--compile` with the copied DLL and `--stage` with a fresh work folder. Set `KILN_NB4_PROFILE` to a fresh absolute scratch directory for each Windows process. Without a profile the read-only Windows demo cannot apply settings. Point the user profile, app data and temporary paths at isolated scratch directories. Only synthetic input and loopback are used.
+
+For a second check of the mobile settings, use [memory_host.py](../tests/ios/northbank/memory_host.py) on Windows with an extracted offline kit, the same Godot bindings in `$W/cpp` and the three portable tools from the pinned Windows firmware recipe. Keep the extracted MinGW, CMake and Ninja in a separate local tools directory under the work folder. Use a new short output path there. No download is part of this test.
+
+```sh
+python3 -B tests/ios/northbank/memory_host.py "$W" --kit "$KITS/Kiln-Northbank-NB4-R1-offline" --tools "$W/coretools" --output "$W/memtest"
+```
+
+Run the same external tests against the three files in the new host folder. This variant uses the Apple build's memory-backed bridge, the socket-free virtual UART and Pilot.cpp with BF_STATIC. Only the Windows link and a small C wrapper passing 23 integers between compilers differ at the bridge. No Windows configuration directory is needed by this variant. This checks behavior on Win64. Apple-specific compiler, ABI, signing and graphics results require the Apple build.
 
 For a packaged test, place the export's Kiln.pck and the test-only Pilot.dll and bf_flight.dll together in a separate scratch directory. Pass its path and PCK to the Windows Godot host via `--path` and `--main-pack`. Keep the test scripts external. Never add the Windows DLLs or QA recordings to the Apple export.
 
@@ -86,7 +96,7 @@ For a packaged test, place the export's Kiln.pck and the test-only Pilot.dll and
 
 - `nb4_checks.gd` exercises the hangar, all 44 aircraft and pad combinations, all twelve aircraft and mode combinations, tune readback, motor samples, practice, synthetic crossings, race restart and application interruption.
 - `nb4_taps.gd` requires a windowed renderer. It injects twenty screen presses through the normal input dispatcher. `nb4_radio.gd` uses loopback TBS to exercise switch mapping, calibration, a flight into an actual inverted landing, reverse assist and cutoff.
-- `nb4_circuit.gd` uses the loopback radio and position feedback to fly three laps without setting poses or motor outputs. Repeat with `NB4_AIRCRAFT` equal to 0, 1, 2 and 3 and a clean profile each time. The test checks total time, holeshot, laps, solid hits, misses, records and ghost restart. Its lap times are synthetic test data.
+- `nb4_circuit.gd` uses the loopback radio and position feedback to fly three laps without setting poses or motor outputs. Repeat with `NB4_AIRCRAFT` equal to 0, 1, 2 and 3 and a clean profile each time. The test checks total time, holeshot, laps, solid hits, misses, records and ghost restart. Its lap times are synthetic test data. To test first-use rendering, set `KILN_REALTIME=1` and run in a window with Vulkan Mobile and a fresh cache. The test waits for the normal hangar presentation, uses actual frame intervals and prints timing separately from race results. It fails on an unexpected reset and also checks the ghost body and trail come into view after Race Again.
 - `nb4_profile.gd` uses phases `create`, `read`, `recover` and `default` via `NB4_PHASE`. Keep the same disposable app profile but a fresh firmware directory between processes. Before recover, truncate the test profile's hangar-v1.json, retaining its backup. Before default, supply a version 1 dictionary containing invalid channel and aircraft values.
 
 The Windows host cannot establish iPhone frame pacing, thermals, OS network permission behavior or signed-device operation. Keep those separate from the host evidence.

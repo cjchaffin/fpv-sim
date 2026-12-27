@@ -1,4 +1,4 @@
-"""Read-only verifier for the private Northbank NB4 engineering kit and unsigned IPA."""
+"""Read-only verifier for the private Northbank NB4-R1 engineering kit and unsigned IPA."""
 from __future__ import annotations
 
 import argparse
@@ -145,7 +145,7 @@ def inspect_ipa(path, spec):
         app = plistlib.loads(z.read(APP+"Info.plist"))
         fw = plistlib.loads(z.read(FW+"Info.plist"))
         require(app["CFBundleIdentifier"]==ID and app["CFBundlePackageType"]=="APPL","Incorrect app identity")
-        require(app["CFBundleShortVersionString"]=="1.0.4","Incorrect NB4 version")
+        require(app["CFBundleShortVersionString"]=="1.0.5","Incorrect NB4-R1 version")
         require(app["CFBundleDisplayName"]=="Kiln NB4","Wrong app display name")
         require(any("Landscape" in x for x in app.get("UISupportedInterfaceOrientations",[])),
                 "Expected landscape UI")
@@ -169,7 +169,7 @@ def inspect_ipa(path, spec):
 def project(path, spec, complete=True):
     conf=(path/"Kiln.xcodeproj/project.pbxproj").read_text("utf8")
     for token in ("PRODUCT_BUNDLE_IDENTIFIER = "+ID+";",'INFOPLIST_KEY_CFBundleDisplayName = "Kiln NB4";',
-                  "IPHONEOS_DEPLOYMENT_TARGET = 17.0;","MARKETING_VERSION = 1.0.4;","Kiln.pck in Resources"):
+                  "IPHONEOS_DEPLOYMENT_TARGET = 17.0;","MARKETING_VERSION = 1.0.5;","Kiln.pck in Resources"):
         require(token in conf, "Incorrect Xcode settings "+token)
     require("shellScript" not in conf and "C:/" not in conf and "C:\\" not in conf,"Unexpected project path or script")
     info=plistlib.loads((path/"Kiln/Kiln-Info.plist").read_bytes())
@@ -206,7 +206,7 @@ def source_inputs(root, spec):
 
 def verify(root, spec):
     mode = spec["mode"]
-    require(mode in MODES and spec["build"]=="NB4" and spec["base"]==REVISION and spec["app"]==ID
+    require(mode in MODES and spec["build"]=="NB4-R1" and spec["base"]==REVISION and spec["app"]==ID
             and spec["platform"]=="arm64" and spec["sdk"]=="iphoneos","Unsupported kit")
     checked=set()
     for line in (root/"SHA256SUMS").read_text("utf8").splitlines():

@@ -178,4 +178,7 @@ func run():
 	tx.close()
 	host.rx.disconnect_radio()
 	host.open_radio()
+	# Release the dummy mixer after the timed sample, before process exit.
+	host.rotors.silence()
+	await create_timer(.25).timeout
 	quit(0 if fail=="" else 1)

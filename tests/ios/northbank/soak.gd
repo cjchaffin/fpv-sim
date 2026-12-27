@@ -163,4 +163,7 @@ func run():
 		"p95_us":spans[ceili(.95*spans.size())-1],"p99_us":spans[ceili(.99*spans.size())-1],
 		"max_us":spans.back(),"failures":failures,"scale":root.scaling_3d_scale}
 	print("NB_SOAK ",JSON.stringify(result))
+	# Release the dummy mixer after the timed sample, before process exit.
+	host.rotors.silence()
+	await create_timer(.25).timeout
 	quit(mini(failures,99))

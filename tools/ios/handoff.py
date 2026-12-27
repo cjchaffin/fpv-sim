@@ -18,7 +18,7 @@ from kit import verify
 
 ROOT = Path(__file__).resolve().parents[2]
 KIT = ROOT / "tools/ios/kit"
-BUILD = "Kiln-Northbank-NB4"
+BUILD = "Kiln-Northbank-NB4-R1"
 NATIVE = """
 firmware/bf_flight.cpp firmware/bf_flight.h firmware/bf_access.c
 firmware/BfTargets.cmake firmware/Build-Firmware.ps1
@@ -153,7 +153,7 @@ def assemble(opt):
         offline = mode == "offline"
         libraries = write_project(root, opt, offline)
         write_sources(root, opt, offline)
-        spec = dict(mode=mode, build="NB4", base=verify.REVISION, app=verify.ID, sdk="iphoneos",
+        spec = dict(mode=mode, build="NB4-R1", base=verify.REVISION, app=verify.ID, sdk="iphoneos",
                     platform="arm64", minimum="17.0", engine="4.8-stable",
                     pack=verify.sha(root / "Xcode/Kiln.pck"),
                     map=verify.sha(opt.bake / "Northbank.nbk"), libraries=libraries)

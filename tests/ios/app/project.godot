@@ -2,7 +2,7 @@ config_version=5
 [application]
 config/icon="res://kiln.svg"
 config/name="Kiln NB4"
-config/version="1.0.4"
+config/version="1.0.5"
 run/max_fps=60
 run/main_scene="res://main.tscn"
 [display]

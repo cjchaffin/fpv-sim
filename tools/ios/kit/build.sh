@@ -1,5 +1,5 @@
 #!/bin/bash
-# Kiln Northbank NB4. Run from the extracted private kit on Apple silicon.
+# Kiln Northbank NB4-R1. Run from the extracted private kit on Apple silicon.
 set -euo pipefail
 umask 077
 kit=$(cd "$(dirname "$0")" && pwd -P)
@@ -58,11 +58,11 @@ cd "$RUNNER_TEMP/out/bin"
 test -s Kiln.app/Frameworks/Pilot.framework/Pilot
 mkdir Payload
 cp -R Kiln.app Payload/
-archive="$base/return/Kiln-Northbank-NB4-unsigned.ipa"
+archive="$base/return/Kiln-Northbank-NB4-R1-unsigned.ipa"
 zip -q -r "$archive" Payload
 cd "$base/return"
 {
-    echo "Kiln Northbank Works NB4 / $mode / NB1 base 232be5ab176c68e0b530d3c42b8b6f1fe8077bfd"
+    echo "Kiln Northbank Works NB4-R1 / $mode / NB1 base 232be5ab176c68e0b530d3c42b8b6f1fe8077bfd"
     xcodebuild -version
     echo "iPhoneOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
     python3 -B "$kit/verify.py" --ipa "$archive"

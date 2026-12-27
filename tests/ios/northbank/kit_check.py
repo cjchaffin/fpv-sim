@@ -1,4 +1,4 @@
-"""Exercise NB4 verifier failure paths on in-memory parser fixtures.
+"""Exercise NB4-R1 verifier failure paths on in-memory parser fixtures.
 
 No executable code, signing operation, packaged app or hardware is involved.
 The actual archives and static libraries are checked separately by verify.py.
@@ -42,7 +42,7 @@ def member_checks(spec, pck):
     app,fw=verify.APP,verify.FW
     info=dict(CFBundleIdentifier=verify.ID, CFBundlePackageType="APPL",
               CFBundleSupportedPlatforms=["iPhoneOS"], CFBundleExecutable="Kiln",
-              CFBundleShortVersionString="1.0.4", CFBundleDisplayName="Kiln NB4",
+              CFBundleShortVersionString="1.0.5", CFBundleDisplayName="Kiln NB4",
               UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft"],
               MinimumOSVersion="17.0", NSLocalNetworkUsageDescription=verify.RADIO)
     pilot=dict(CFBundleIdentifier=verify.ID+".pilot",CFBundleExecutable="Pilot",CFBundlePackageType="FMWK")
@@ -67,7 +67,8 @@ def member_checks(spec, pck):
         raise AssertionError("Fixture readback")
     negative("identity",lambda:inspect(meta=dict(CFBundleIdentifier="org.kiln.practice")))
     negative("identity",lambda:inspect(meta=dict(CFBundleIdentifier="org.kiln.practice.northbank")))
-    negative("NB4 version",lambda:inspect(meta=dict(CFBundleShortVersionString="1.0.1")))
+    negative("NB4-R1 version",lambda:inspect(meta=dict(CFBundleShortVersionString="1.0.1")))
+    negative("NB4-R1 version",lambda:inspect(meta=dict(CFBundleShortVersionString="1.0.4")))
     negative("native entry",lambda:inspect({fw+"Pilot":binary.replace(b"_bf_step_mode",b"_old_stepmode")}))
     negative("native entry",lambda:inspect({fw+"Pilot":binary.replace(b"_bf_get_settings",b"_old_parameters_")}))
     negative("permission",lambda:inspect(meta=dict(NSLocalNetworkUsageDescription="")))
@@ -89,7 +90,7 @@ def member_checks(spec, pck):
     corrupt[112]^=1
     negative("PCK checksum",lambda:verify.pack(corrupt,spec["map"]))
     negative("Trailing PCK",lambda:verify.pack(pck+b"\0",spec["map"]))
-    print("PASS verifier fixtures, 22 rejected cases. No compiled Apple executable was tested.")
+    print("PASS verifier fixtures, 23 rejected cases. No compiled Apple executable was tested.")
 
 
 if __name__=="__main__":
