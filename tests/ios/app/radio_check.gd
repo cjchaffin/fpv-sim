@@ -114,6 +114,7 @@ func run(scene) -> bool:
 	expect(host.pose.y > .2,"Tango lift")
 	send(9900,true,5,21000)
 	expect(host.sticks.axes.x > .1,"steer")
+	host.record("radio_flight")
 	step(300)
 	expect(not host.sticks.armed and not rx.radio_armed,"signal loss")
 	send(LOW,true,40)

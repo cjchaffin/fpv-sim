@@ -32,7 +32,7 @@ wait_for(){
 SIMCTL_CHILD_KILN_DEMO=1 sim launch --stdout="$PWD/app.txt" --stderr="$PWD/app-error.txt" "$udid" "$id"
 wait_for start first
 wait_for flight flight
-sleep 1
+wait_for range_rendered range_rendered
 sim io "$udid" screenshot evidence/k5.png
 find "$data" -name range.png -type f -exec cp {} evidence/ \;
 sim launch "$udid" com.apple.Preferences
@@ -44,8 +44,11 @@ SIMCTL_CHILD_KILN_CHECK=1 sim launch "$udid" "$id"
 wait_for gestures gestures
 wait_for radio radio
 wait_for start second
-sleep 2
+wait_for radio_flight radio_flight
+wait_for setup_rendered setup_rendered
 find "$data" -name setup.png -type f -exec cp {} evidence/ \;
+test -s evidence/range.png
+test -s evidence/setup.png
 sim io "$udid" screenshot evidence/menu.png
 python3 - <<'PY'
 import json
@@ -55,6 +58,8 @@ def read(key):
     assert data["ok"]
     return data
 assert read("first")["launch"] == 1
+r = read("radio_flight")
+assert r["launch"] == 2 and r["armed"] and r["peak"] > .2
 f = read("flight")
 assert f["ticks"] >= 1600 and f["peak"] > 1 and f["armed"]
 for key in ("suspended","resumed","second","gestures","radio"):

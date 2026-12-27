@@ -252,10 +252,14 @@ func _process(_delta):
 func snapshot(label: String):
 	if OS.get_name() != "iOS":
 		return
+	# The first frame on cold launch can still be the splash screen.
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	if image != null:
-		image.save_png("user://"+label+".png")
+		if image.save_png("user://"+label+".png") == OK:
+			record(label+"_rendered")
 
 func record(event: String):
 	var f := FileAccess.open("user://"+event+".json",FileAccess.WRITE)
