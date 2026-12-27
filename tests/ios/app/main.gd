@@ -35,7 +35,11 @@ func _ready():
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48,-30,0)
 	add_child(sun)
-	box(Vector3(0,-.12,0), Vector3(500,.24,500), "47685a")
+	for x in range(-3,4):
+		for z in range(-4,3):
+			box(Vector3(24*x,-.25,24*z),Vector3(24,.5,24),"426458" if (x+z)%2 else "47685a")
+	for i in range(1,18):
+		box(Vector3(0,.008,-i*4),Vector3(.16,.01,1.5),"e4c575")
 	for i in range(-12,13):
 		box(Vector3(i*5,.002,0),Vector3(.036,.004,140),"94aa87")
 		box(Vector3(0,.002,i*5),Vector3(140,.004,.036),"94aa87")
@@ -81,6 +85,7 @@ func _ready():
 			record("gestures")
 			if preload("res://radio_check.gd").new().run(self):
 				record("radio")
+				snapshot("setup")
 	elif not demo:
 		open_radio()
 
@@ -133,6 +138,7 @@ func restart():
 	peak = 0.0
 	last = Time.get_ticks_usec()
 	initialized = pilot.restart()
+	captured = false
 	status = "DISARMED" if initialized else "Controller reset failed"
 	camera.position = Vector3(0,.16,0)
 	camera.rotation_degrees = Vector3(12,0,0)
@@ -235,11 +241,21 @@ func _process(_delta):
 	if demo and elapsed >= 1600 and result[2] and peak > 1 and not captured:
 		captured = true
 		record("flight")
+		snapshot("range")
 		sticks.paused = true
 		demo = false
 		sticks.stop()
 		initialized = pilot.restart()
+		status = "K5   /   DEMO COMPLETE   /   %.1f m   /   %d ms" % [peak,elapsed]
 	hud.queue_redraw()
+
+func snapshot(label: String):
+	if OS.get_name() != "iOS":
+		return
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	if image != null:
+		image.save_png("user://"+label+".png")
 
 func record(event: String):
 	var f := FileAccess.open("user://"+event+".json",FileAccess.WRITE)
@@ -279,5 +295,5 @@ func draw_hud():
 		hud.draw_string(font,Vector2(b.position.x,b.get_center().y+fs*.32),title,HORIZONTAL_ALIGNMENT_CENTER,b.size.x,fs)
 	hud.draw_string(font,Vector2(0,sticks.bounds.end.y-fs),status,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
 	hud.draw_line(c-Vector2(12,0),c+Vector2(12,0),Color.WHITE,2)
-	if sticks.paused:
+	if sticks.paused and not captured:
 		hud.draw_string(font,Vector2(0,c.y-r*.48),"KILN   /   K5     •     ACRO",HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,int(fs*1.45))

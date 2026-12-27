@@ -125,6 +125,9 @@ func run(scene) -> bool:
 	expect(not host.sticks.armed,"switch disarm")
 	tx.close()
 	rx.disconnect_radio()
+	rx.activation_port = rx.ACTIVATION_HTTP_PORT
+	rx.auto_activate = true
+	host.menu.test_only = false
 	host.radio_clock = -1
 	host.open_radio()
 	print("RADIO_SCENE failures=",failures)

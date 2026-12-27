@@ -34,6 +34,7 @@ wait_for start first
 wait_for flight flight
 sleep 1
 sim io "$udid" screenshot evidence/k5.png
+find "$data" -name range.png -type f -exec cp {} evidence/ \;
 sim launch "$udid" com.apple.Preferences
 wait_for suspended suspended
 sim launch "$udid" "$id"
@@ -43,6 +44,9 @@ SIMCTL_CHILD_KILN_CHECK=1 sim launch "$udid" "$id"
 wait_for gestures gestures
 wait_for radio radio
 wait_for start second
+sleep 2
+find "$data" -name setup.png -type f -exec cp {} evidence/ \;
+sim io "$udid" screenshot evidence/menu.png
 python3 - <<'PY'
 import json
 def read(key):
