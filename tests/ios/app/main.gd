@@ -3,6 +3,10 @@ extends Node3D
 var sticks = preload("res://sticks.gd").new()
 var camera := Camera3D.new()
 var hud := Control.new()
+var rx = preload("res://transmitter.gd").new()
+var menu = preload("res://radio_menu.gd").new()
+var use_radio := false
+var radio_clock := -1
 var pilot
 var status := "Starting"
 var credit := 0
@@ -61,6 +65,11 @@ func _ready():
 		status = "Native controller unavailable"
 		return
 	pilot = ClassDB.instantiate("KilnPilot")
+	rx.setup()
+	hud.add_child(menu)
+	menu.setup(self)
+	menu.arrange(sticks.bounds)
+	menu.hide()
 	initialized = true
 	restart()
 	demo = OS.get_environment("KILN_DEMO") == "1"
@@ -70,6 +79,27 @@ func _ready():
 	if initialized and OS.get_environment("KILN_CHECK") == "1":
 		if preload("res://check.gd").new().run(self):
 			record("gestures")
+			if preload("res://radio_check.gd").new().run(self):
+				record("radio")
+	elif not demo:
+		open_radio()
+
+func open_radio():
+	use_radio = true
+	sticks.paused = true
+	restart()
+	menu.show()
+
+func begin_radio():
+	use_radio = true
+	menu.hide()
+	sticks.paused = false
+	restart()
+
+func _exit_tree():
+	if rx.gate != null:
+		rx.disconnect_radio()
+	pilot = null
 
 func box(p: Vector3, size: Vector3, tint: String):
 	var node := MeshInstance3D.new()
@@ -92,9 +122,11 @@ func layout():
 		rect = rect.intersection(safe)
 	sticks.layout(rect.grow(-8))
 	if initialized:
+		menu.arrange(sticks.bounds)
 		restart()
 
 func restart():
+	rx.interrupt()
 	sticks.stop()
 	credit = 0
 	elapsed = 0
@@ -109,6 +141,9 @@ func restart():
 func _notification(what):
 	if initialized and what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		demo = false
+		rx.disconnect_radio()
+		if use_radio:
+			menu.show()
 		sticks.paused = true
 		restart()
 		record("suspended")
@@ -120,7 +155,19 @@ func _notification(what):
 func _input(event):
 	if not initialized:
 		return
+	if menu.visible:
+		return
+	if use_radio:
+		if event is InputEventScreenTouch and event.pressed:
+			if sticks.buttons[2].has_point(event.position):
+				open_radio()
+			elif sticks.buttons[1].has_point(event.position) or sticks.buttons[0].has_point(event.position):
+				restart()
+		return
 	if event is InputEventScreenTouch:
+		if sticks.paused and event.pressed and sticks.buttons[1].has_point(event.position):
+			open_radio()
+			return
 		demo = false
 		var action = sticks.touch(event.index,event.position,event.pressed,event.canceled)
 		if action != "":
@@ -133,12 +180,24 @@ func _process(_delta):
 	var now := Time.get_ticks_usec()
 	var span := now-last
 	last = now
+	if initialized and use_radio:
+		var stamp := radio_clock if radio_clock >= 0 else Time.get_ticks_msec()
+		rx.sample_radio(stamp,not sticks.paused,sticks.ready)
+		if menu.visible:
+			menu.refresh()
+		if sticks.armed and not rx.radio_armed:
+			restart()
+			return
+		sticks.armed = rx.radio_armed
+		sticks.axes = rx.sticks if rx.radio_armed else Vector4.ZERO
 	if not initialized or sticks.paused:
 		hud.queue_redraw()
 		return
 	if span > 100000 and sticks.armed and not demo:
 		sticks.paused = true
 		restart()
+		if use_radio:
+			menu.show()
 		record("overrun")
 		return
 	credit += span if demo else mini(span,100000)
@@ -162,6 +221,8 @@ func _process(_delta):
 	if result.is_empty():
 		sticks.paused = true
 		restart()
+		if use_radio:
+			menu.show()
 		status = "Flight interrupted"
 		return
 	elapsed += ticks
@@ -190,7 +251,13 @@ func draw_hud():
 	var r: float = sticks.radius
 	var fs := maxi(13,int(r*.19))
 	var c: Vector2 = sticks.bounds.get_center()
-	for i in 2:
+	if menu.visible:
+		hud.draw_rect(sticks.bounds,Color("112537eb"))
+		hud.draw_string(font,Vector2(0,c.y-r*1.4),"KILN   /   K5     /     WI-FI RADIO",HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs*2)
+		return
+	if use_radio:
+		hud.draw_string(font,Vector2(0,sticks.bounds.end.y-fs*2.6),rx.summary(),HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
+	for i in range(0 if use_radio else 2):
 		var p: Vector2 = sticks.centers[i]
 		hud.draw_circle(p,r,Color(0,0,0,.23))
 		hud.draw_arc(p,r,0,TAU,64,Color.WHITE,2,true)
@@ -205,6 +272,10 @@ func draw_hud():
 		elif sticks.ready and not sticks.paused:
 			arm_title = "ARM" if sticks.axes.length() < .03 else "CENTER"
 		var title = [arm_title,"RESET","FLY" if sticks.paused else "PAUSE"][i]
+		if use_radio:
+			title = ["STOP","RESET","MENU"][i]
+		elif sticks.paused and i == 1:
+			title = "RADIO"
 		hud.draw_string(font,Vector2(b.position.x,b.get_center().y+fs*.32),title,HORIZONTAL_ALIGNMENT_CENTER,b.size.x,fs)
 	hud.draw_string(font,Vector2(0,sticks.bounds.end.y-fs),status,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,fs)
 	hud.draw_line(c-Vector2(12,0),c+Vector2(12,0),Color.WHITE,2)

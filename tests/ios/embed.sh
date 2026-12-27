@@ -16,6 +16,7 @@ plutil -lint "$fw/Info.plist"
 platform=IOSSIMULATOR
 if [[ $sdk = iphoneos ]]; then platform=IOS; fi
 exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+/usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$app/Info.plist" | grep 'selected Wi-Fi transmitter'
 for bin in "$app/$exe" "$fw/Pilot"; do
     file "$bin"
     test "$(xcrun lipo -archs "$bin")" = arm64

@@ -41,6 +41,7 @@ wait_for resumed resumed
 sim terminate "$udid" "$id"
 SIMCTL_CHILD_KILN_CHECK=1 sim launch "$udid" "$id"
 wait_for gestures gestures
+wait_for radio radio
 wait_for start second
 python3 - <<'PY'
 import json
@@ -52,7 +53,7 @@ def read(key):
 assert read("first")["launch"] == 1
 f = read("flight")
 assert f["ticks"] >= 1600 and f["peak"] > 1 and f["armed"]
-for key in ("suspended","resumed","second","gestures"):
+for key in ("suspended","resumed","second","gestures","radio"):
     d = read(key)
     assert d["paused"] and not d["armed"]
 assert read("second")["launch"] == read("gestures")["launch"] == 2

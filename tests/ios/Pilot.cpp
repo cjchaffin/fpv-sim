@@ -4,6 +4,7 @@
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/godot.hpp>
 #include <cmath>
+#include "RadioGate.hpp"
 
 using namespace godot;
 class KilnPilot final : public RefCounted {
@@ -75,7 +76,10 @@ public:
     }
 };
 static void initialize(ModuleInitializationLevel level){
-    if(level==MODULE_INITIALIZATION_LEVEL_SCENE) GDREGISTER_CLASS(KilnPilot);
+    if(level==MODULE_INITIALIZATION_LEVEL_SCENE){
+        GDREGISTER_CLASS(KilnPilot);
+        GDREGISTER_CLASS(KilnCore);
+    }
 }
 static void terminate(ModuleInitializationLevel){}
 extern "C" GDExtensionBool GDE_EXPORT kiln_init(GDExtensionInterfaceGetProcAddress proc,

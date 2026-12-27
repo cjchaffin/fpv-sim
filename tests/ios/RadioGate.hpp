@@ -1,0 +1,30 @@
+#pragma once
+#include "src/radio/Input.hpp"
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/godot.hpp>
+using namespace godot;
+class KilnCore final : public RefCounted {
+    GDCLASS(KilnCore, RefCounted)
+    fpv::radio::Interlock gate;
+protected:
+    static void _bind_methods(){
+        ClassDB::bind_method(D_METHOD("interrupt"),&KilnCore::interrupt);
+        ClassDB::bind_method(D_METHOD("sample_udp","dt","axes","edge","bound","on","safe","ms"),
+                             &KilnCore::sample_udp);
+    }
+public:
+    void interrupt(){ gate.reset(); }
+    Dictionary sample_udp(double dt,Vector4 v,bool edge,bool bound,bool on,bool safe,int64_t ms){
+        fpv::radio::Sticks s{};
+        s.roll=v.x; s.pitch=v.y; s.yaw=v.z; s.throttle=v.w;
+        s.armBound=bound; s.armOn=bound && on; s.armSafe=!bound || safe;
+        s.timestamp=1.+double(ms)*.001;
+        bool ok=ms>=0 && !(bound && on && safe);
+        if(!ok) gate.reset();
+        Dictionary d;
+        d["ok"]=ok;
+        d["armed"]=ok && gate.update(s,dt,edge);
+        d["ready"]=gate.ready();
+        return d;
+    }
+};
