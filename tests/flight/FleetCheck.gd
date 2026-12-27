@@ -42,6 +42,29 @@ func verify_profiles_roundtrip() -> void:
 			expect(not Fleet.short_label(cid).is_empty(), "preset menu label " + cid)
 
 
+func verify_class_changes() -> void:
+	for cid in Fleet.ORDER:
+		var original := Fleet.parts(cid)
+		for target in Fleet.ORDER:
+			var prop: String = Fleet.parts(target).prop
+			var changed := Parts.change(original, "prop", prop)
+			expect(changed.prop == prop and Parts.spec(changed).compatible,
+					cid + " to " + target + " prop fits")
+	var micro := Fleet.parts("micro3")
+	var long_range := Parts.change(micro, "prop", "tri7037")
+	expect(long_range.frame == "cruiser308" and long_range.motor == "m1300" and
+		long_range.battery == micro.battery and long_range.esc == micro.esc and Parts.spec(long_range).compatible,
+		"micro to 7-inch retains compatible 4S components, unlike the 6S cruiser preset")
+	var back := Parts.change(long_range, "prop", "tri3028")
+	expect(back.frame == "micro140" and back.motor == "m3800" and
+		back.battery == "p4s750" and Parts.spec(back).compatible, "7-inch to micro fits")
+	var custom := Fleet.parts("freestyle5")
+	custom.battery = "p1550"
+	var retained := Parts.change(custom, "prop", "tri7037")
+	expect(retained.battery == "p1550" and retained.esc == custom.esc and Parts.spec(retained).compatible,
+		"7-inch suggestion preserves compatible 6S pack and ESC")
+
+
 func verify_fleet_and_firmware() -> void:
 	expect(ClassDB.class_exists("KilnCore"), "KilnCore extension loaded")
 	if not ClassDB.class_exists("KilnCore"):
@@ -131,6 +154,7 @@ func verify_fleet_and_firmware() -> void:
 
 func _initialize() -> void:
 	verify_profiles_roundtrip()
+	verify_class_changes()
 	verify_fleet_and_firmware()
 	print("FLEET_CHECK ", "PASS" if failures == 0 else "FAIL", " checks=", checks, " failed=", failures)
 	quit(0 if failures == 0 else 1)

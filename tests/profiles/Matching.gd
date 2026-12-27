@@ -98,8 +98,14 @@ func legacy() -> void:
 	row.erase("match_data")
 	row.erase("motor_limit")
 	row.erase("mode_ranges")
-	var legacy := p.global_settings.duplicate()
-	legacy.erase("daylight")
+	# Pin the old on-disk options. Current defaults include optional settings
+	# that older builds never wrote, even with their default values.
+	var legacy := {
+		"input":"keys", "radio":"", "pad":"apron", "volume":55, "sticks":true, "osd":true,
+		"video_fx":true, "lens":true, "latency":false, "wind":0, "quality":1, "limit":165,
+		"fullscreen":false, "custom_delay":false, "video_ms":0, "input_ms":0,
+		"fps":false, "active":"k5", "launches":0
+	}
 	var body := JSON.stringify({"version": 1, "airframes": [row], "options": legacy}, "\t")
 	row.name = "Earlier"
 	var previous := JSON.stringify({"version": 1, "airframes": [row], "options": legacy}, "\t")
@@ -107,6 +113,7 @@ func legacy() -> void:
 	write_file(p.file_path + ".bak", previous)
 	expect(p.restore() and p.active().match_data == {}, "pre-match aircraft defaults")
 	expect(p.active().motor_limit == 100 and p.active().mode_ranges == OFF, "legacy controller defaults")
+	expect(is_same(p.global_settings.get("infinite_battery"), false), "legacy battery drains by default")
 	expect(p.store() and FileAccess.get_file_as_string(p.file_path) == body, "unchanged v1 bytes")
 	expect(FileAccess.get_file_as_string(p.file_path + ".bak") == previous, "preserve distinct backup")
 

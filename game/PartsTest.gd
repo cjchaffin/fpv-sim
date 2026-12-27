@@ -93,10 +93,22 @@ func build():
 	expect(r.current_view and sim.aircraft==before,"compare without committing")
 	Driver.press(KEY_ESCAPE)
 	expect(sim.page=="bench" and sim.saves.active()==before and first_tune()==original_hash,"discard")
-	Driver.press(KEY_LEFT)
-	expect(sim.page=="parts" and r.plan.after.frame=="relay242","stepper guards matched mass")
-	Driver.press(KEY_LEFT)
-	expect(r.plan.after.frame=="dash212","two steps to race frame")
+	# Walk the catalog backwards, including wraparound. New classes can add
+	# frames between the stock build and Dash. Each step is a fresh preview.
+	var frames=[]
+	for frame in Parts.options("frame"):frames.append(frame.id)
+	var start=frames.find(before.parts.frame)
+	var dash=frames.find("dash212")
+	expect(start>=0 and dash>=0 and start!=dash,"stock and race frames available")
+	if start<0 or dash<0 or start==dash:return
+	for step in range(1,posmod(start-dash,frames.size())+1):
+		var expected=frames[posmod(start-step,frames.size())]
+		Driver.press(KEY_LEFT)
+		expect(sim.page=="parts" and r.plan.after.frame==expected and "grams" in r.plan.cleared,
+			"stepper guards matched mass for "+expected)
+		expect(sim.aircraft==before and sim.saves.active()==before,"preview preserves original "+expected)
+		if sim.page!="parts":return
+	expect(r.plan.after.frame=="dash212" and r.plan.cleared==["grams"],"race frame keeps matched pack")
 	await hit("pr/copy")
 	expect(sim.page=="bench" and sim.saves.index==1 and sim.saves.airframes.size()==2,"new copy selected")
 	if sim.saves.index!=1:return

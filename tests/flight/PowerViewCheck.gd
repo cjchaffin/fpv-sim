@@ -81,8 +81,10 @@ func contains(cells: PackedByteArray, word: String) -> bool:
 	return false
 
 
-func flight(panel, name: String) -> Dictionary:
+func flight(panel, name: String, hold_charge := false) -> Dictionary:
 	var spec := MatchData.spec({"parts":{}, "match_data":panel.match_data})
+	if hold_charge:
+		spec.infinite_battery = true
 	core.configure(spec)
 	core.reset(Vector3(0, .072+maxf(0.,spec.cg.y), 0), 0.)
 	check(absf(core.telemetry().volts-panel.voltage_at(0.)) < .000001, "starting open circuit")
@@ -107,16 +109,42 @@ func flight(panel, name: String) -> Dictionary:
 					cleared = false
 		var s: Dictionary = core.telemetry()
 		check(s.tick == elapsed and s.drops == 0 and s.armed == phase[0] and s.firmware, "schedule and arming")
+		if hold_charge:
+			check(s.mah == 0. and s.soc == initial_soc and s.amps > 0., "charge held with live current")
 		volts.append(s.volts)
 		states.append(core.firmware_state().battery)
 	var end: Dictionary = core.telemetry()
-	check(end.mah > 0. and end.soc < initial_soc, "native charge drains under load")
+	if not hold_charge:
+		check(end.mah > 0. and end.soc < initial_soc, "native charge drains under load")
 	check(is_equal_approx(end.soc, initial_soc - end.mah / spec.capacity_mah), "mAh agrees with remaining charge")
 	check(states[0] == 0 and states[5] == 0 and states[6] == 0 and cleared, "low-load recovery")
 	check(volts[4] < volts[3] and volts[5] > volts[4], "sag and recovery")
 	print("%s. %.3f V idle, %.3f V at 70%%, %.3f V at 95%%, %.3f V at cut. States %s. Low %s, critical %s." %
 		[name,volts[0],volts[3],volts[4],volts[5],states,warned,critical])
 	return {"volts":volts, "states":states, "warned":warned, "critical":critical}
+
+
+func low_pack() -> void:
+	# Identical commands outlast a 10%-charged, 300 mAh synthetic pack.
+	var spec := MatchData.spec({"parts":{}, "match_data":{"charge":10}})
+	spec.capacity_mah = 300
+	for option in [true, false, "true", 1]:
+		spec.infinite_battery = option
+		core.configure(spec)
+		core.reset(Vector3(0, .072+maxf(0.,spec.cg.y), 0), 0.)
+		var start: float = core.telemetry().soc
+		check(is_equal_approx(start, .1), "partial starting charge")
+		for i in 100:
+			core.tick(.01, Vector4.ZERO, false, false)
+		for i in 12:
+			core.tick(.01, Vector4.ZERO, true, false)
+		for i in 1000:
+			core.tick(.01, Vector4(0,0,0,1), true, false)
+		var s: Dictionary = core.telemetry()
+		if is_same(option, true):
+			check(s.armed and s.amps > 1. and s.soc == start and s.mah == 0., "testing beyond depletion")
+		else:
+			check(not s.armed and s.soc == 0. and is_equal_approx(s.mah, 30.), "empty interlock for %s" % var_to_str(option))
 
 
 func run(path: String) -> void:
@@ -148,6 +176,9 @@ func run(path: String) -> void:
 	check(changed.volts == original.volts, "threshold edits preserve bus trajectory")
 	check(original.states[3] == 0 and changed.states[3] == 1 and changed.states[4] == 2, "alert states")
 	check(changed.warned and changed.critical, "both OSD messages visible")
+	var held := flight(panel, "55 mOhm, fixed starting charge", true)
+	check(held.warned or held.critical, "live sag still triggers OSD alerts")
+	check(flight(panel, "55 mOhm, drain restored") == changed, "normal trajectory after testing")
 	core.controller("close", "", 0)
 	fc = core.controller("open", path, 1)
 	check(fc.ok and panel.matches(fc) and fc.clients == 0, "reopen saved thresholds")
@@ -158,6 +189,7 @@ func run(path: String) -> void:
 	var stock := flight(panel, "24 mOhm, edited alerts")
 	check(stock.volts[4] > changed.volts[4]+1. and stock.states[4] == 1 and not stock.critical,
 		"lower resistance at the same input")
+	low_pack()
 
 
 func _initialize() -> void:

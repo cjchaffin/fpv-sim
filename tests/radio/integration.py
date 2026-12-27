@@ -60,16 +60,16 @@ def build_test_core(work, scratch, game):
     radio = scratch / "radio"
     radio.mkdir()
     shutil.copy2(ROOT / "src/Kiln.cpp", scratch)
-    for file in ("Input.hpp", "Radio.hpp"):
+    for file in ("Input.hpp", "Receiver.hpp", "Radio.hpp", "WindowsInput.hpp"):
         shutil.copy2(ROOT / "src/radio" / file, radio)
     shutil.copy2(HERE / "MockWinMM.hpp", radio)
-    edit(radio / "Radio.hpp",
+    edit(radio / "WindowsInput.hpp",
          ("namespace fpv::radio {", 'namespace fpv::radio {\n#include "MockWinMM.hpp"', 1),
          ("joyGetNumDevs(", "fixtures::num(", 1),
          ("joyGetDevCapsW(", "fixtures::caps(", 2),
          ("joyGetPosEx(", "fixtures::pos(", 1),
          ("sample.timestamp = now();", "sample.timestamp = fixtures::tick();", 2),
-         ("if (hwnd && IsWindow(", "if (false && IsWindow(", 1))
+         ("IsWindow(", "fixtures::isWindow(", 1))
     # A fixture packet changes the sampled OS state without resetting the
     # flight interlock. The next poll still follows the production read path.
     edit(scratch / "Kiln.cpp",

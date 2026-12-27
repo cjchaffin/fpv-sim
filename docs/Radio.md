@@ -1,6 +1,27 @@
 # Five-inch radio input
 
-## Pilot setup
+## Wi-Fi UDP switch assignments
+
+In **Radio → Wi-Fi UDP**, CH1–4 provide roll, pitch, throttle and yaw. **Arm** and **Flight mode** each accept Auto, Keyboard or a channel from AUX1 / CH5 through AUX12 / CH16. **Rev** reverses the switch. A channel used by one control is skipped when cycling the other. The settings are saved per pilot.
+
+Auto uses CH5 for arm and CH6 for mode when the stream supplies them. A four-channel stream can use **F** to arm and **7**, **8**, **9** for modes. Once Auto has seen a channel, its disappearance interrupts flight. An explicit assignment requires the channel at launch. To use keys regardless of channel count, select Keyboard for that control.
+
+Hold the arm switch fully off with throttle low and sticks centered for at least 200 ms, then switch on. The middle position disarms. **F** always disarms and cannot arm with a bound switch. Set the low, middle and high mode positions in **Controller → Modes**, where the virtual controller receives the selection on AUX2 regardless of the mapped transmitter channel. Low is always Acro.
+
+Flight freezes on a missing assigned channel or a gap longer than 250 ms. Restore the stream, resume and repeat the hold before arming. **Scan USB** switches back to a saved calibrated USB radio when available and otherwise leaves the keyboard selected for setup. The Wi-Fi assignment tests use simulated packets and local loopback only.
+
+## Tango II Wi-Fi throttle
+
+Select **Radio → Wi-Fi UDP**, port **11000**, with **Auto** or **TBS**. Wait for **Tango II / 34 B** and a rising packet count. The Tango II format uses a type and count followed by 16 little-endian words. The nominal 0–33151 scale comes from switch travel. Check the sticks separately.
+
+1. Confirm that throttle alone moves **CH3** upward. The **T** bar shows raw channel movement. The percentage is the applied throttle. Check the channel assignment, direction and trims if the wrong axis moves or the other sticks stay off center.
+2. Keep Arm OFF and center roll, pitch and yaw. Move throttle to its actual bottom stop. Hold still for at least 0.35 seconds and click **Record low**.
+3. At full throttle click **Record high**. Return to the bottom and click **Confirm low**. Hold each stop still. Cancel or leave Radio to discard an incomplete capture.
+4. Verify approximately 0% and 100% through the full travel. **Clear range** restores the nominal scale. Allow a fresh low hold with Arm OFF before arming. Never use a partial stop to compensate for a raised stick.
+
+Only CH3 changes. Calibration requires endpoints in the lower and upper 15% of the nominal range, at least 75% travel and a repeated low within 160 counts. No trim or fixed offset is added. The normal 5% arm limit applies to the resulting throttle. The range stays in memory for this link and clears on loss, a new sender or format, binding changes, receiver restart or game exit. Recheck after a long loading pause. No pilot save fields change.
+
+## USB pilot setup
 
 Connect the Tango 2 with a USB data cable and select joystick mode. Click **Rescan**, then **Next device** if needed until four axes follow the sticks. The simulator reads Windows joystick data only. It has no hardware write path. If both a numbered USB entry and a DirectInput entry represent the same radio, try USB first. DirectInput exposes up to eight axes and 128 buttons when the game supplies its native window.
 
@@ -8,14 +29,17 @@ Connect the Tango 2 with a USB data cable and select joystick mode. Click **Resc
 2. Follow the prompts. Hold full throttle up, then full throttle down for two seconds each. Leave it low.
 3. Hold yaw right and left, pitch forward and back, then roll right and left. Move one axis at a time. Each steady hold advances automatically. The last one saves and selects the radio.
 4. Check the normalized channels. Full forward gives positive pitch. A right bank gives positive roll. Right yaw gives positive yaw. The throttle goes from zero to one without a detent in the middle. Reverse a mistaken assignment by calibrating again.
-5. A successful calibration clears the arm binding. To assign it again, click **Record off**, move one unused channel to ON, click **Bind on**, then return to OFF. A two-position switch is simplest. On a three-position switch the middle position disarms but does not count as OFF when rearming.
+5. A successful calibration clears both USB switch bindings. To assign arm again, click **Record off**, move one unused channel to ON, click **Bind on**, then return to OFF. A two-position switch is simplest. On a three-position switch the middle position disarms but does not count as OFF when rearming.
 6. Hold throttle at the bottom with roll, pitch and yaw centered for 200 ms. With no switch assigned, press **F** to arm or disarm. With a switch assigned, hold it at OFF during centering and move it to ON to arm. **F** still disarms and takes priority over a simultaneous switch movement. Return the switch all the way to OFF before rearming.
+7. For USB flight modes, keep arm OFF and the sticks centered with throttle low. Select **Record low**, move only the intended switch, then **Bind high**. The order defines direction. Check for 1000, 1500 and 2000 µs in the preview. Buttons skip the middle. Pick the middle and high positions in **Controller → Modes** for each aircraft. **Clear** under Flight mode restores keys **7**, **8**, **9** while preserving ARM. Losing focus or leaving setup cancels an incomplete assignment.
+
+An unassigned mode uses the existing FPVR1 calibration format. Assigning a USB mode switch saves FPVR2. Older versions cannot load that calibration. Clear the mode switch in this version before going back, or restore a backup. Verification uses mock joystick inputs only.
 
 Click **Reset calibration** to return to the center step. **Cancel** restores the last saved setup. Leaving Radio, losing focus, changing devices or selecting the keyboard also discards an unfinished calibration. If a short-range stick reaches its physical stop but the timer stays at two seconds, press **Enter** to capture that position manually.
 
 With calibration saved, lower throttle, switch arm fully off and release the other sticks. Select **Check center**. The two-second test measures roll, pitch and yaw noise before the existing deadband. The displayed suggestion leaves your settings alone until you press **Apply**. **Done** keeps the existing value. A held stick, excessive drift, a missing sample, loss of focus or a disconnected device cancels the test. **Enter** cannot start a new calibration while this check or its result is on screen.
 
-Use **Controller → Receiver** to inspect the raw axes and the normalized stick signals side by side. The 1000–2000 values express the simulator's normalized channels on a familiar scale. See the [receiver guide](Receiver-View.md) for channel order. A switch on **Controller → Modes** is a separate virtual selector operated by keys **7**, **8** and **9**.
+Use **Controller → Receiver** to inspect the raw axes and the normalized stick signals side by side. The 1000–2000 values express the simulator's normalized channels on a familiar scale. See the [receiver guide](Receiver-View.md) for channel order. The selector on **Controller → Modes** previews the virtual positions. A bound mode switch takes precedence over keys **7**, **8** and **9** in flight.
 
 After a disconnect, pause, focus change, aircraft reset or device change, repeat the centering and arm sequence. If a selected radio disconnects while paused, **Reset** and **Resume** keep the flight frozen. Reconnect, open **Radio setup** and click **Rescan**, or select **Use keyboard**. Opening setup resets that flight. Kiln remembers one calibration across all aircraft. Calibrating a different device replaces it. Changed slots or a changed transmitter channel layout may require recalibration. Check the live channels before returning to flight.
 
@@ -66,7 +90,8 @@ The example uses placeholder host functions. Sample once per new input update an
 | `advanceHold()`, `heldSeconds()`, `holdSeconds` | Call once after a fresh poll on the focused setup screen. Display elapsed time against the two-second target. |
 | `step()`, `prompt()`, `capture()`, `status()` | Steps 0 through 8. Both timed and manual capture return true only on the final successful commit. Intermediate advancement changes the step. Errors keep the previous saved profile. |
 | `read(s)`, `calibrated()`, `mapping()` | Only the selected calibrated input can produce live sticks. Failed reads clear all output. Use the mapping string to explain the chosen axes, direction and arm channel. |
-| `save()`, `load(text)` | One ASCII FPVR1 line without a newline, including device key, four channel triples plus indices, deadband, arm binding and FNV-1a checksum. The hangar stores a single shared preset. Invalid input leaves the last good calibration intact. |
+| `save()`, `load(text)` | One ASCII line without a newline, including device key, four channel triples plus indices, deadband, arm binding and FNV-1a checksum. FPVR2 adds a mode binding to FPVR1. The hangar stores a single shared preset. Invalid input leaves the last good calibration intact. |
+| `markModeLow()`, `bindMode()`, `cancelMode()`, `clearMode()` | Record two fresh positions of one unused control. Cancel discards the pending low position. Clear restores keyboard modes without changing the arm binding. |
 | `deadband()`, `setDeadband(fraction)` | Default 0.025 of each angular half-travel, allowed 0 to 0.20. Save the resulting profile. No throttle deadband or rate expo is applied here. |
 | `markArmOff()`, `bindArm()`, `clearArm()` | A new calibration records the initial switch reference. A loaded profile needs an explicit OFF reference for rebinding. Bind rejects multiple changed buttons or unused axes. Save after edits. |
 

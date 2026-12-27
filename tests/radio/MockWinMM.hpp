@@ -10,6 +10,7 @@ struct Joystick {
 };
 inline Joystick devices[2];
 
+inline bool isWindow(HWND) { return false; }
 inline unsigned num() { return 2; }
 
 inline void update(int slot, const std::string& packet) {

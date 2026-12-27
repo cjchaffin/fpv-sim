@@ -17,6 +17,7 @@ var loop := RaceLoop.new()
 var ui := RaceUI.new()
 var renderer: GateRenderer
 var selected_course
+var course_page := 0
 var panel := ""
 var mode := "off" # "off", "race", "record"
 var message := ""
@@ -55,6 +56,29 @@ func _sync_default_course() -> void:
 	if selected_course != null and selected_course.location == (sim.location if sim else 0):
 		return
 	selected_course = list[0] if not list.is_empty() else null
+
+
+func _sync_course_page() -> void:
+	var courses := available_courses()
+	course_page = 0
+	if selected_course == null:
+		return
+	for i in courses.size():
+		if courses[i].id == selected_course.id:
+			course_page = floori(float(i) / RaceUI.COURSES_PER_PAGE)
+			return
+
+
+func _turn_course_page(direction: int) -> void:
+	var courses := available_courses()
+	var last := maxi(0, ceili(float(courses.size()) / RaceUI.COURSES_PER_PAGE) - 1)
+	var next := clampi(course_page + direction, 0, last)
+	if next == course_page:
+		return
+	course_page = next
+	# Keep the selected course visible and Start Race consistent with the page.
+	selected_course = courses[course_page * RaceUI.COURSES_PER_PAGE]
+	message = ""
 
 
 func _world():
@@ -97,12 +121,14 @@ func _sync_collision(course) -> int:
 
 func _exit_editor_to_hub() -> void:
 	panel = "hub"
-	if mode == "race" and selected_course != null and selected_course.is_valid():
+	_sync_course_page()
+	# Browsing a course, including a saved edit, does not start it.
+	if mode == "race" and loop.course != null and loop.course.is_valid():
 		if renderer:
-			renderer.rebuild(selected_course)
+			renderer.rebuild(loop.course)
 			var active_idx := -1 if loop.state == RaceLoop.State.FINISHED else loop.next_gate
 			renderer.update_highlight(active_idx, loop.missed_gate, -1, loop.cleared_gates)
-		_sync_collision(selected_course)
+		_sync_collision(loop.course)
 	else:
 		if renderer:
 			renderer.clear()
@@ -113,10 +139,11 @@ func _exit_editor_to_hub() -> void:
 			sim.deck.queue_redraw()
 
 
-func location_changed() -> void:
+func end_session() -> void:
 	mode = "off"
 	builder.cancel_recording()
 	loop.reset()
+	loop.course = null
 	if renderer:
 		renderer.clear()
 	if _collision_has_gates and is_instance_valid(_collision_world) and _collision_world == _world():
@@ -124,6 +151,10 @@ func location_changed() -> void:
 	else:
 		_collision_has_gates = false
 		_collision_world = null
+
+
+func location_changed() -> void:
+	end_session()
 	selected_course = null
 	_sync_default_course()
 
@@ -134,6 +165,7 @@ func show() -> void:
 	if sim.page == "flight":
 		sim.pause_flight()
 	_sync_default_course()
+	_sync_course_page()
 	panel = "hub"
 	message = ""
 	sim.shade.visible = true
@@ -157,9 +189,13 @@ func close() -> void:
 
 func start_race(course = null) -> bool:
 	var target = course if course != null else selected_course
-	if target == null or not target.is_valid():
+	if target == null or not target.is_valid() or target.location != sim.location:
 		message = "Select a valid course first."
 		return false
+	if _sync_collision(target) <= 0 and _world() != null:
+		message = "Could not install the race gates. Check the course and retry."
+		return false
+	builder.cancel_recording()
 	selected_course = target
 	mode = "race"
 	panel = ""
@@ -168,15 +204,24 @@ func start_race(course = null) -> bool:
 	if renderer:
 		renderer.rebuild(target)
 		renderer.update_highlight(0, -1, -1, loop.cleared_gates)
-	_sync_collision(target)
+	if not _launch_session():
+		return false
 	_load_pb_ghost_if_available(target)
+	return true
+
+
+func _launch_session() -> bool:
 	if sim.page != "flight":
 		sim.launch()
-	else:
-		if sim.practice:
-			sim.practice.reset_live(false)
-		sim.resume()
-	return true
+		if sim.page == "flight":
+			return true
+	elif not sim.practice or sim.practice.reset_live(false):
+		return true
+	# A failed preflight can leave us on the same menu or in Radio.
+	# Never leak a failed race into the pilot's next free flight.
+	if mode != "off":
+		end_session()
+	return false
 
 
 func start_fly_to_build() -> bool:
@@ -192,12 +237,8 @@ func start_fly_to_build() -> bool:
 	if renderer:
 		renderer.clear()
 	_sync_collision(null)
-	if sim.page != "flight":
-		sim.launch()
-	else:
-		if sim.practice:
-			sim.practice.reset_live(false)
-		sim.resume()
+	if not _launch_session():
+		return false
 	sim.notify("Fly-to-Build recording started. Press T to drop gates, K to finish.")
 	return true
 
@@ -269,8 +310,8 @@ func _load_pb_ghost_if_available(course) -> void:
 
 
 func on_reset() -> void:
-	if mode == "race" and selected_course != null:
-		loop.begin(selected_course, active_class_id(), false)
+	if mode == "race" and loop.course != null:
+		loop.begin(loop.course, active_class_id(), false)
 		if renderer:
 			renderer.update_highlight(0, -1, -1, loop.cleared_gates)
 
@@ -379,11 +420,16 @@ func _refresh_editor() -> void:
 func press(id: String) -> void:
 	if id == "race/close":
 		close()
+	elif id == "race/page/prev":
+		_turn_course_page(-1)
+	elif id == "race/page/next":
+		_turn_course_page(1)
 	elif id.begins_with("race/select/"):
 		var idx := int(id.get_slice("/", 2))
 		var list := available_courses()
 		if idx >= 0 and idx < list.size():
 			selected_course = list[idx]
+			course_page = floori(float(idx) / RaceUI.COURSES_PER_PAGE)
 			message = "Selected: %s (%d gates)" % [selected_course.name, selected_course.gates.size()]
 	elif id == "race/start":
 		start_race()
@@ -398,12 +444,7 @@ func press(id: String) -> void:
 			var res := Course.save_custom(selected_course)
 			message = "Saved JSON: " + str(res.get("path", "")) if res.ok else str(res.get("error", "Save failed."))
 	elif id == "race/clear":
-		mode = "off"
-		builder.cancel_recording()
-		loop.reset()
-		if renderer:
-			renderer.clear()
-		_sync_collision(null)
+		end_session()
 		message = "Race cleared."
 	elif id.begins_with("race/ed/"):
 		match id.get_slice("/", 2):

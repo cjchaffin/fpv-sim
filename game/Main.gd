@@ -9,7 +9,7 @@ const Inspect=preload("res://Inspection.gd")
 const Studio=preload("res://Studio.gd")
 const Delay=preload("res://video/Delay.gd")
 const Deck=preload("res://Deck.gd")
-const BUILD="1.5.0"
+const BUILD="1.6.0-preview2"
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Kit=preload("res://catalog/Kit.gd")
 var part_review=preload("res://PartReview.gd").new()
@@ -95,7 +95,9 @@ var trace=[]
 var radio_active=false
 var udp:UdpJoystick=UdpJoystick.new()
 var udp_active:bool=false
-var _udp_prev_arm:bool=false
+var _udp_stamp:int=-1
+var _udp_ready_for_key:bool=false
+var _udp_key_pending:bool=false
 var profile={"core_us":0,"sound_us":0,"osd_us":0,"frames":0}
 var slot=0
 var origin_page="home"
@@ -329,6 +331,11 @@ func _ready():
 		await preload("res://Film.gd").new().capture(self)
 
 func configure_udp():
+	if not udp.set_bindings(pilot.get("udp_arm",1),pilot.get("udp_flight_mode",1)):
+		udp.stop()
+		udp_active=false
+		if pilot.input=="udp":radio_active=false
+		return
 	if not out_dir.is_empty():
 		udp.stop()
 		udp_active=false
@@ -338,7 +345,7 @@ func configure_udp():
 	udp.configure(mode,port)
 	if pilot.input=="udp":
 		udp.poll()
-		udp_active=udp.is_active()
+		udp_active=udp_ready()
 		radio_active=udp_active
 	else:
 		udp_active=false
@@ -347,21 +354,21 @@ func refresh_radio():
 	# Export checks and footage use isolated keyboard or scripted sticks.
 	# Keep USB enumeration out of these runs even if a radio is plugged in.
 	if not out_dir.is_empty():
-		rx=core.receiver("","",0)
+		rx=core.receiver("snapshot","",0)
 		udp.stop()
 		udp_active=false
 		radio_active=false
 		return
+	configure_udp()
+	if pilot.input=="udp":
+		rx=core.receiver("snapshot","",0)
+		if not udp.is_listening() and not udp.bind_error.is_empty():notify(udp.bind_error)
+		return
 	var handle=DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE)
 	rx=core.receiver("scan","",handle)
 	if pilot.radio!="":rx=core.receiver("load",pilot.radio,0)
-	configure_udp()
-	if pilot.input=="udp":
-		radio_active=udp_active
-		if not udp.is_listening() and not udp.bind_error.is_empty():notify(udp.bind_error)
-	else:
-		radio_active=pilot.input=="radio" and rx.calibrated
-		if pilot.input=="radio" and not radio_active:notify("Radio unavailable. Reconnect or select keyboard.")
+	radio_active=pilot.input=="radio" and rx.calibrated
+	if pilot.input=="radio" and not radio_active:notify("Radio unavailable. Reconnect or select keyboard.")
 
 func update_radio(command:String) -> bool:
 	rx=core.receiver(command,"",1)
@@ -372,6 +379,33 @@ func update_radio(command:String) -> bool:
 		notify(rx.status)
 	radio_active=pilot.input=="radio" and rx.calibrated
 	return committed
+
+func usb_mode_action(command:String):
+	if page!="radio" or pilot.input=="udp" or not saves.allow_write:return
+	if not (active_window or auto_mode) or not rx.get("calibrated",false) or rx.calibrating:return
+	if rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!="":return
+	var previous:String=rx.preset
+	var saved:String=pilot.radio
+	var source:String=pilot.input
+	rx=core.receiver(command,"",1)
+	if not rx.ok or not rx.calibrated or command=="mode_low":
+		radio_active=pilot.input=="radio" and rx.connected and rx.calibrated
+		notify(rx.status)
+		return
+	pilot.radio=rx.preset
+	pilot.input="radio"
+	if saves.store():
+		notify(rx.status)
+	else:
+		pilot.radio=saved
+		pilot.input=source
+		rx=core.receiver("load",previous,0)
+		notify(saves.warning)
+	radio_active=pilot.input=="radio" and rx.connected and rx.calibrated
+
+func mode_switch_assigned() -> bool:
+	if pilot.input=="udp":return udp.mode_required()
+	return pilot.input=="radio" and rx.get("mode_bound",false)
 
 func rebuild():
 	aircraft=saves.active()
@@ -490,10 +524,18 @@ func reset_craft():
 	if trail_clip!=null and trail_clip.recording:_trail_clear()
 	stick_menu.cancel()
 	aux_position=1000
+	clear_udp_key()
 	# Do not play old motor RPM while the flight controller settles.
 	var restart_audio=player!=null and player.playing
 	_stop_sound()
 	var pad=site.meta.pads[pad_index]
+	# Latch at launch, before practice records the spec for deterministic retry.
+	# Starting a race from flight can reset without rebuilding the aircraft.
+	var hold_charge:bool=practice.starting and race.mode=="off" and pilot.get("infinite_battery",false)
+	if hold_charge!=spec.get("infinite_battery",false):
+		if hold_charge:spec.infinite_battery=true
+		else:spec.erase("infinite_battery")
+		core.configure(spec)
 	if practice.starting:
 		practice.begin(pad)
 	else:
@@ -519,7 +561,10 @@ func reset_craft():
 	# The virtual controller calibrates with a full 6S supply. Allow a
 	# fresh voltage reading and canvas update before showing its glyphs.
 	osd_first_tick=125
-	sampled=core.sample(0.,radio_active,Vector4.ZERO,false)
+	if pilot.input=="udp":
+		sampled=sample_udp(0.,false)
+	else:
+		sampled=core.sample(0.,pilot.input=="radio" and radio_active,Vector4.ZERO,false)
 	if radio_active and not sampled.ok:radio_active=false
 	if page=="flight":pilot_view()
 	if restart_audio and not practice.failed:_start_sound()
@@ -629,6 +674,8 @@ func navigate(next):
 		notify("Save match or Cancel before leaving.")
 		return
 	if was=="flight" and next!=was:stick_menu.cancel()
+	if race.mode!="off" and was in ["flight","pause"] and next not in ["flight","pause"]:
+		race.end_session()
 	# Input can arrive twice between draws. Old hit regions must not
 	# activate options on another page, especially a virtual listener.
 	deck.targets.clear()
@@ -636,7 +683,10 @@ func navigate(next):
 	if was=="parts" and next!="parts":part_review.leave()
 	if was=="fc":tuning.leave()
 	if was=="rename":workshop.exit_name()
-	if was=="radio" and next!="radio" and (rx.calibrating or rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!=""):update_radio("cancel")
+	if was=="radio" and next!="radio":
+		udp.cancel_capture()
+		if rx.get("mode_pending",false):update_radio("mode_cancel")
+		if rx.calibrating or rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!="":update_radio("cancel")
 	page=next
 	if next=="fc":tuning.enter()
 	if next=="map":map.open()
@@ -653,7 +703,7 @@ func navigate(next):
 		arm_repeated=false
 		practice.hide_ghost()
 		practice.journal.interrupt()
-		core.interrupt()
+		interrupt_input()
 		_stop_sound()
 		if next!="pause":preview_view()
 	else:
@@ -663,12 +713,48 @@ func navigate(next):
 	deck.pointer=Vector2(-1,-1)
 	deck.queue_redraw()
 
+func udp_ready() -> bool:
+	return udp.is_active() and not udp.calibrating() and (not udp.arm_required() or udp.has_aux_arm()) and (not udp.mode_required() or udp.has_aux_mode())
+
+func clear_udp_key():
+	_udp_stamp=-1
+	_udp_ready_for_key=false
+	_udp_key_pending=false
+
+func interrupt_input():
+	clear_udp_key()
+	core.interrupt()
+
+func sample_udp(dt:float,edge:bool) -> Dictionary:
+	# A shorter frame followed by a complete one in the same poll still
+	# interrupts the gate. Missing channels never select keyboard arming.
+	var prior_loss:int=udp.loss_count
+	udp.poll()
+	udp_active=udp_ready() and udp.loss_count==prior_loss
+	radio_active=udp_active
+	var stamp:int=udp.last_packet_ms if udp_active else -1
+	# F may land between receiver packets. Only a ready, unbound gate
+	# can defer an arm. Disarm and switch vetoes always act immediately.
+	var bound:=udp.has_aux_arm()
+	if not udp_active or bound or arm_repeated or not _udp_ready_for_key:
+		_udp_key_pending=false
+	elif _udp_key_pending:
+		_udp_key_pending=not edge
+		edge=false
+	elif edge and stamp==_udp_stamp:
+		_udp_key_pending=true
+		edge=false
+	if _udp_key_pending and stamp!=_udp_stamp:
+		edge=true
+		_udp_key_pending=false
+	var result:Dictionary=core.sample_udp(dt,udp.sticks,edge,bound,udp.arm_switch_on,udp.arm_switch_safe,stamp)
+	_udp_ready_for_key=result.ready and not bound
+	_udp_stamp=stamp
+	return result
+
 func flight_input_ready() -> bool:
 	if pilot.input=="udp":
 		configure_udp()
-		udp.poll()
-		udp_active=udp.is_active()
-		radio_active=udp_active
 		return udp_active
 	if pilot.input!="radio":return true
 	# Pause and menu pages deliberately do not poll the active sticks. Check
@@ -827,7 +913,7 @@ func stick_input(dt,arm_requested,wants_radio):
 	# The menu owns the sticks until a continuous centered release. Start a
 	# fresh arming hold afterwards and never forward the gesture to the CLI.
 	practice.journal.interrupt()
-	core.interrupt()
+	interrupt_input()
 	sampled.armed=false
 	sampled.ready=false
 	if stick_menu.pending!="":
@@ -843,42 +929,27 @@ func stick_input(dt,arm_requested,wants_radio):
 func flight(dt):
 	var wants_udp:bool=pilot.input=="udp"
 	var wants_radio:bool=pilot.input=="radio"
-	if wants_udp:
-		udp.poll()
-		if not udp.is_active():
-			udp_active=false
-			radio_active=false
-			_udp_prev_arm=false
-			sampled=core.sample(0.,false,Vector4.ZERO,false)
-			pause_flight("Wi-Fi UDP signal lost. Flight frozen.")
-			return
-		udp_active=true
-		radio_active=true
-	elif wants_radio and not radio_active:
+	if wants_radio and not radio_active:
 		pause_flight("Radio disconnected. Reconnect and rescan.")
 		return
-	var values:Vector4=udp.sticks if wants_udp else (Vector4.ZERO if wants_radio else _keyboard(dt))
+	var values:Vector4=Vector4.ZERO if wants_udp or wants_radio else _keyboard(dt)
 	# Two presses can arrive between frames. A queued disarm wins over
 	# an arm, including when a bound switch rises in the same sample.
 	var use_edge:bool=arm_edge and (not arm_repeated or sampled.armed or sampled.get("bound",false))
-	if wants_udp and udp.has_aux_arm():
-		var sw_on:bool=udp.arm_switch_on
-		if sw_on and not _udp_prev_arm and not sampled.armed:use_edge=true
-		elif not sw_on and sampled.armed:use_edge=true
-		_udp_prev_arm=sw_on
-	if wants_udp and udp.has_aux_mode() and modes_enabled():
-		set_aux(udp.aux_mode_us())
 	var requested:bool=arm_edge or key_down(KEY_F)
-	sampled=core.sample(dt,wants_radio,values,use_edge)
+	sampled=sample_udp(dt,use_edge) if wants_udp else core.sample(dt,wants_radio,values,use_edge)
 	arm_edge=false
 	arm_repeated=false
 	if not sampled.ok:
 		radio_active=false
 		udp_active=false
-		pause_flight("Radio disconnected. Flight frozen.")
+		pause_flight("Wi-Fi UDP signal or assigned channel lost. Flight frozen." if wants_udp else "Radio disconnected. Flight frozen.")
 		return
+	if (wants_radio or wants_udp) and modes_enabled() and not stick_menu.active:
+		var position:int=sampled.get("mode_us",0) if wants_radio else (udp.aux_mode_us() if udp.has_aux_mode() else 0)
+		if position>0 and position!=aux_position:set_aux(position)
 	requested=requested or sampled.armed or state.armed or not sampled.get("safe",true)
-	if (fc.get("active",false) or stick_menu.active) and stick_input(dt,requested,wants_radio):
+	if (fc.get("active",false) or stick_menu.active) and stick_input(dt,requested,wants_radio or wants_udp):
 		last_us=Time.get_ticks_usec()
 		return
 	if pending_hold and not sampled.armed:return
@@ -933,6 +1004,13 @@ func _process(delta):
 	preview_clock+=minf(delta,.05)
 	if Time.get_ticks_msec()>note_until:note=""
 	if deck.shutdown.closing:return
+	# Drain the listener while out of flight, including pause and replay.
+	# Never feed these frames to the arming gate.
+	if page!="flight" and udp.is_listening():
+		udp.poll()
+		if pilot.input=="udp":
+			udp_active=udp_ready()
+			radio_active=udp_active
 	if deck.shutdown.opened:
 		deck.queue_redraw()
 		return
@@ -952,12 +1030,7 @@ func _process(delta):
 			preview_view()
 			studio.pose(preview_clock,page!="home")
 		"radio":
-			if udp.is_listening():
-				udp.poll()
-				if pilot.input=="udp":
-					udp_active=udp.is_active()
-					radio_active=udp_active
-			if active_window:
+			if active_window and pilot.input!="udp":
 				var committed=update_radio("hold" if rx.calibrating else ("center_tick" if rx.get("checking",false) else ""))
 				if committed and not saves.store():notify(saves.warning)
 		"fc":
@@ -996,6 +1069,9 @@ func _notification(what):
 		if page=="radio" and rx.calibrating:
 			update_radio("cancel")
 			notify("Focus lost. Calibration canceled.")
+		if page=="radio" and rx.get("mode_pending",false):
+			update_radio("mode_cancel")
+			notify("Focus lost. Flight mode setup canceled.")
 
 func _trail_prepare():
 	if trail_world!=null or studio==null:return
@@ -1071,7 +1147,7 @@ func _input(event):
 		if event.keycode==KEY_F and event.pressed:
 			stick_menu.cancel("Arm off to continue")
 			practice.journal.interrupt()
-			core.interrupt()
+			interrupt_input()
 		if event.keycode!=KEY_ESCAPE:return
 	if inspection:
 		inspection.input(event)
@@ -1134,7 +1210,7 @@ func _input(event):
 			KEY_ENTER,KEY_KP_ENTER:
 				if page in ["home","map"]:launch()
 				elif page=="pause":resume()
-				elif page=="radio" and not (rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!=""):
+				elif page=="radio" and pilot.input!="udp" and not (rx.get("checking",false) or rx.get("checked",false) or rx.get("center_hint","")!=""):
 					action("capture")
 			KEY_F:
 				if page=="flight":
@@ -1156,7 +1232,9 @@ func _input(event):
 					select_location(posmod(location+(-1 if event.shift_pressed else 1),World.KEYS.size()))
 			KEY_7,KEY_8,KEY_9:
 				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-					set_aux(1000+500*(event.keycode-KEY_7))
+					if page=="flight" and mode_switch_assigned():
+						notify("Use the flight mode switch or change its assignment in Radio.")
+					else:set_aux(1000+500*(event.keycode-KEY_7))
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:
 				if not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					var index=event.keycode-KEY_1
@@ -1299,6 +1377,15 @@ func action(id:String):
 		tuning.press(id.substr(2))
 		return
 	if page=="fc" and id not in ["fullscreen","fc"] and not tuning.can_leave():return
+	if id.begins_with("tango/"):
+		if page!="radio" or pilot.input!="udp":return
+		udp.poll()
+		if udp.capture_tango(id.trim_prefix("tango/"),Time.get_ticks_msec()):
+			interrupt_input()
+			deck.targets.clear()
+		return
+	if page=="radio" and rx.get("mode_pending",false) and id not in ["mode_low","mode_high","mode_clear"]:
+		update_radio("mode_cancel")
 	if id.begins_with("saved/"):
 		if page!="aircraft":return
 		navigate("bench")
@@ -1406,7 +1493,6 @@ func action(id:String):
 			elif select_part("camera",camera_id):
 				notify("%s camera, VTX and goggles   /   %d° tilt   /   %d° FOV"%["HD" if spec.hd else "Analog",aircraft.tilt,aircraft.fov])
 			return
-		# Preference only until KilnCore can hold charge independently of sag.
 		"infinite_battery":pilot.infinite_battery=not pilot.infinite_battery
 		"lens":pilot.lens=not pilot.lens
 		"video_fx":pilot.video_fx=not pilot.video_fx
@@ -1444,6 +1530,7 @@ func action(id:String):
 			rebuild()
 			tuning.enter()
 		"keys":
+			udp.cancel_capture()
 			if rx.calibrating or rx.get("checking",false) or rx.get("checked",false):update_radio("cancel")
 			radio_active=false
 			udp_active=false
@@ -1464,6 +1551,14 @@ func action(id:String):
 			pilot.input="udp"
 			configure_udp()
 			notify(udp.bind_error if not udp.bind_error.is_empty() else "Wi-Fi UDP joystick selected.")
+		"udp_arm-","udp_arm+","udp_flight_mode-","udp_flight_mode+":
+			if page!="radio" or pilot.input!="udp" or not saves.allow_write:return
+			var is_arm:=id.begins_with("udp_arm")
+			var key:="udp_arm" if is_arm else "udp_flight_mode"
+			var binding:=udp.cycle_binding(is_arm,dir)
+			if binding==1:pilot.erase(key)
+			else:pilot[key]=binding
+			configure_udp()
 		"udp_mode-","udp_mode+":
 			var next_mode:String=UdpJoystick.cycle_mode(str(pilot.get("udp_mode","off")),dir)
 			if next_mode=="off":
@@ -1500,6 +1595,18 @@ func action(id:String):
 				notify(saves.warning)
 			return
 		"scan":refresh_radio()
+		"mode_low","mode_high","mode_clear":
+			usb_mode_action(id)
+			return
+		"scan_usb":
+			if page!="radio" or pilot.input!="udp":return
+			pilot.input="keys"
+			refresh_radio()
+			if rx.calibrated:
+				pilot.input="radio"
+				radio_active=true
+				notify("Saved USB radio selected.")
+			else:notify("Keyboard selected. Connect and calibrate a USB radio.")
 		"cycle","calibrate","capture","cancel","off","bind","unbind":
 			update_radio(id)
 		"dead-","dead+":

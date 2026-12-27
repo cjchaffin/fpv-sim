@@ -378,3 +378,5 @@ func run(suite):
 	suite.expect(deck.studio_rect.position.y>80 and deck.studio_rect.end.y<deck.size.y-158,"Hangar preview clears navigation and flight details")
 	await suite.draw_page("pause")
 	suite.expect(deck.has_action("resume") and deck.has_action("reset"),"Pause actions")
+
+	await preload("res://AircraftMenuCheck.gd").new().run(suite)

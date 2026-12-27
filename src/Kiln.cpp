@@ -69,7 +69,7 @@ protected:
         KILN_BIND(surface); KILN_BIND(vertex_data); KILN_BIND(bake); KILN_BIND(clear_site); KILN_BIND(sweep);
         KILN_BIND(begin_site); KILN_BIND(probe_site); KILN_BIND(finish_site);
         KILN_BIND(configure); KILN_BIND(reset); KILN_BIND(reset_pad); KILN_BIND(tick); KILN_BIND(telemetry);
-        KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(interrupt); KILN_BIND(audio);
+        KILN_BIND(receiver); KILN_BIND(sample); KILN_BIND(sample_udp); KILN_BIND(interrupt); KILN_BIND(audio);
         KILN_BIND(controller); KILN_BIND(firmware_state); KILN_BIND(osd);
         KILN_BIND(osd_delta); KILN_BIND(osd_cells); KILN_BIND(lock_profile);
         KILN_BIND(past_pose); KILN_BIND(select_mode); KILN_BIND(reset_practice);
@@ -160,6 +160,8 @@ public:
         c.avionicsWatts=num("avionics_watts",c.avionicsWatts,0,40);
         c.xing5140Fit=bool(d.get("xing_5140_fit",false));
         c.initialSoc=num("soc",c.initialSoc,.01,1.);
+        const Variant infinite=d.get("infinite_battery",false);
+        c.infiniteBattery=infinite.get_type()==Variant::BOOL && bool(infinite);
         motor_scale=num("motor_limit",100.,50.,100.)*.01;
         c.rateType=String(d.get("rate_type","ACTUAL"))=="BETAFLIGHT"?flight::RateType::Betaflight:flight::RateType::Actual;
         c.centerDps=v("center_dps",c.centerDps,0.,1998.);
@@ -216,13 +218,17 @@ public:
         else if(action=="load")ok=radio.load(raw_text(detail));
         else if(action=="cancel")radio.cancel();
         else if(action=="center_cancel")radio.cancelCenterCheck();
-        else if(action=="off")ok=radio.markArmOff();
-        else if(action=="bind")ok=radio.bindArm();
+        else if(action=="mode_cancel")radio.cancelMode();
         else if(action=="unbind")radio.clearArm();
         else if(action=="deadband")ok=radio.setDeadband(float(value)*.001f);
         if(!action.is_empty())gate.reset();
-        radio.poll();
-        if(action=="calibrate")ok=radio.startCalibration();
+        const bool fresh=action!="snapshot" && radio.poll();
+        if(action=="off")ok=fresh && radio.markArmOff();
+        else if(action=="bind")ok=fresh && radio.bindArm();
+        else if(action=="mode_low")ok=fresh && radio.markModeLow();
+        else if(action=="mode_high")ok=fresh && radio.bindMode();
+        else if(action=="mode_clear")ok=fresh && radio.clearMode();
+        else if(action=="calibrate")ok=radio.startCalibration();
         else if(action=="center")ok=radio.startCenterCheck();
         else if(action=="center_tick")ok=radio.advanceCenterCheck();
         else if(action=="hold")ok=radio.advanceHold();
@@ -245,17 +251,32 @@ public:
         fpv::radio::Sticks stick{};radio.read(stick);
         d["sticks"]=Vector4(stick.roll,stick.pitch,stick.yaw,stick.throttle);
         d["bound"]=stick.armBound;d["on"]=stick.armOn;d["safe"]=stick.armSafe;
+        d["mode_bound"]=radio.modeBound();d["mode_pending"]=radio.modePending();
+        d["mode_mapping"]=text(radio.modeMapping());d["mode_us"]=stick.modeUs;
         return d;
     }
     Dictionary sample(double seconds,bool use_radio,Vector4 channels,bool arm_edge){
         fpv::radio::Sticks s{};bool ok=true;
         if(use_radio)ok=radio.poll() && radio.read(s);
         else{s.roll=channels.x;s.pitch=channels.y;s.yaw=channels.z;s.throttle=channels.w;}
+        return sample_input(seconds,s,ok,arm_edge);
+    }
+    Dictionary sample_udp(double seconds,Vector4 channels,bool arm_edge,bool bound,bool on,bool safe,int64_t packet_ms){
+        fpv::radio::Sticks s{};
+        s.roll=channels.x;s.pitch=channels.y;s.yaw=channels.z;s.throttle=channels.w;
+        s.armBound=bound;s.armOn=bound && on;s.armSafe=!bound || safe;
+        // Zero denotes unstamped keyboard input. Offset even the first packet
+        // so repeated render frames cannot accrue fresh centering time.
+        s.timestamp=1.+double(packet_ms)*.001;
+        return sample_input(seconds,s,packet_ms>=0 && !(bound && on && safe),arm_edge);
+    }
+    Dictionary sample_input(double seconds,const fpv::radio::Sticks& s,bool ok,bool arm_edge){
         const bool empty=craft.state.soc<=0;
         if(!ok || empty || practice_blocked)gate.reset();
         Dictionary d;
         d["ok"]=ok;d["armed"]=ok && !empty && !practice_blocked && gate.update(s,seconds,arm_edge);
         d["ready"]=gate.ready();d["bound"]=s.armBound;d["safe"]=s.armSafe;
+        d["mode_us"]=ok?s.modeUs:0;
         d["status"]=practice_blocked?fc_message:!ok?String("Radio lost. Reconnect and rescan."):
             (empty?String("Battery empty. Press R to reset."):String::utf8(gate.status()));
         d["sticks"]=Vector4(s.roll,s.pitch,s.yaw,s.throttle);

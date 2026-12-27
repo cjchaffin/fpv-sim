@@ -39,13 +39,13 @@ Every part field is an estimate unless its name appears in that entry's specifie
 | bms | [HQProp BMS](https://www.hqprop.com/hq-racing-prop-bms-2cw2ccw-poly-carbonate--p0363.html) lists 5.1 × 4.3, three blades, 4.3 g in its spec table. The narrative gives a less rounded 4.26 g. |
 | p5140 | [XING2 test table](https://www.rotorama.com/assets/docs/a7096414bfd47dcb0cecd5ae9a9d2967/46280-1/iflight-xing2-2207-1855kv-manual-en.pdf#page=8) and [prop dimensions](https://www.thingbits.in/products/iflight-xing2-2207-unibell-fpv-brushless-motor?taxon_id=258). Only the exact xing2 and p5140 selection enables the static bench interpolation. The blade count, prop mass and transient behavior remain estimates. |
 | rl3 | [Tattu R-Line V3](https://www.genstattu.com/ta-rl3-120c-1300-6s1p.html) lists a 6S 1300 mAh pack, 208 ± 20 g and 75 × 38 × 38 mm. |
-| rl5 | [Tattu R-Line V5](https://genstattu.com/tattu-r-line-version-5-0-1550mah-6s-150c-22-2v-lipo-battery-pack-with-xt60-plug/) lists a 6S 1550 mAh pack, 254 ± 20 g and 78 × 37 × 52 mm. |
+| rl5 | [Tattu R-Line V5](https://genstattu.com/tattu-r-line-version-5-0-1550mah-6s-150c-22-2v-lipo-battery-pack-with-xt60-plug/) lists a 6S 1550 mAh pack, 254 ± 20 g, 78 × 37 × 52 mm and an XT60 plug. The source identifies it as LiPo. |
 
 Both cataloged Tattu resistance values are estimates. All other parts are generic placeholders except the radio name, which reflects CJ's known controller. A 0 ms input profile adds no simulated delay. End-to-end USB and display latency are unknown.
 
 ## Selection rules and verification
 
-The assembly model checks video format, board mounts, disc clearance and simulated cell limits. Unknown IDs fall back by category with a warning. A current-bound combination may still fly with an advisory warning. Real connector, mounting, electrical and protocol compatibility are outside the model.
+The assembly model checks video format, board mounts, disc clearance and simulated cell limits. Unknown IDs fall back by category with a warning. A current-bound combination may still fly with an advisory warning. The R-Line V5 source identifies an XT60 plug. Other pack connectors are unknown. The 7-inch preset labels its 4200 mAh pack as Li-Ion. The simulator does not validate real connector, mounting, electrical or protocol compatibility. The 7-inch cruiser preset uses 6S Li-Ion. Changing a prop alone can retain a compatible 4S pack and ESC under the simulated rules.
 
 The 0.7 integration check covered 2,137 paired edits and 56 virtual flights. The lightest launch response in the standard 43% test reached 0.507 m after 600 ms. The roll test measured 174.62 to 175.10°/s. Use [the panel runner](../tests/flight/panels.py) with `--only catalog --only expansion --only kits` to repeat the controller, geometry, accessory and linked-edit checks in disposable profiles.
 

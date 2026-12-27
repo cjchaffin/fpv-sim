@@ -3,7 +3,9 @@
 #pragma once
 #include <stdint.h>
 
-#if defined(BF_BUILD)
+#if defined(BF_STATIC) || !defined(_WIN32)
+#define BF_API
+#elif defined(BF_BUILD)
 #define BF_API __declspec(dllexport)
 #else
 #define BF_API __declspec(dllimport)

@@ -147,7 +147,10 @@ def check_source():
     require(len(set(groups)) == 17 and len(textures) == len(dict(textures)) == 46,
             "Incomplete Poly Haven credits")
     artwork = ART | {"surface/" + name: checksum for name, checksum in textures}
-    game = entries(ROOT / "game", {"fonts", "surface", "site", "video", "lines", "catalog", "aircraft", "practice"})
+    game = entries(ROOT / "game", {
+        "fonts", "surface", "site", "video", "lines", "catalog", "aircraft", "practice",
+        "input", "mp", "race", "world",
+    })
     code = {name for name in game if name.endswith((".gd", ".gdshader"))}
     code.update({"Main.tscn", "kiln.gdextension", "project.godot"})
     same(game, code | set(artwork), "Game assets")
@@ -155,7 +158,9 @@ def check_source():
         require(digest(game[name]) == checksum, f"Art differs from credits at {name}")
     require({"Main.gd", "BuildInfo.gd", "site/World.gd", "LocalApp.gd",
              "practice/Practice.gd", "practice/Recording.gd", "practice/Retry.gd",
-             "practice/Spots.gd", "practice/Ghost.gd", "practice/PracticeTest.gd"} <= set(game),
+             "practice/Spots.gd", "practice/Ghost.gd", "practice/PracticeTest.gd",
+             "catalog/Fleet.gd", "input/UdpJoystick.gd", "world/WindConfig.gd",
+             "race/RaceController.gd", "mp/RemoteFleet.gd", "mp/Pack.gd"} <= set(game),
             "Missing game entry point")
     expected = {
         "tools/bootstrap.py": [APP_ID, APP_RELEASE, NOTICES["Firmware/GPL-3.0.txt"],

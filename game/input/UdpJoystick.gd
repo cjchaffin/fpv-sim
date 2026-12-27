@@ -13,7 +13,7 @@ const PORT_PRESETS: Array[int] = [11000, 14550, 20000]
 const DEFAULT_PORT: int = 11000
 const MIN_PORT: int = 1024
 const MAX_PORT: int = 65535
-const DEFAULT_FAILSAFE_MS: int = 500
+const DEFAULT_FAILSAFE_MS: int = 250
 const MAX_CHANNELS: int = 16
 const AXIS_COUNT: int = 8
 const MAX_PACKET_BYTES: int = 256
@@ -66,7 +66,161 @@ var packet_count: int = 0
 var dropped_packets: int = 0
 var bind_error: String = ""
 var last_packet_ms: int = -1
+var _last_poll_ms: int = -1
+var _discard_queue: bool = false
 var channel_count: int = 0
+# 1 selects the original automatic binding, 0 selects keys, signed channel
+# numbers select a specific switch and its direction. Never use stick axes.
+const AUTO_AUX := 1
+const AUX_CHOICES := [1, 0, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10,
+	11, -11, 12, -12, 13, -13, 14, -14, 15, -15, 16, -16]
+var arm_binding := AUTO_AUX
+var mode_binding := AUTO_AUX
+var loss_count := 0
+
+# Calibration belongs to one uninterrupted Tango stream. Never learn from
+# startup, switch travel or an arbitrary lowest value seen during flight.
+const TANGO_MAX := 33151
+const HOLD_MS := 350
+const FRESH_MS := 80
+const JITTER := 160
+var tango_raw := -1
+var tango_range := Vector2i.ZERO
+var _pending := Vector2i(-1, -1)
+var _hold_start := -1
+var _hold_min := 0
+var _hold_max := 0
+
+
+func calibrating() -> bool:
+	return _pending.x >= 0
+
+
+func tango_step() -> String:
+	if tango_range.y > 0: return "clear"
+	if _pending.y >= 0: return "confirm"
+	if calibrating(): return "high"
+	return "low"
+
+
+func cancel_capture() -> void:
+	_pending = Vector2i(-1, -1)
+	_hold_start = -1
+
+
+func _clear_tango() -> void:
+	cancel_capture()
+	tango_range = Vector2i.ZERO
+	tango_raw = -1
+
+
+func _observe_tango(now: int) -> void:
+	if not arm_switch_safe or maxf(absf(sticks.x), maxf(absf(sticks.y), absf(sticks.z))) > .055:
+		_hold_start = -1
+		return
+	if _hold_start < 0 or now - last_packet_ms > FRESH_MS or now < last_packet_ms \
+			or tango_raw < _hold_max - JITTER or tango_raw > _hold_min + JITTER:
+		_hold_start = now
+		_hold_min = tango_raw
+		_hold_max = tango_raw
+	else:
+		_hold_min = mini(tango_raw, _hold_min)
+		_hold_max = maxi(tango_raw, _hold_max)
+
+
+func capture_hint(now: int) -> String:
+	if not is_active() or tango_raw < 0 or now < last_packet_ms or now - last_packet_ms > FRESH_MS:
+		return "Waiting for live Tango II packets."
+	if not arm_switch_safe: return "Switch Arm OFF."
+	if maxf(absf(sticks.x), maxf(absf(sticks.y), absf(sticks.z))) > .055:
+		return "Center roll, pitch and yaw. Check trims."
+	if tango_step() == "high":
+		if tango_raw < TANGO_MAX * .85: return "Raise throttle all the way."
+		if tango_raw - _pending.x < TANGO_MAX * .75: return "Travel too short. Check endpoints or cancel."
+	elif tango_raw > TANGO_MAX * .15:
+		return "Lower throttle all the way."
+	if _hold_start < 0 or last_packet_ms - _hold_start < HOLD_MS:
+		return "Hold still for 0.35 s."
+	if tango_step() == "confirm" and abs(tango_raw - _pending.x) > JITTER:
+		return "Return to the first low stop or cancel."
+	return ""
+
+
+func capture_tango(step: String, now: int) -> bool:
+	if step == "cancel" and calibrating():
+		cancel_capture()
+		return true
+	if step != tango_step() or tango_raw < 0 or not is_active(): return false
+	if step == "clear":
+		tango_range = Vector2i.ZERO
+		sticks.w = float(tango_raw) / TANGO_MAX
+	else:
+		if not capture_hint(now).is_empty(): return false
+		match step:
+			"low": _pending.x = tango_raw
+			"high": _pending.y = tango_raw
+			"confirm":
+				var low := mini(_pending.x, tango_raw)
+				if _pending.y - low < TANGO_MAX * .75: return false
+				tango_range = Vector2i(low, _pending.y)
+				cancel_capture()
+				sticks.w = _tango_throttle()
+	_hold_start = -1
+	return true
+
+
+func _tango_throttle() -> float:
+	if tango_range.y == 0: return float(tango_raw) / TANGO_MAX
+	return clampf(float(tango_raw - tango_range.x) / (tango_range.y - tango_range.x), 0., 1.)
+var _seen_arm := false
+var _seen_mode := false
+
+
+static func aux_channel(binding: int, arm: bool) -> int:
+	return (5 if arm else 6) if binding == AUTO_AUX else absi(binding)
+
+
+static func aux_label(binding: int, arm: bool) -> String:
+	if binding == 0:
+		return "Keyboard"
+	var ch := aux_channel(binding, arm)
+	var suffix := " · Auto" if binding == AUTO_AUX else (" · Rev" if binding < 0 else "")
+	return "AUX%d / CH%d%s" % [ch - 4, ch, suffix]
+
+
+func cycle_binding(arm: bool, direction: int) -> int:
+	var pos := AUX_CHOICES.find(arm_binding if arm else mode_binding)
+	var taken := aux_channel(mode_binding if arm else arm_binding, not arm)
+	for i in AUX_CHOICES.size():
+		pos = posmod(pos + direction, AUX_CHOICES.size())
+		var choice: int = AUX_CHOICES[pos]
+		if choice == 0 or aux_channel(choice, arm) != taken:
+			return choice
+	return AUTO_AUX
+
+
+func set_bindings(arm: int, flight_mode: int) -> bool:
+	if arm not in AUX_CHOICES or flight_mode not in AUX_CHOICES:
+		return false
+	if arm != 0 and aux_channel(arm, true) == aux_channel(flight_mode, false):
+		return false
+	if arm != arm_binding or flight_mode != mode_binding:
+		loss_count += 1
+		if arm != arm_binding: _seen_arm = false
+		if flight_mode != mode_binding: _seen_mode = false
+		arm_binding = arm
+		mode_binding = flight_mode
+		connected = false
+		_reset_channels()
+	return true
+
+
+func arm_required() -> bool:
+	return _seen_arm if arm_binding == AUTO_AUX else arm_binding != 0
+
+
+func mode_required() -> bool:
+	return _seen_mode if mode_binding == AUTO_AUX else mode_binding != 0
 
 ## Discovery / activation state (read-only for callers).
 var discovered_ip: String = ""
@@ -337,12 +491,30 @@ static func build_release_request(ip: String) -> Dictionary:
 	}
 
 
+# Tango II XF 6.36 / Wi-Fi 2.25: type, count, then 16 little-endian words.
+# The physical switch endpoints were 0 and 33151, with neutral sticks near 16585.
+static func parse_tango_wifi(packet: PackedByteArray) -> Dictionary:
+	if packet.size() != 34 or packet[0] != 1 or packet[1] != 16:
+		return {"ok": false}
+	var out := PackedFloat32Array()
+	out.resize(MAX_CHANNELS)
+	for i in range(16):
+		var word := packet.decode_u16(2 + 2 * i)
+		# Reject missing-input markers (0xf26a) and corrupt words before ingest.
+		if word > TANGO_MAX:
+			return {"ok": false}
+		out[i] = 2.0 * float(word) / TANGO_MAX - 1.0
+	return {"ok": true, "protocol": "tbs", "channels": out, "count": 16, "tango_raw": packet.decode_u16(6)}
+
+
 static func parse_packet(packet: PackedByteArray, active_mode: String) -> Dictionary:
 	if packet.is_empty() or packet.size() > MAX_PACKET_BYTES:
 		return {"ok": false}
 	var norm_mode: String = normalize_mode(active_mode)
 	if norm_mode == "off":
 		return {"ok": false}
+	if packet.size() == 34 and norm_mode in ["auto", "tbs"] and not _has_elrs_magic(packet):
+		return parse_tango_wifi(packet)
 	if norm_mode == "auto":
 		var crsf: Dictionary = parse_crsf_rc_frame(packet)
 		if bool(crsf.get("ok", false)):
@@ -411,6 +583,7 @@ static func encode_elrs_packet(channels_norm: Array, fmt: int = ELRS_FMT_US, hea
 
 
 func _reset_channels() -> void:
+	_clear_tango()
 	channels.resize(MAX_CHANNELS)
 	for i in range(MAX_CHANNELS):
 		channels[i] = -1.0 if i == 2 else 0.0
@@ -434,6 +607,9 @@ func _apply_deadband(v: float) -> float:
 
 
 func stop() -> void:
+	if connected: loss_count += 1
+	_seen_arm = false
+	_seen_mode = false
 	_release_discovered()
 	if _listening:
 		_peer.close()
@@ -445,6 +621,8 @@ func stop() -> void:
 	source_ip = ""
 	packet_rate_hz = 0.0
 	last_packet_ms = -1
+	_last_poll_ms = -1
+	_discard_queue = false
 	bind_error = ""
 	_rate_stamps.clear()
 	_reset_channels()
@@ -509,11 +687,11 @@ func is_active() -> bool:
 
 
 func has_aux_arm() -> bool:
-	return connected and channel_count >= 5
+	return connected and arm_binding != 0 and channel_count >= aux_channel(arm_binding, true)
 
 
 func has_aux_mode() -> bool:
-	return connected and channel_count >= 6
+	return connected and mode_binding != 0 and channel_count >= aux_channel(mode_binding, false)
 
 
 func aux_mode_us() -> int:
@@ -522,6 +700,12 @@ func aux_mode_us() -> int:
 
 func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	var ch_data: PackedFloat32Array = parsed["channels"]
+	var protocol := str(parsed.get("protocol", ""))
+	var tango := parsed.has("tango_raw")
+	if connected and (ip != source_ip or protocol != detected_protocol or tango != (tango_raw >= 0) or now - last_packet_ms > failsafe_ms):
+		loss_count += 1
+		_clear_tango()
+	tango_raw = int(parsed.get("tango_raw", -1))
 	for i in range(MAX_CHANNELS):
 		channels[i] = ch_data[i] if i < ch_data.size() else (-1.0 if i == 2 else 0.0)
 	for i in range(AXIS_COUNT):
@@ -530,23 +714,34 @@ func _ingest(parsed: Dictionary, ip: String, now: int) -> void:
 	var roll: float = _apply_deadband(channels[0])
 	var pitch: float = _apply_deadband(channels[1])
 	var throttle: float = clampf((channels[2] + 1.0) * 0.5, 0.0, 1.0)
+	if tango: throttle = _tango_throttle()
 	var yaw: float = _apply_deadband(channels[3])
 	sticks = Vector4(roll, pitch, yaw, throttle)
-	if channel_count >= 5:
-		arm_switch_on = channels[4] >= ARM_ON_THRESHOLD
-		arm_switch_safe = channels[4] <= ARM_SAFE_THRESHOLD
+	var arm_ch := aux_channel(arm_binding, true)
+	var mode_ch := aux_channel(mode_binding, false)
+	# Record losses even when a later frame in this poll restores the channel.
+	if (arm_required() and channel_count < arm_ch) or (mode_required() and channel_count < mode_ch):
+		loss_count += 1
+	if arm_ch > 0 and channel_count >= arm_ch:
+		_seen_arm = true
+		var value := channels[arm_ch - 1] * signi(arm_binding)
+		arm_switch_on = value >= ARM_ON_THRESHOLD
+		arm_switch_safe = value <= ARM_SAFE_THRESHOLD
 	else:
 		arm_switch_on = false
 		arm_switch_safe = true
-	if channel_count >= 6:
-		if channels[5] <= -0.35:
+	if mode_ch > 0 and channel_count >= mode_ch:
+		_seen_mode = true
+		var value := channels[mode_ch - 1] * signi(mode_binding)
+		if value <= -0.35:
 			aux_mode = 1000
-		elif channels[5] >= 0.35:
+		elif value >= 0.35:
 			aux_mode = 2000
 		else:
 			aux_mode = 1500
 	else:
 		aux_mode = 1000
+	if tango: _observe_tango(now)
 	detected_protocol = str(parsed.get("protocol", ""))
 	if not ip.is_empty():
 		source_ip = ip
@@ -573,15 +768,25 @@ func poll(now_ms: int = -1) -> bool:
 	var now: int = Time.get_ticks_msec() if now_ms < 0 else now_ms
 	if not _listening:
 		return false
+	# The socket has no per-packet arrival times. After a render stall
+	# discard queued frames until the queue is empty, then wait for new input.
+	if _last_poll_ms >= 0 and now - _last_poll_ms > failsafe_ms and connected:
+		_discard_queue = true
+	_last_poll_ms = now
 	var drained: int = 0
 	while _peer.get_available_packet_count() > 0 and drained < MAX_DRAIN_PER_POLL:
 		var packet: PackedByteArray = _peer.get_packet()
 		var err: int = _peer.get_packet_error()
 		drained += 1
-		if err != OK or packet.is_empty():
+		if _discard_queue or err != OK or packet.is_empty():
 			dropped_packets += 1
 			continue
 		var ip: String = _peer.get_packet_ip()
+		# Short Tango frames otherwise look like 8/16 legacy raw channels.
+		if tango_raw >= 0 and ip == source_ip and packet.size() in [16, 32] and packet[0] == 1 and packet[1] == 16:
+			_hold_start = -1
+			dropped_packets += 1
+			continue
 		var parsed: Dictionary = parse_packet(packet, mode)
 		if bool(parsed.get("ok", false)):
 			_ingest(parsed, ip, now)
@@ -590,13 +795,17 @@ func poll(now_ms: int = -1) -> bool:
 		if bool(beacon.get("ok", false)):
 			_on_beacon(str(beacon.get("protocol", "")), ip, now)
 			continue
+		if ip == source_ip: _hold_start = -1
 		dropped_packets += 1
+	_discard_queue = _peer.get_available_packet_count() > 0
 	_update_rate(now)
 	_service_activation(now)
-	if last_packet_ms >= 0 and (now - last_packet_ms) > failsafe_ms:
+	if _discard_queue or (last_packet_ms >= 0 and (now - last_packet_ms) > failsafe_ms):
 		if connected:
+			loss_count += 1
 			connected = false
 			failsafe = true
+			_clear_tango()
 			sticks = Vector4.ZERO
 			arm_switch_on = false
 			arm_switch_safe = true

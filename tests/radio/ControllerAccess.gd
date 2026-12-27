@@ -183,10 +183,12 @@ func persistence():
 	expect("browser" not in g.note.to_lower(),"retry dismisses stale browser error")
 	g._notification(g.NOTIFICATION_WM_CLOSE_REQUEST)
 	expect(closed() and not g.core.firmware_state().active,"window exit closes both simulated endpoints")
+	expect(g.get_meta("qa_exit_requested",false),"shutdown requested exit before restart")
 	app.native=null
 	await close()
 	setup()
 	app.native=g.core
+	expect(not g.get_meta("qa_exit_requested",false),"restart creates a fresh host")
 	expect(g.aircraft.id==selected and g.fc.srate.x==81 and g.fc.warn==351 and closed(),"restart preserves tune and leaves link closed")
 	expect(g.fc.pid_profile==1 and g.fc.rate_profile==2,"restart restores profile selectors")
 	print("OFFLINE_RESTORE two profiles, simulated link shutdown and reload ",passed)

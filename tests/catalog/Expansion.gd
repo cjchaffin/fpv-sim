@@ -279,6 +279,27 @@ func geometry() -> void:
 	expect(mesh_differs(model._pack.mesh, original[1]), "pack details follow cell count")
 	model.build(Parts.spec({}))
 	expect(model._pack.mesh == original[1], "stock pack restored")
+	for pack in Parts.options("battery"):
+		var spec := Parts.spec({"battery": pack.id})
+		expect(spec.battery_connector == ("XT60" if pack.id == "rl5" else ""), "connector evidence " + pack.id)
+		expect(spec.battery_chemistry == ("Li-Ion" if pack.id == "p6s4200" else "LiPo"), "chemistry " + pack.id)
+	# Hold dimensions, color, cells and capacity fixed to isolate each mesh cache key.
+	for field in ["battery_connector", "battery_chemistry"]:
+		var changed := Parts.spec({})
+		changed[field] = "XT60" if field == "battery_connector" else "Li-Ion"
+		model.build(changed)
+		expect(mesh_differs(model._pack.mesh, original[1]), "printed " + field)
+		expect(model._frame.mesh == original[0], "markings reuse chassis " + field)
+	for frame in ["micro140", "cruiser308"]:
+		var changed := Parts.spec({})
+		changed.selection.frame = frame
+		model.build(changed)
+		var series := "K3" if frame == "micro140" else "K7"
+		expect(model._pack.mesh.resource_name.begins_with(series) and mesh_differs(model._pack.mesh, original[1]),
+				"strap follows " + frame)
+	model.build(Parts.spec({}))
+	# The bounded assembly cache may have evicted the original object by now.
+	expect(not mesh_differs(model._pack.mesh, original[1]), "stock markings restored after swaps")
 	model.free()
 	print("COMPONENT_MESH ", variants, " selections")
 

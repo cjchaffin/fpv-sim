@@ -33,12 +33,14 @@ func _send_and_poll(sender: PacketPeerUDP, receiver: UdpJoystick, packet: Packed
 
 func _init() -> void:
 	_test_static_helpers()
+	_test_tango_wifi()
 	_test_elrs_loopback()
 	_test_tbs_crsf_loopback()
 	_test_auto_detect_and_isolation()
 	_test_malformed_packets()
 	_test_rate_and_failsafe()
 	_test_profiles_roundtrip()
+	_test_aux_mapping()
 	_test_beacon_parsing()
 	_test_beacon_mode_filtering_loopback()
 	_test_activation_handshake_loopback()
@@ -138,6 +140,51 @@ func _test_elrs_loopback() -> void:
 	tx.close()
 	rx.stop()
 	expect(not rx.is_listening() and not rx.is_active(), "ELRS listener stopped cleanly")
+
+
+func _test_tango_wifi() -> void:
+	var frame := PackedByteArray([1, 16])
+	frame.resize(34)
+	for i in 16:
+		frame.encode_u16(2 + 2 * i, 16576)
+	frame.encode_u16(4, 16974)
+	frame.encode_u16(6, 2063)
+	frame.encode_u16(10, 0)
+	frame.encode_u16(12, 33151)
+	for mode in ["auto", "tbs"]:
+		var rx := UdpJoystick.new()
+		expect(rx.start_test_listener(mode), "Tango listener " + mode)
+		var tx := PacketPeerUDP.new()
+		expect(tx.set_dest_address("127.0.0.1", rx.bound_port) == OK, "Tango sender")
+		expect(_send_and_poll(tx, rx, frame, 100), "Tango synthetic frame " + mode)
+		expect(rx.detected_protocol == "tbs" and rx.channels.size() == 16, "Tango channel count")
+		expect(near(rx.channels[0], 0.0) and near(rx.channels[1], 0.024), "Tango roll and pitch")
+		expect(near(rx.channels[2], -0.876) and near(rx.channels[3], 0.0), "Tango throttle and yaw")
+		expect(rx.channels[4] == -1.0 and rx.channels[5] == 1.0 and near(rx.channels[15], 0.0), "Tango AUX and final channel")
+		var bad := frame.duplicate()
+		bad.encode_u16(32, 0xf26a)
+		bad.encode_u16(2, 0)
+		_send_and_poll(tx, rx, bad, 120)
+		expect(rx.packet_count == 1 and near(rx.channels[0], 0.0), "Tango missing channel rejects whole packet")
+		for length in [16,32]:
+			_send_and_poll(tx, rx, frame.slice(0, length), 120 + length)
+			expect(rx.packet_count == 1 and rx.last_packet_ms == 100, "Truncated Tango cannot refresh the stream")
+		tx.close()
+		rx.stop()
+	for mode in ["off", "elrs"]:
+		expect(not UdpJoystick.parse_packet(frame, mode).ok, "Tango mode isolation " + mode)
+	for index in [0, 1, 33]:
+		var invalid := frame.duplicate()
+		invalid[index] = 255
+		expect(not UdpJoystick.parse_packet(invalid, "auto").ok, "Tango invalid header or channel")
+	expect(not UdpJoystick.parse_packet(frame.slice(0, 33), "tbs").ok, "Tango truncated frame")
+	var channels := []
+	channels.resize(14)
+	channels.fill(0.0)
+	var headered := UdpJoystick.encode_elrs_packet(channels, UdpJoystick.ELRS_FMT_US, true)
+	var decoded := UdpJoystick.parse_packet(headered, "auto")
+	expect(headered.size() == 34 and decoded.ok and decoded.protocol == "elrs" and decoded.count == 14, "34-byte ELRS in Auto")
+	expect(not UdpJoystick.parse_packet(headered, "tbs").ok, "34-byte ELRS rejected in TBS")
 
 
 func _test_tbs_crsf_loopback() -> void:
@@ -251,12 +298,9 @@ func _test_rate_and_failsafe() -> void:
 	expect(rx.is_active() and not rx.failsafe, "Link active after burst")
 	expect(rx.status_text().begins_with("Connected · TBS"), "Status text shows Connected · TBS")
 
-	# Still within 500 ms failsafe timeout (last packet at 5180, check at 5630 = +450 ms)
-	expect(rx.poll(5630), "Link remains active at +450 ms")
-	expect(not rx.failsafe, "No failsafe at +450 ms")
-
-	# Past 500 ms failsafe timeout (5180 + 501 = 5681)
-	expect(not rx.poll(5681), "Link drops after >500 ms silence")
+	expect(rx.poll(5430), "Link remains active at +250 ms")
+	expect(not rx.failsafe, "No failsafe at +250 ms")
+	expect(not rx.poll(5431), "Link drops after >250 ms silence")
 	expect(rx.failsafe and not rx.is_active(), "Failsafe engaged")
 	expect(rx.sticks == Vector4.ZERO, "Failsafe zeros sticks and throttle")
 	expect(not rx.arm_switch_on and rx.arm_switch_safe, "Failsafe disarms AUX1")
@@ -265,7 +309,38 @@ func _test_rate_and_failsafe() -> void:
 	# Recovery on fresh packet
 	expect(_send_and_poll(tx, rx, pkt, 6000), "Fresh packet recovers from failsafe")
 	expect(rx.is_active() and not rx.failsafe, "Recovered link is active")
+	expect(not _send_and_poll(tx, rx, pkt, 6400), "A queued packet after a stall cannot restore the link")
+	expect(rx.failsafe and rx.last_packet_ms == 6000, "Backlog cannot refresh timestamp")
+	expect(_send_and_poll(tx, rx, pkt, 6420), "New packet restores the link")
 
+	tx.close()
+	rx.stop()
+
+
+func _test_aux_mapping() -> void:
+	var rx := UdpJoystick.new()
+	expect(rx.start_test_listener("elrs",0,"127.0.0.1"), "AUX listener")
+	var tx := PacketPeerUDP.new()
+	expect(tx.set_dest_address("127.0.0.1",rx.bound_port)==OK, "AUX sender")
+	var axes := [0.,0.,-1.,0.,1.,1.,1.,-1.]
+	var four := UdpJoystick.encode_elrs_packet(axes.slice(0,4),3,true)
+	var eight := UdpJoystick.encode_elrs_packet(axes,3,true)
+	expect(_send_and_poll(tx,rx,four,10) and not rx.arm_required(), "Legacy four-channel keyboard")
+	expect(_send_and_poll(tx,rx,eight,20) and rx.arm_switch_on and rx.arm_required(), "Auto learns CH5")
+	var stamp := rx.loss_count
+	expect(_send_and_poll(tx,rx,four,30) and rx.arm_required() and not rx.has_aux_arm(), "Short packet never downgrades bound arm")
+	expect(rx.loss_count>stamp, "Short packet tracked across render frames")
+	expect(not rx.set_bindings(7,-7) and not rx.set_bindings(2,6), "No duplicate switch or stick assignments")
+	expect(rx.set_bindings(-7,-8) and not rx.is_active(), "Rebinding requires a fresh packet")
+	expect(_send_and_poll(tx,rx,eight,40) and rx.arm_switch_safe and not rx.arm_switch_on and rx.aux_mode_us()==2000, "Reversed AUX3 and AUX4")
+	axes[6]=-1.
+	axes[7]=0.
+	expect(_send_and_poll(tx,rx,UdpJoystick.encode_elrs_packet(axes,3,true),50) and rx.arm_switch_on and rx.aux_mode_us()==1500, "Assigned high and middle")
+	expect(rx.set_bindings(0,0) and _send_and_poll(tx,rx,eight,60) and not rx.has_aux_arm() and not rx.has_aux_mode(), "Explicit keyboard control")
+	for arm in [false,true]:
+		for step in 28:
+			var choice:=rx.cycle_binding(arm,1)
+			expect(rx.set_bindings(choice,rx.mode_binding) if arm else rx.set_bindings(rx.arm_binding,choice),"Cycle skips occupied channels")
 	tx.close()
 	rx.stop()
 
@@ -288,6 +363,8 @@ func _test_profiles_roundtrip() -> void:
 	# 2. Non-default UDP settings round-trip
 	p1.global_settings["udp_mode"] = "elrs"
 	p1.global_settings["udp_port"] = 14550
+	p1.global_settings["udp_arm"] = -8
+	p1.global_settings["udp_flight_mode"] = 12
 	p1.global_settings["input"] = "udp"
 	expect(p1.store(), "Store UDP profile succeeds")
 
@@ -296,6 +373,17 @@ func _test_profiles_roundtrip() -> void:
 	expect(str(p2.global_settings.get("udp_mode", "off")) == "elrs", "Restored udp_mode == elrs")
 	expect(int(p2.global_settings.get("udp_port", 0)) == 14550, "Restored udp_port == 14550")
 	expect(p2.global_settings.input == "udp", "Restored input == udp")
+	expect(p2.global_settings.get("udp_arm")==-8 and p2.global_settings.get("udp_flight_mode")==12,"Switch assignments restored")
+	for bad in [2,17,-17,5.25,"5",false,-12]:
+		p2.global_settings.udp_arm=bad
+		expect(not p2.store(),"Refuse invalid or overlapping arm channel")
+	var retained:=Profiles.new(path)
+	expect(retained.restore() and retained.global_settings.get("udp_arm")==-8,"Invalid edit preserves previous profile")
+	var conflict:=FileAccess.open(path,FileAccess.WRITE)
+	conflict.store_string(JSON.stringify({"version":1,"airframes":[{"id":"k5","parts":{}}],"options":{"input":"udp","udp_mode":"auto","udp_arm":6}}))
+	conflict.close()
+	var rejected:=Profiles.new(path)
+	expect(rejected.restore() and rejected.global_settings.input=="keys" and not rejected.global_settings.has("udp_mode"),"Conflicting stored assignments disable UDP")
 
 	# 3. Invalid UDP settings fall back safely to off / 11000 / keys
 	var bad_json: String = JSON.stringify({
@@ -525,7 +613,7 @@ func _test_activation_handshake_loopback() -> void:
 
 	# 4. Stick frames arrive: activation stops
 	var sticks: PackedByteArray = UdpJoystick.encode_crsf_rc_frame([0.2, -0.2, -1.0, 0.0, -1.0, -1.0], 0xC8)
-	expect(_send_and_poll(tx, rx, sticks, 14100), "Stick frame activates link")
+	expect(_send_and_poll(tx, rx, sticks, 19920), "Stick frame activates link")
 	expect(rx.status_text().begins_with("Connected · TBS"), "Status returns to Connected once sticks flow")
 	_send_and_poll(tx, rx, _beacon_bytes("VELOCIDRONE"), 20000)
 	_send_and_poll(tx, rx, sticks, 20010)

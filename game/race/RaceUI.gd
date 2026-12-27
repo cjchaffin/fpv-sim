@@ -4,6 +4,7 @@ extends RefCounted
 
 const Course := preload("res://race/Course.gd")
 const RaceLoop := preload("res://race/RaceLoop.gd")
+const COURSES_PER_PAGE := 6
 
 
 func draw_panel(ctrl, d) -> void:
@@ -31,11 +32,13 @@ func _draw_hub(ctrl, d) -> void:
 	d.label("COURSES ON THIS MAP (%d)" % courses.size(), x, list_y, 17, d.MUTED, d.MONO)
 	list_y += 18.0
 	var row_h := 54.0
-	var max_rows := mini(courses.size(), 6)
-	for i in max_rows:
+	var first: int = ctrl.course_page * COURSES_PER_PAGE
+	var max_rows := mini(maxi(courses.size() - first, 0), COURSES_PER_PAGE)
+	for row in max_rows:
+		var i := first + row
 		var c = courses[i]
 		var sel: bool = ctrl.selected_course != null and ctrl.selected_course.id == c.id
-		var ry := list_y + i * (row_h + 8.0)
+		var ry := list_y + row * (row_h + 8.0)
 		d.surface(Rect2(x, ry, pw * 0.58, row_h), Color("a8ff3e24") if sel else Color("ffffff12"), 12)
 		if d.hit(x, ry, pw * 0.58, row_h, "race/select/%d" % i):
 			d.tile(x, ry, 4, row_h, d.LIME)
@@ -46,6 +49,13 @@ func _draw_hub(ctrl, d) -> void:
 		var pb := RaceLoop.load_pb(c.map_key, c.id, ctrl.active_class_id())
 		var pb_txt := "PB " + RaceLoop.format_time_ms(float(pb.get("total_time_ms", -1.0))) if not pb.is_empty() else "No PB yet"
 		d.label("%d gates · %d laps · %s · %s" % [c.gates.size(), c.laps, c.pad_id, pb_txt], x + 16, ry + 45, 15, d.MUTED, d.MONO, 0, pw * 0.54)
+
+	var pages := maxi(1, ceili(float(courses.size()) / COURSES_PER_PAGE))
+	if pages > 1:
+		var py := list_y + COURSES_PER_PAGE * (row_h + 8.0) + 2.0
+		d.button(x, py, 116, 38, "race/page/prev", "Previous", false, ctrl.course_page == 0)
+		d.label("%d / %d" % [ctrl.course_page + 1, pages], x + 175, py + 25, 16, d.MUTED, d.MONO, 1)
+		d.button(x + 234, py, 116, 38, "race/page/next", "Next", false, ctrl.course_page >= pages - 1)
 
 	# Right action column
 	var rx := x + pw * 0.61
