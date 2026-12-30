@@ -37,13 +37,17 @@ func run():
 	if host.whoop_room.craft != 1:
 		quit(1)
 		return
+	press(host, KEY_M)
+	if not host.whoop_room.manual or host.page != "home":
+		quit(1)
+		return
 	press(host, KEY_ESCAPE)
 	await process_frame
 	if host.whoop_room != null or host.page != "home":
 		quit(1)
 		return
 	host.action("whoop")
-	if not host.whoop_room:
+	if not host.whoop_room or host.whoop_room.manual:
 		quit(1)
 		return
 	press(host, KEY_ESCAPE)

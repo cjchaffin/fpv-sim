@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Keyboard-only, assisted arcade flight. No profile, radio or firmware access.
+## Assisted and manual arcade flight. No profile, radio or firmware access.
 
 const Court = preload("res://whoop/Court.gd")
 # Fictional game values. Radius includes the duct envelope.
@@ -13,6 +13,10 @@ var shell := SphereShape3D.new()
 var camera := Camera3D.new()
 var court := Court.new()
 var hud := Label.new()
+var help := Label.new()
+var sticks := preload("res://whoop/Sticks.gd").new()
+var manual := false
+var manual_best := [0.0, 0.0]
 var held := {}
 var craft := 0
 var gate := 0
@@ -41,9 +45,10 @@ func _ready():
 	camera.fov = 78
 	camera.current = true
 	_label(hud, Control.PRESET_TOP_WIDE, 24)
-	var help := Label.new()
+	add_child(sticks)
+	sticks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sticks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label(help, Control.PRESET_BOTTOM_WIDE, 21)
-	help.text = "WASD  Move     Q / E  Turn     Space / Ctrl  Up / Down     Shift  Slow     1 / 2  Size     R  Retry     P  Pause     Esc  Exit"
 	var dot := Label.new()
 	_label(dot, Control.PRESET_CENTER, 25)
 	dot.text = "+"
@@ -65,6 +70,10 @@ func _label(label: Label, preset: int, pixels: int):
 
 func reset_run():
 	held.clear()
+	sticks.clear()
+	sticks.visible = manual
+	var controls := "W/S Pitch   A/D Roll   Q/E Yaw   Space/Ctrl Lift   M Assist" if manual else "WASD Move   Q/E Turn   Space/Ctrl Up/Down   M Manual FPV"
+	help.text = controls + "     Shift Slow     1/2 Size     R Retry     P Pause     Esc Exit"
 	paused = false
 	running = false
 	yaw = 0.0
@@ -80,6 +89,7 @@ func reset_run():
 
 func freeze():
 	held.clear()
+	sticks.clear()
 	paused = true
 	update_hud()
 
@@ -93,6 +103,9 @@ func _input(event):
 		get_tree().quit()
 
 func handle(event: InputEvent) -> bool:
+	if manual and not paused and event is InputEventMouse:
+		sticks.pointer(event)
+		return false
 	if not event is InputEventKey or event.echo:
 		return false
 	if not event.pressed:
@@ -107,6 +120,9 @@ func handle(event: InputEvent) -> bool:
 				update_hud()
 			else:
 				freeze()
+		KEY_M:
+			manual = not manual
+			reset_run()
 		KEY_1, KEY_2, KEY_R:
 			if event.keycode != KEY_R:
 				craft = event.keycode - KEY_1
@@ -119,26 +135,41 @@ func handle(event: InputEvent) -> bool:
 func axis(positive: int, negative: int) -> float:
 	return float(held.has(positive)) - float(held.has(negative))
 
+func manual_motion(dt: float, channels: Vector4, model: Dictionary):
+	# Rotate the view about its own axes. Releasing a stick stops rotation
+	# without levelling the horizon. Lift and drift are fictional arcade effects.
+	var rotation_step := Vector3(-channels.y, -channels.z, -channels.x) * dt * 2.6
+	camera.basis = (camera.basis * Basis.from_euler(rotation_step)).orthonormalized()
+	yaw = atan2(camera.basis.z.x, camera.basis.z.z)
+	var push := camera.basis.y * (2.0 * channels.w) - Vector3.UP
+	var drift: Vector3 = push * model.speed * 2.0
+	body.velocity = body.velocity.lerp(drift.limit_length(model.speed), 1.0 - exp(-dt * model.response * 0.38))
+
 func _physics_process(dt: float):
 	if paused:
 		return
-	var turn := axis(KEY_Q, KEY_E)
-	var stick := Vector3(axis(KEY_D, KEY_A), axis(KEY_SPACE, KEY_CTRL), axis(KEY_S, KEY_W))
-	if not running and stick == Vector3.ZERO and turn == 0:
+	var channels := Vector4(axis(KEY_D, KEY_A), axis(KEY_W, KEY_S), axis(KEY_E, KEY_Q),
+		0.5 + axis(KEY_SPACE, KEY_CTRL) * 0.5)
+	if manual:
+		channels = sticks.sample(channels)
+	if not running and channels == sticks.NEUTRAL:
 		return
 	running = true
 	elapsed += dt
 	var model: Dictionary = CRAFT[craft]
 	var scale := 0.36 if held.has(KEY_SHIFT) else 1.0
-	yaw = wrapf(yaw + turn * scale * dt * 2.6, -PI, PI)
-	var local := stick.limit_length() * scale
-	local.y *= 0.52
-	var desired: Vector3 = local.rotated(Vector3.UP, yaw) * model.speed
-	var blend := 1.0 - exp(-dt * model.response)
-	body.velocity = body.velocity.lerp(desired, blend)
-	camera.rotation.y = yaw
-	camera.rotation.x = lerpf(camera.rotation.x, local.z * 0.14, blend)
-	camera.rotation.z = lerpf(camera.rotation.z, -local.x * 0.28, blend)
+	if manual:
+		manual_motion(dt, sticks.NEUTRAL.lerp(channels, scale), model)
+	else:
+		yaw = wrapf(yaw - channels.z * scale * dt * 2.6, -PI, PI)
+		var local := Vector3(channels.x, channels.w * 2 - 1, -channels.y).limit_length() * scale
+		local.y *= 0.52
+		var desired: Vector3 = local.rotated(Vector3.UP, yaw) * model.speed
+		var blend := 1.0 - exp(-dt * model.response)
+		body.velocity = body.velocity.lerp(desired, blend)
+		camera.rotation.y = yaw
+		camera.rotation.x = lerpf(camera.rotation.x, local.z * 0.14, blend)
+		camera.rotation.z = lerpf(camera.rotation.z, -local.x * 0.28, blend)
 	var before := body.position
 	var hit := body.move_and_collide(body.velocity * dt, false, 0.0005)
 	if hit:
@@ -151,8 +182,9 @@ func _physics_process(dt: float):
 	if court.crossed(gate, before, body.position, shell.radius):
 		gate += 1
 		if gate == Court.GATES.size():
-			if best[craft] == 0.0 or elapsed < best[craft]:
-				best[craft] = elapsed
+			var records := manual_best if manual else best
+			if records[craft] == 0.0 or elapsed < records[craft]:
+				records[craft] = elapsed
 			reset_run()
 			return
 		court.highlight(gate)
@@ -172,6 +204,7 @@ func update_hud():
 		cue = "PAUSED   P to resume"
 	elif not running:
 		cue = "Fly through mint gates"
-	var record := "%.2fs" % best[craft] if best[craft] else "—"
-	hud.text = "WHOOP  /  %d mm   ·   Virtual assist      %02d / %02d   %s      %.2fs     Best %s     Bumps %d" % [
-		CRAFT[craft].size, gate + 1, Court.GATES.size(), cue, elapsed, record, contacts]
+	var time: float = manual_best[craft] if manual else best[craft]
+	var record := "%.2fs" % time if time else "—"
+	hud.text = "WHOOP  /  %d mm   ·   %s      %02d / %02d   %s      %.2fs     Best %s     Bumps %d" % [
+		CRAFT[craft].size, "Virtual manual FPV" if manual else "Virtual assist", gate + 1, Court.GATES.size(), cue, elapsed, record, contacts]
