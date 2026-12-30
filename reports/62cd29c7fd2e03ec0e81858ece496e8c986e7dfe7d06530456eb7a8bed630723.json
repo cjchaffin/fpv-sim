@@ -1,1 +1,1 @@
-{"agent": "Map integration", "task": "Overpass and Glasshouse", "state": "Active", "note": "Observed 2 file changes in assigned game, tests. Clarify empty replay list in Delay and check both states", "branch": "agent/orb-map-pair", "ts": 1798615596927149109}
+{"agent": "Map integration", "task": "Overpass and Glasshouse", "state": "Handoff", "note": "Delay free-flight notice and availability checks on PR 32. Pilot suite passed 173491 checks.", "branch": "agent/orb-map-pair", "ts": 1798615692673208789}
