@@ -1,1 +1,1 @@
-{"agent": "iOS prototype", "task": "Touch interruption recovery", "state": "Tested", "note": "Godot 4.7.2 gesture checks and synthetic scene input passed with a stub pilot. Apple runtime unverified.", "branch": "agent/orb-20-ios", "ts": 1798608901492795744}
+{"agent": "iOS prototype", "task": "Touch interruption recovery", "state": "Handoff", "note": "K5 cancellation pauses until FLY. Candidate on ios/k5-simulator 4875977. Verify Simulator and device separately.", "branch": "agent/orb-20-ios", "ts": 1798608923535997292}
