@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Active", "note": "Observed 3 file changes in assigned documentation, game, tests. Building isolated virtual practice room and two keyboard aircraft", "branch": "agent/orb-25-whoops", "ts": 1798609201653828244}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Tested", "note": "22 room checks and hangar routing passed on main and an isolated Hearth copy with a stub core. Catalog checks passed. Windows untested.", "branch": "agent/orb-25-whoops", "ts": 1798609245343001776}
