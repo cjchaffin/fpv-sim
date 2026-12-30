@@ -32,6 +32,52 @@ func press(code: int):
 func _initialize():
 	run.call_deferred()
 
+func sequence_checks():
+	var move := Vector4(1, 0, 0, 0.5)
+	for rejected in [
+		{"frame":4, "ok":false},
+		{"frame":4, "ok":true, "sticks":Vector4(NAN, 0, 0, 0)},
+		{"frame":4, "ok":true, "sticks":Vector4(2, 0, 0, 0)},
+		{"frame":20, "ok":false},
+	]:
+		room.use_virtual_input(sample)
+		frame = 0
+		send(Vector4.ZERO)
+		send(LEVEL)
+		send(move)
+		var clock: float = room.elapsed
+		var pose: Transform3D = room.camera.global_transform
+		snapshot = rejected
+		room._physics_process(1.0 / 60)
+		check(clock > 0 and room.paused, "failed sample pauses after frame 3")
+		press(KEY_P)
+		# Try to replay frames 4 through 6 as a complete restart gesture.
+		send(Vector4.ZERO)
+		send(LEVEL)
+		send(move)
+		check(room.paused and room.elapsed == clock and room.camera.global_transform == pose,
+			"replay blocked after %s" % str(rejected))
+		if room.paused:
+			press(KEY_P)
+		frame = maxi(frame, rejected.frame)
+		send(Vector4.ZERO)
+		send(LEVEL)
+		send(move)
+		check(not room.paused and room.elapsed > clock, "fresh sequence resumes")
+
+	room.use_virtual_input(sample)
+	frame = 0
+	for invalid in [null, "20", 20.0, true, -1]:
+		snapshot = {"frame":invalid, "ok":true, "sticks":LEVEL}
+		room._physics_process(1.0 / 60)
+		check(room.paused, "invalid frame rejected")
+		press(KEY_P)
+	send(Vector4.ZERO)
+	send(LEVEL)
+	send(move)
+	check(not room.paused and room.running, "invalid IDs leave valid frames 1 to 3 usable")
+	frame = 0
+
 func run():
 	room = Scene.instantiate()
 	root.add_child(room)
@@ -39,6 +85,7 @@ func run():
 	await physics_frame
 	await physics_frame
 	press(KEY_M)
+	sequence_checks()
 	room.use_virtual_input(sample)
 	send(Vector4(1,0,0,1), 10)
 	send(Vector4.ZERO, 60)

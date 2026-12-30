@@ -32,7 +32,9 @@ Keyboard and mouse pads are the default. A game fixture can call `room.use_virtu
 1. Start with centered rotation axes and zero lift. The clock and pose stay still.
 2. Move lift to the game’s midpoint of 0.5 with rotation centered. The room waits for a deliberate movement before starting the timer.
 3. Once moving, 0 means descend, 0.5 means centered lift and 1 means rise. Manual drift and bank still apply.
-4. A missing, repeated, malformed or failed sample pauses the run. Focus loss also pauses. Press **P** and repeat idle, center and movement with new frames. Neither the old sample nor centering alone resumes drift.
+4. A missing, repeated, malformed or failed sample pauses the run. A new nonnegative integer frame ID is consumed even when the sample fails. Older or reused IDs stay blocked across pauses and retries. Focus loss also pauses. Press **P** and repeat idle, center and movement with new frames. Neither the old sample nor centering alone resumes drift.
+
+The rotation dead zone is radial. Roll, pitch and yaw count as centered when their combined vector length is at most 0.02. Two simultaneous 1.5% inputs exceed that radius and start the timer once the room is ready. Lift has a separate dead zone of ±0.01 around 0.5.
 
 ## Isolated source check
 

@@ -18,15 +18,18 @@ func poll() -> bool:
 	if not source.is_valid():
 		return false
 	var snapshot = source.call()
-	if not snapshot is Dictionary or not is_same(snapshot.get("ok"), true):
+	if not snapshot is Dictionary:
 		return false
 	var frame = snapshot.get("frame")
+	if not frame is int or frame <= last_frame:
+		return false
+	# Even a failed sample consumes its ID. A retry cannot replay that frame.
+	last_frame = frame
 	var axes = snapshot.get("sticks")
-	if not frame is int or frame <= last_frame or not axes is Vector4 or not axes.is_finite():
+	if not is_same(snapshot.get("ok"), true) or not axes is Vector4 or not axes.is_finite():
 		return false
 	if axes != axes.clampf(-1, 1) or axes.w < 0:
 		return false
-	last_frame = frame
 	if phase in [Phase.IDLE, Phase.CENTER]:
 		var centered := Vector3(axes.x, axes.y, axes.z).length() <= 0.02
 		if phase == Phase.IDLE and centered and axes.w <= 0.02:
