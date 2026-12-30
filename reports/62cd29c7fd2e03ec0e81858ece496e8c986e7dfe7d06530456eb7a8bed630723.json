@@ -1,1 +1,1 @@
-{"agent": "Map integration", "task": "Overpass and Glasshouse", "state": "Handoff", "note": "PR 32 at 8ec793d, eight selectable starts. Source and headless checks passed. Combined rehearsal needs Hearth registry reconciliation and Whoop package audit entries. Windows render, native stage and package pending.", "branch": "agent/orb-map-pair", "ts": 1798615274529199425}
+{"agent": "Map integration", "task": "Overpass and Glasshouse", "state": "Active", "note": "Clarify empty replay list in Delay and check both states", "branch": "agent/orb-map-pair", "ts": 1798615574945337782}
