@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Tested", "note": "Source audit and synthetic PCK checks passed standalone and with map pair in scratch. Standalone Linux scene pack loaded. Win64 unverified.", "branch": "agent/orb-25-whoops", "ts": 1798615482269867549}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Handoff", "note": "PR #31 at 6afae2c adds Whoop Room package inventory tests. No map registry changes. Windows package audit pending.", "branch": "agent/orb-25-whoops", "ts": 1798615495199266336}
