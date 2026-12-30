@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Handoff", "note": "PR #31 open. Synthetic laps and hangar fixture passed on main and isolated Hearth sources. Verify staged Windows visuals and handling before release.", "branch": "agent/orb-25-whoops", "ts": 1798609295581190529}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Active", "note": "Adding isolated virtual sticks and manual FPV motion", "branch": "agent/orb-25-whoops", "ts": 1798609368513700598}
