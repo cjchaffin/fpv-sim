@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Handoff", "note": "PR #31 at 612ed39 resolves all four new overlap failures. Baseline pilot fixture still has 192 failures. No release.", "branch": "agent/orb-25-whoops", "ts": 1798609726644435785}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Active", "note": "Checking normalized virtual game input and isolated indoor scenery support", "branch": "agent/orb-25-whoops", "ts": 1798613865509879298}
