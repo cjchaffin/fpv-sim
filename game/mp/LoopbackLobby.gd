@@ -21,6 +21,7 @@ var last_stamp := -1
 var server := TCPServer.new()
 var socket: StreamPeerTCP
 var _fleet
+var _avatar_ready := false
 var _course_id: String
 var _class_id: String
 var _signature: PackedByteArray
@@ -57,8 +58,9 @@ func close(reason := "") -> void:
 	server.stop()
 	if socket:
 		socket.disconnect_from_host()
-	if _fleet and last_seq >= 0:
+	if _avatar_ready:
 		_fleet.remove_peer(3 - local_id)
+		_avatar_ready = false
 
 
 func launched() -> void:
@@ -121,6 +123,13 @@ func poll(now: int) -> void:
 				if data != _signature:
 					close("Match the stock course and class in both games.")
 					return
+				# Building the quad on the first live packet can stall longer
+				# than the snapshot age limit. Finish it before either side
+				# signals readiness, while the race clock is still stopped.
+				if _fleet.upsert_peer(3 - local_id, "", _class_id) == null:
+					close("Could not create local race partner.")
+					return
+				_avatar_ready = true
 				phase = Phase.LAUNCH
 			Phase.READY:
 				_schedule(data, now)

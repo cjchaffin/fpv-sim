@@ -117,12 +117,21 @@ func exercise(a: Sim, b: Sim) -> void:
 	click(a, "race/host")
 	b.race.test_port = a.race.lobby.server.get_local_port()
 	click(b, "race/join")
-	var deadline := Time.get_ticks_msec() + 4500
+	# The lobby enforces its own connection and preflight deadlines.
+	# Measure countdown and live exchange from the scheduled race start.
+	var deadline := -1
+	var checked_ready := false
 	var frame := 0
-	while Time.get_ticks_msec() < deadline:
+	while a.race.lobby and b.race.lobby and (deadline < 0 or Time.get_ticks_msec() < deadline):
 		pump(a)
 		if frame % 2 == 0:
 			pump(b)
+		if a.race.lobby and b.race.lobby and a.race.lobby.phase == Lobby.Phase.LIVE and not checked_ready:
+			checked_ready = true
+			deadline = a.race.lobby.start_ms + 1500
+			for sim in [a, b]:
+				var craft = sim.remote_fleet.get_peer(3 - sim.race.lobby.local_id)
+				check(craft != null and not craft.visible and craft.buffer_size() == 0, "avatar prepared before first packet")
 		frame += 1
 		if a.race.loop.race_elapsed_ms > 120:
 			break
