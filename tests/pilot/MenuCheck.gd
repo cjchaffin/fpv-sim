@@ -456,6 +456,9 @@ func delay_routes(suite,key):
 	for enabled in [true,false]:
 		sim.fc.available=enabled
 		await suite.draw_page("delay")
+		suite.expect(deck.has_phrase("No stock replays on this map.")==routes.is_empty(),"Delay replay availability "+key)
+		suite.expect(deck.has_phrase("INSPECT A STOCK REPLAY")!=routes.is_empty(),"Delay replay heading "+key)
+		suite.expect(deck.has_action("back"),"Delay exit "+key)
 		var buttons=0
 		for hit in deck.targets:
 			if hit[1].begins_with("delay/watch/"):buttons+=1
