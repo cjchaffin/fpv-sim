@@ -12,9 +12,13 @@ var body := CharacterBody3D.new()
 var shell := SphereShape3D.new()
 var camera := Camera3D.new()
 var court := Court.new()
+var indoor: Node3D
+var house := false
 var hud := Label.new()
 var help := Label.new()
 var sticks := preload("res://whoop/Sticks.gd").new()
+const VirtualInput = preload("res://whoop/VirtualInput.gd")
+var virtual_input: VirtualInput
 var manual := false
 var manual_best := [0.0, 0.0]
 var held := {}
@@ -26,6 +30,19 @@ var best := [0.0, 0.0]
 var running := false
 var paused := false
 var contacts := 0
+
+func offer_indoor(site, index: int):
+	var candidate := preload("res://whoop/Indoor.gd").new()
+	if candidate.prepare(site, index):
+		indoor = candidate
+	else:
+		candidate.free()
+
+func _exit_tree():
+	# The inactive scene is detached so its contacts and lighting stay out.
+	if indoor:
+		var inactive := court if house else indoor
+		inactive.free()
 
 func _ready():
 	var screen := SubViewportContainer.new()
@@ -68,12 +85,24 @@ func _label(label: Label, preset: int, pixels: int):
 		label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		label.grow_vertical = Control.GROW_DIRECTION_BOTH
 
+func use_virtual_input(read: Callable):
+	virtual_input = VirtualInput.new(read) if not read.is_null() else null
+	reset_run()
+
 func reset_run():
+	if virtual_input:
+		virtual_input.reset()
 	held.clear()
 	sticks.clear()
-	sticks.visible = manual
+	sticks.visible = manual or virtual_input != null
 	var controls := "W/S Pitch   A/D Roll   Q/E Yaw   Space/Ctrl Lift   M Assist" if manual else "WASD Move   Q/E Turn   Space/Ctrl Up/Down   M Manual FPV"
-	help.text = controls + "     Shift Slow     1/2 Size     R Retry     P Pause     Esc Exit"
+	if virtual_input:
+		controls = "Virtual input   B Keyboard   M Change mode"
+	else:
+		controls += "     Shift Slow"
+	help.text = controls + "     1/2 Size     R Retry     P Pause     Esc Exit"
+	if indoor:
+		help.text += "   H Gates" if house else "   H Hearth"
 	paused = false
 	running = false
 	yaw = 0.0
@@ -84,10 +113,17 @@ func reset_run():
 	body.position = START
 	body.velocity = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
-	court.highlight(gate)
+	if house:
+		body.position = indoor.start
+		yaw = indoor.heading
+		camera.rotation.y = yaw
+	else:
+		court.highlight(gate)
 	update_hud()
 
 func freeze():
+	if virtual_input:
+		virtual_input.reset()
 	held.clear()
 	sticks.clear()
 	paused = true
@@ -103,7 +139,7 @@ func _input(event):
 		get_tree().quit()
 
 func handle(event: InputEvent) -> bool:
-	if manual and not paused and event is InputEventMouse:
+	if manual and not virtual_input and not paused and event is InputEventMouse:
 		sticks.pointer(event)
 		return false
 	if not event is InputEventKey or event.echo:
@@ -120,6 +156,16 @@ func handle(event: InputEvent) -> bool:
 				update_hud()
 			else:
 				freeze()
+		KEY_H:
+			if indoor:
+				var world := body.get_parent()
+				world.remove_child(indoor if house else court)
+				house = not house
+				world.add_child(indoor if house else court)
+				reset_run()
+		KEY_B:
+			if virtual_input:
+				use_virtual_input(Callable())
 		KEY_M:
 			manual = not manual
 			reset_run()
@@ -128,7 +174,7 @@ func handle(event: InputEvent) -> bool:
 				craft = event.keycode - KEY_1
 			reset_run()
 		KEY_W, KEY_S, KEY_D, KEY_A, KEY_E, KEY_Q, KEY_SPACE, KEY_CTRL, KEY_SHIFT:
-			if not paused:
+			if not paused and not virtual_input:
 				held[event.keycode] = true
 	return false
 
@@ -150,7 +196,15 @@ func _physics_process(dt: float):
 		return
 	var channels := Vector4(axis(KEY_D, KEY_A), axis(KEY_W, KEY_S), axis(KEY_E, KEY_Q),
 		0.5 + axis(KEY_SPACE, KEY_CTRL) * 0.5)
-	if manual:
+	if virtual_input:
+		if not virtual_input.poll():
+			freeze()
+			return
+		if virtual_input.phase != VirtualInput.Phase.READY:
+			update_hud()
+			return
+		channels = virtual_input.channels
+	if manual or virtual_input:
 		channels = sticks.sample(channels)
 	if not running and channels == sticks.NEUTRAL:
 		return
@@ -179,7 +233,7 @@ func _physics_process(dt: float):
 			contacts += 1
 		if impact < 0:
 			body.velocity -= normal * impact * (1.0 + model.bounce)
-	if court.crossed(gate, before, body.position, shell.radius):
+	if not house and court.crossed(gate, before, body.position, shell.radius):
 		gate += 1
 		if gate == Court.GATES.size():
 			var records := manual_best if manual else best
@@ -190,21 +244,36 @@ func _physics_process(dt: float):
 		court.highlight(gate)
 	update_hud()
 
-func update_hud():
+func status_cue() -> String:
+	if paused:
+		return "PAUSED   P to resume"
+	if virtual_input:
+		match virtual_input.phase:
+			VirtualInput.Phase.IDLE: return "Center axes + zero lift"
+			VirtualInput.Phase.CENTER: return "Center lift"
+			VirtualInput.Phase.MOVE: return "Move to start or resume"
+	if house:
+		return "Free flight"
+	if not running:
+		return "Fly through mint gates"
 	var target: Vector3 = Court.GATES[gate] - body.position
+	if (gate < 2 and target.z >= 0) or (gate >= 2 and target.z <= 0):
+		return "Loop back to entry"
 	var angle := wrapf(atan2(-target.x, -target.z) - yaw, -PI, PI)
 	var cue := "LEFT" if angle > 0.35 else ("RIGHT" if angle < -0.35 else "AHEAD")
 	if target.y > 0.35:
 		cue += " + UP"
 	elif target.y < -0.35:
 		cue += " + DOWN"
-	if (gate < 2 and target.z >= 0) or (gate >= 2 and target.z <= 0):
-		cue = "Loop back to entry"
-	if paused:
-		cue = "PAUSED   P to resume"
-	elif not running:
-		cue = "Fly through mint gates"
+	return cue
+
+func update_hud():
+	var mode := "Virtual manual FPV" if manual else "Virtual assist"
+	if house:
+		hud.text = "HEARTH  /  %s     %d mm     %s     %s     %.2fs     Bumps %d" % [
+			indoor.pad_name, CRAFT[craft].size, mode, status_cue(), elapsed, contacts]
+		return
 	var time: float = manual_best[craft] if manual else best[craft]
 	var record := "%.2fs" % time if time else "—"
 	hud.text = "WHOOP  /  %d mm   ·   %s      %02d / %02d   %s      %.2fs     Best %s     Bumps %d" % [
-		CRAFT[craft].size, "Virtual manual FPV" if manual else "Virtual assist", gate + 1, Court.GATES.size(), cue, elapsed, record, contacts]
+		CRAFT[craft].size, mode, gate + 1, Court.GATES.size(), status_cue(), elapsed, record, contacts]

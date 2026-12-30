@@ -1391,6 +1391,8 @@ func action(id:String):
 		return
 	if id=="whoop" and page=="home" and not whoop_room:
 		whoop_room=preload("res://whoop/Room.tscn").instantiate()
+		if World.KEYS[location]=="Hearth":
+			whoop_room.offer_indoor(site,pad_index)
 		add_child(whoop_room)
 		return
 	if id.begins_with("pr/"):return

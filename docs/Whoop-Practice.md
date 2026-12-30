@@ -17,7 +17,22 @@ Follow the mint frames. Fly out through the first pair, turn around at the far w
 | P | Pause or resume, including after focus loss |
 | Esc | Return to hangar or quit standalone practice |
 
-Both views use a fictional game model with centered lift, capped drift and a spherical duct bumper. The manual view supports full rotations and uses Kiln’s normalized game channel order without sampling an external source. Speeds, response and rebound are fictional. There is no battery model, Acro controller, firmware profile, radio integration, DVR or saved record here. The room uses generated geometry and runs separately from the location list, including Hearth. It leaves the open-prop simulation unchanged.
+Both views use a fictional game model with centered lift, capped drift and a spherical duct bumper. The manual view supports full rotations and uses Kiln’s normalized game channel order without sampling an external source. Speeds, response and rebound are fictional. There is no battery model, Acro controller, firmware profile, radio integration, DVR or saved record here. The default court uses generated geometry. The open-prop simulation and saved profiles are unchanged.
+
+## Optional Hearth free flight
+
+In a build that includes [Hearth #24](https://github.com/cjchaffin/fpv-sim/pull/24) and its baked assets, select Hearth and a launch pad in Maps. Return to the hangar, press **Y**, then **H**. The room starts above the selected pad. Use **M** for manual FPV, **R** to return to that pad, or **H** to return to gates. Free flight has an elapsed timer and no gate records. If Hearth is absent or another location is selected, the room only offers the gate court.
+
+The room reuses the loaded mesh resources and builds separate Godot contacts from the map’s solid triangles. It never replaces the hangar collision tree. Visuals, lighting and clearances still need review in a combined Windows build.
+
+## In-process virtual input
+
+Keyboard and mouse pads are the default. A game fixture can call `room.use_virtual_input(read)` after the scene is ready. The callable returns one fresh dictionary per physics tick with `ok` true, a strictly increasing integer `frame` and `sticks` in Kiln’s normalized Vector4 order. Roll, pitch and yaw range from −1 to 1. Lift ranges from 0 to 1. This adapter has no device or network reader. **B** returns to keyboard and on-screen sticks with a fresh run.
+
+1. Start with centered rotation axes and zero lift. The clock and pose stay still.
+2. Move lift to the game’s midpoint of 0.5 with rotation centered. The room waits for a deliberate movement before starting the timer.
+3. Once moving, 0 means descend, 0.5 means centered lift and 1 means rise. Manual drift and bank still apply.
+4. A missing, repeated, malformed or failed sample pauses the run. Focus loss also pauses. Press **P** and repeat idle, center and movement with new frames. Neither the old sample nor centering alone resumes drift.
 
 ## Isolated source check
 
@@ -26,6 +41,9 @@ For just the room, copy `game/project.godot` and the `game/whoop` directory into
 ```sh
 godot --path "$scratch" res://whoop/Room.tscn
 godot --headless --path "$scratch" --script "$repo/tests/whoop/RoomCheck.gd"
+godot --headless --path "$scratch" --script "$repo/tests/whoop/VirtualCheck.gd"
 ```
 
 For hangar routing, use a full imported game staging copy with KilnCore registered. Run `godot --headless --path "$stage" --script "$repo/tests/whoop/HangarCheck.gd"`. The fixture skips normal startup and sends synthetic keys through Main. Separately verify the staged Windows game from the actual hangar, including the button, key labels, focus loss, wall recovery, both laps and returning to the original aircraft. This candidate has no release package.
+
+With #24 staged and `Hearth.site` baked, run `godot --headless --path "$stage" --script "$repo/tests/whoop/IndoorCheck.gd"`. This optional fixture reads the map geometry with placeholder materials and bypasses native probes. It checks Godot practice contacts and switching only.
