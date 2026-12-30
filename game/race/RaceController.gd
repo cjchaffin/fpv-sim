@@ -2,6 +2,7 @@ extends RefCounted
 ## Host coordinator for 1.5b Race Modes & Fly-to-Build Track Creator.
 ## Keeps all race/track state cleanly in the Godot game layer (game/race/).
 
+const Lobby := preload("res://mp/LoopbackLobby.gd")
 const Course := preload("res://race/Course.gd")
 const StockCourses := preload("res://race/StockCourses.gd")
 const TrackBuilder := preload("res://race/TrackBuilder.gd")
@@ -11,6 +12,7 @@ const GateRenderer := preload("res://race/GateRenderer.gd")
 const RaceUI := preload("res://race/RaceUI.gd")
 
 var sim
+var lobby: Lobby
 var builder := TrackBuilder.new()
 var editor := GateEditor.new()
 var loop := RaceLoop.new()
@@ -139,7 +141,55 @@ func _exit_editor_to_hub() -> void:
 			sim.deck.queue_redraw()
 
 
+func _leave_lobby() -> void:
+	if lobby:
+		lobby.close()
+		lobby = null
+
+
+func open_lobby(host: bool, port := Lobby.PORT) -> void:
+	if not OS.has_feature("pc") or panel != "hub" or mode != "off" or sim.page != "home" or lobby:
+		return
+	if sim.pilot.input != "keys":
+		message = "Choose keyboard input for a local race."
+		return
+	lobby = Lobby.new()
+	lobby.open(host, selected_course, active_class_id(), sim.remote_fleet, port)
+	message = "Waiting for local partner · Esc to cancel" if host else "Joining local race · Esc to cancel"
+
+
+func poll_lobby(dt: float) -> void:
+	if not lobby:
+		return
+	if mode == "race" and sim.page != "flight":
+		end_session()
+		return
+	var now := Time.get_ticks_msec()
+	lobby.poll(now)
+	if lobby.phase == Lobby.Phase.CLOSED:
+		var reason := lobby.error
+		if mode == "race":
+			end_session()
+			sim.notify(reason)
+		else:
+			_leave_lobby()
+			message = reason
+		return
+	if lobby.phase == Lobby.Phase.LAUNCH:
+		if not start_race():
+			_leave_lobby()
+			return
+		lobby.launched()
+	elif lobby.phase == Lobby.Phase.LIVE:
+		sim.remote_fleet.step(lobby.elapsed_ms(now), dt, now)
+		# Both pilots spawn on the same stock pad. Keep the FPV view clear.
+		var other = sim.remote_fleet.get_peer(3 - lobby.local_id)
+		if other and other.position.distance_to(sim.state.p) < 0.5:
+			other.visible = false
+
+
 func end_session() -> void:
+	_leave_lobby()
 	mode = "off"
 	builder.cancel_recording()
 	loop.reset()
@@ -175,6 +225,7 @@ func show() -> void:
 
 
 func close() -> void:
+	_leave_lobby()
 	panel = ""
 	message = ""
 	if mode == "off":
@@ -206,7 +257,8 @@ func start_race(course = null) -> bool:
 		renderer.update_highlight(0, -1, -1, loop.cleared_gates)
 	if not _launch_session():
 		return false
-	_load_pb_ghost_if_available(target)
+	if not lobby:
+		_load_pb_ghost_if_available(target)
 	return true
 
 
@@ -310,6 +362,9 @@ func _load_pb_ghost_if_available(course) -> void:
 
 
 func on_reset() -> void:
+	if lobby:
+		end_session()
+		return
 	if mode == "race" and loop.course != null:
 		loop.begin(loop.course, active_class_id(), false)
 		if renderer:
@@ -322,8 +377,19 @@ func tick_flight(dt: float) -> void:
 	var s: Dictionary = sim.state
 	if s.is_empty() or not s.has("p"):
 		return
+	if lobby:
+		if lobby.phase != Lobby.Phase.LIVE:
+			return
+		var now := Time.get_ticks_msec()
+		lobby.publish(s, loop.current_lap, loop.next_gate, now)
+		# Feed the existing race loop a common time origin even at unequal FPS.
+		if loop.state == RaceLoop.State.COUNTDOWN:
+			loop.countdown_remaining = maxf(0.0, (lobby.start_ms - now) * 0.001)
+			dt = 0.0
+		elif loop.state == RaceLoop.State.RACING:
+			dt = maxf(0.0, (now - lobby.start_ms - loop.race_elapsed_ms) * 0.001)
 	var tape = sim.practice.live if sim.practice else null
-	var ev := loop.step(dt, s.p, s.get("v", Vector3.ZERO), bool(s.get("armed", false)), tape, sim.saves.allow_write)
+	var ev := loop.step(dt, s.p, s.get("v", Vector3.ZERO), bool(s.get("armed", false)), tape, sim.saves.allow_write and lobby == null)
 	if renderer:
 		var active_idx := -1 if loop.state == RaceLoop.State.FINISHED else loop.next_gate
 		renderer.update_highlight(active_idx, loop.missed_gate, -1, loop.cleared_gates)
@@ -420,6 +486,10 @@ func _refresh_editor() -> void:
 func press(id: String) -> void:
 	if id == "race/close":
 		close()
+	elif lobby:
+		return
+	elif id in ["race/host", "race/join"]:
+		open_lobby(id == "race/host")
 	elif id == "race/page/prev":
 		_turn_course_page(-1)
 	elif id == "race/page/next":

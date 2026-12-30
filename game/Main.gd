@@ -679,7 +679,9 @@ func navigate(next):
 	if was=="match" and next!="match" and match_view.dirty:
 		notify("Save match or Cancel before leaving.")
 		return
-	if was=="flight" and next!=was:stick_menu.cancel()
+	if was=="flight" and next!=was:
+		stick_menu.cancel()
+		if race.lobby:race.end_session()
 	if race.mode!="off" and was in ["flight","pause"] and next not in ["flight","pause"]:
 		race.end_session()
 	# Input can arrive twice between draws. Old hit regions must not
@@ -999,7 +1001,7 @@ func render_flight(dt,bench,bench2):
 	pilot_view()
 	if page=="flight":
 		practice.project_ghost()
-		if remote_fleet and remote_fleet.peer_count()>0:remote_fleet.step(float(state.get("tick",0)),dt)
+		if not race.lobby and remote_fleet and remote_fleet.peer_count()>0:remote_fleet.step(float(state.get("tick",0)),dt)
 	feed.update_link(self,dt)
 	# Disarmed Betaflight shows post-flight stats across the camera.
 	# Keep the ground visible while the pilot chooses a recovery direction.
@@ -1042,6 +1044,7 @@ func _process(delta):
 		practice.process(dt)
 		deck.queue_redraw()
 		return
+	if race.lobby:race.poll_lobby(dt)
 	if race.panel!="":
 		deck.queue_redraw()
 		return
