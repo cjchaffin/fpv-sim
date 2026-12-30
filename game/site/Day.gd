@@ -6,6 +6,8 @@ const LABELS=["Late sun","High cloud","Blue hour"]
 const CODES=["sun","cloud","blue"]
 const SKY=preload("res://site/Cloud.gdshader")
 const HAZE={
+	"Overpass":["b3c4d0",.00108,"ffdbb4"],
+	"Glasshouse":["b6d1d7",.00094,"ffeaca"],
 	"Northbank":["aec4d3",.00083,"ffddb0"],
 	"Tideway":["a1c9d4",.00109,"ffebd3"],
 	"Estuary":["9cc8cd",.00083,"ffe9c9"],

@@ -138,7 +138,7 @@ func sites() -> void:
 					check(reopened.p.distance_to(marked.p) < .0001, "saved floor " + row[0])
 					check(absf(angle_difference(reopened.yaw, marked.yaw)) < .00001, "saved yaw " + row[0])
 				check(bank.erase(slot, true), "delete confirmed " + row[0])
-	check(pads == 39, "all 39 stock launches")
+	check(pads == 47, "all 47 stock launches")
 
 
 func harbour(bank, launches: Array) -> void:
@@ -292,7 +292,7 @@ func geometry() -> void:
 		check(not Spots.launch_position(loaded, invalid).is_finite(), "invalid CG")
 	for invalid in [null, {}, "bad", state, {"location": 0, "key": "Mesa", "p": Vector3.UP, "yaw": 0.}]:
 		check(not Spots.launch_position(invalid).is_finite(), "invalid spot")
-	for invalid in [null, -1, 6, 1., true, "Other", "../Mesa"]:
+	for invalid in [null, -1, Spots.KEYS.size(), 1., true, "Other", "../Mesa"]:
 		check(bank.project(core, invalid, state).is_empty(), "invalid site")
 	for invalid in [null, {}, 0, {"p": Vector3.UP}, {"p": Vector3.INF, "q": Quaternion.IDENTITY},
 			{"p": Vector3.UP, "q": Quaternion(0, 0, 0, 0)}, {"p": Vector3.UP, "q": Vector4.ONE},
@@ -378,7 +378,8 @@ func geometry() -> void:
 	for side in [-1., 1.]:
 		var estuary := pose(Vector3(499. * side, 2., 440. * side), .55)
 		check(not bank.project(core, "Estuary", estuary).is_empty(), "Estuary extent")
-		for site in 5:
+		for site in Spots.KEYS.size():
+			if Spots.KEYS[site] == "Estuary": continue
 			check(bank.project(core, site, estuary).is_empty(), "old extent")
 			check(not bank.project(core, site, pose(Vector3(254.5 * side, 1., 0.), 0.)).is_empty(), "inner edge")
 			check(bank.project(core, site, pose(Vector3(255. * side, 1., 0.), 0.)).is_empty(), "old boundary")
@@ -471,7 +472,7 @@ func storage() -> void:
 	flipped[31] ^= 1
 	for malformed in [PackedByteArray(), flipped, original.slice(0, -1), original + original]:
 		check(fixture(FINAL, malformed) and bank.open(1, core, 5).is_empty(), "bad bytes")
-	for patch in [["u32", 0, 0], ["u16", 4, 2], ["u16", 6, 6], ["f64", 8, INF], ["f64", 16, -6.],
+	for patch in [["u32", 0, 0], ["u16", 4, 2], ["u16", 6, Spots.KEYS.size()], ["f64", 8, INF], ["f64", 16, -6.],
 			["f64", 8, -2005.], ["f64", 24, 2000.], ["f64", 32, NAN], ["f64", 32, PI + .01]]:
 		var body := original.slice(0, Spots.RECORD_BYTES)
 		match patch[0]:

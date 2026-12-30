@@ -241,6 +241,8 @@ func prompts(suite):
 	for firmware in [false,true]:
 		await resume_prompts(suite,firmware,"Northbank",0)
 		await resume_prompts(suite,firmware,"Violet",1)
+		await resume_prompts(suite,firmware,"Overpass",2)
+		await resume_prompts(suite,firmware,"Glasshouse",2)
 
 # Keep the real pause, resume and navigation paths. The simulator host stays
 # outside the tree. Explicit samples replace all hardware and keyboard polling.
@@ -273,6 +275,9 @@ class ResumeCore extends RefCounted:
 
 	func receiver(_action,_arg,_value):
 		return {"connected":connected,"calibrated":true,"calibrating":false}
+
+	func turtle_switch(active,released):
+		assert(not active and released, "Resume fixture expects neutral recovery input")
 
 	func sample(_dt,radio,_values,edge):
 		if edge and not radio:request=true
@@ -461,7 +466,7 @@ func delay_routes(suite,key):
 			suite.expect(name in deck.text and button.has_area()==enabled,"Delay example "+name)
 			if enabled:suite.expect(deck.label_in(name,button).has_area(),"Full delay button label "+name)
 		var stale="Violet/prism" if key=="Northbank" else "dispatch"
-		sim.action("delay/watch/"+(stale if enabled else routes[0].PAD))
+		sim.action("delay/watch/"+(stale if enabled or routes.is_empty() else routes[0].PAD))
 		suite.expect(sim.page=="delay" and sim.inspection==null and sim.note=="","Reject stale or disabled delay example "+key)
 	sim.fc.available=available
 	suite.key(KEY_ESCAPE)

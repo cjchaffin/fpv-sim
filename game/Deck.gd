@@ -163,9 +163,11 @@ func home():
 	draw_set_transform(Vector2.ZERO)
 	preview(cx-size_x*.5,cy-half_height,size_x)
 	var y=h*.50-224
-	var title_words=sim.World.NAMES[sim.location].split(" ")
-	label(title_words[0],87,y+47,87,WHITE,HEAD,0,431)
-	label(title_words[1],87,y+125,87,WHITE,HEAD,0,431)
+	var title_words=sim.World.NAMES[sim.location].split(" ",false,1)
+	var title_y=y+(86 if title_words.size()==1 else 47)
+	for word in title_words:
+		label(word,87,title_y,87,WHITE,HEAD,0,431)
+		title_y+=78
 	var row=y+187
 	label("Launch point",91,row,21,WHITE,BOLD)
 	surface(Rect2(89,row+17,295,54),Color("ffffff17"),17)
@@ -186,7 +188,8 @@ func home():
 	line(374,row+131,374,row+141,INK,2.5)
 	line(374,row+141,353,row+141,INK,2.5)
 	chevron(357,row+141,-1,INK,6)
-	button(89,row+190,138,52,"watch","Watch · G",false,not sim.fc.available)
+	var guided=preload("res://Map.gd").has_guides(sim.World.KEYS[sim.location])
+	button(89,row+190,138,52,"watch","Watch · G",false,not sim.fc.available or not guided)
 	button(235,row+190,139,52,"practice","DVR · J")
 	button(382,row+190,138,52,"race","Race · K")
 	var mx=68.
@@ -512,7 +515,8 @@ func help():
 	var radio_selected=sim.pilot.input in ["radio","udp"]
 	var input_badge:String="WI-FI UDP" if sim.pilot.input=="udp" else ("USB RADIO" if sim.pilot.input=="radio" else "KEYBOARD")
 	title(("VIRTUAL BETAFLIGHT" if sim.fc.active else "KILN ACRO")+"    /    "+input_badge,"FLIGHT CONTROLS")
-	label("G  Watch a line       M  Maps",w-66,181,18,LIME,MONO,2,w-708)
+	var guided=preload("res://Map.gd").has_guides(sim.World.KEYS[sim.location])
+	label("G  Watch a line       M  Maps" if guided else "M  Maps",w-66,181,18,LIME,MONO,2,w-708)
 	label("Hangar shortcuts",w-66,208,18,MUTED,BODY,2,w-708)
 	var start="Release the flight keys. Press F to arm, then tap Space to lift off. Throttle returns near hover."
 	if radio_selected:

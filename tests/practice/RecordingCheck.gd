@@ -54,10 +54,10 @@ func timeline() -> void:
 		for pad in Recording.PADS[site]:
 			check(tape.begin(site, point(10), INPUT, pad) and tape.pad_id == pad, "launch " + pad)
 			seen[pad] = true
-	check(seen.size() == 39 and Recording.PADS[5].size() == 12, "39 unique named starts across six sites")
+	check(seen.size() == 47 and Recording.PADS[5].size() == 12, "47 unique named starts across eight sites")
 	check(not tape.begin(0, point(20), INPUT, "Violet/prism"), "cross-map pad")
 	check(not tape.begin(0, point(20), INPUT, SENTINEL), "unknown pad")
-	check(not tape.begin(6, point(20)), "unknown site")
+	check(not tape.begin(Recording.PADS.size(), point(20)), "unknown site")
 	for invalid in [{"tilt": -1}, {"fov": 0}, {"camera_position": Vector3.INF}, {"hd": 1}]:
 		check(not tape.begin(0, point(20), INPUT, "", invalid), "bad optics")
 	tape = clip()
@@ -277,7 +277,7 @@ func harbour() -> void:
 				and copy.sample(a.tick).p == a.p and copy.sample(b.tick).camera_p == b.camera_p
 				and copy.seek(a.tick + .5).p == a.p + Vector3.DOWN * .5, "harbour round trip " + pad)
 		if code == 12:
-			for pair in [[5, 13], [8, 5], [4, 8], [6, 0], [5, 65535]]:
+			for pair in [[5, 13], [8, 5], [4, 8], [Recording.PADS.size(), 0], [5, 65535]]:
 				var body := bytes.slice(0, -Recording.DIGEST_BYTES)
 				body.encode_u16(8, pair[0])
 				body.encode_u16(10, pair[1])
@@ -293,7 +293,7 @@ func harbour() -> void:
 			"Estuary/Headland", "Estuary/seagates", "Violet/prism", "Estuary/Terminus",
 			"Estuary/airfield/", "Estuary/garden", "Estuary/../highland"]:
 		check(not tape.begin(5, a, INPUT, pad), "invalid harbour pad")
-	for site in [0, 1, 2, 3, 4, -1, 6, true, 5.0, "5"]:
+	for site in [0, 1, 2, 3, 4, 6, 7, -1, Recording.PADS.size(), true, 5.0, "5"]:
 		check(not tape.begin(site, a, INPUT, "Estuary/loft"), "foreign or malformed site")
 	check(not tape.begin(5, a.merged({"p": Vector3.INF}, true), INPUT, ""), "invalid custom start")
 	check(not tape.begin(5, a.merged({"camera_p": Vector3(16385, 0, 0)}, true), INPUT, ""),

@@ -5,8 +5,8 @@ const SURFACE=preload("res://site/Weather.gdshader")
 const PLANTS=preload("res://site/Foliage.gdshader")
 const Day=preload("res://site/Day.gd")
 # Only these packaged names can be selected, including from saved pad IDs.
-const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet","Estuary"]
-const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City","Estuary Quays"]
+const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet","Estuary","Overpass","Glasshouse"]
+const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City","Estuary Quays","Overpass","Glasshouse"]
 
 static func map_width(index:int) -> float:
 	return 4000. if KEYS[index]=="Estuary" else 500.
