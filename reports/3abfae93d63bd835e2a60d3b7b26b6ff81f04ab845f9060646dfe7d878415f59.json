@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Tested", "note": "45 checks including manual laps for both sizes. Hangar fixture and catalog regressions passed. Windows untested.", "branch": "agent/orb-25-whoops", "ts": 1798609481238071027}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Handoff", "note": "PR #31 updated at 6e0dcc4. M toggles manual FPV with on-screen sticks. Full assisted and manual synthetic laps passed. Verify Windows visuals and feel.", "branch": "agent/orb-25-whoops", "ts": 1798609508227706478}
