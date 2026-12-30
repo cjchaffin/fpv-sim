@@ -167,7 +167,7 @@ func launches(g: Ghost) -> void:
 			var other: String = Tape.PADS[site][1] if key == Tape.PADS[site][0] else Tape.PADS[site][0]
 			check(not g.step(now, site, other, eye, true, live) and g.status == "Different launch",
 					"same map different pad " + key)
-	check(count == 39, "all recording pad identities")
+	check(count == 47, "all recording pad identities")
 	print("GHOST pad identities=", count)
 
 

@@ -144,12 +144,17 @@ static func draw(d):
 	d.label("Your PC, display and radio add their own latency.",right,457,20,d.MUTED,d.BODY,0,width)
 	d.label("The flight controller also needs time to respond.",right,486,20,d.MUTED,d.BODY,0,width)
 	d.line(right,533,right+width,533)
-	d.marker(right,581,"INSPECT A STOCK REPLAY    /    %d MS VIDEO"%(lag.x if g.latency else 35))
-	d.label("Compare video delays without changing your flight settings." if sim.fc.available else "Replays need virtual Betaflight.",right,624,21,d.WHITE,d.BODY,0,width)
 	var lines=examples(sim)
-	var columns=3 if lines.size()>4 else (2 if lines.size()==4 else maxi(1,lines.size()))
-	var cell=(width+12.)/columns
-	for i in lines.size():
-		d.button(right+(i%columns)*cell,660+floori(float(i)/columns)*63,cell-12,55,"delay/watch/"+lines[i].pad,lines[i].name,false,not sim.fc.available)
-	d.label("Press L in flight or a replay to freeze any moment.",right,d.h-88,19,d.MUTED,d.BODY,0,width-182)
+	if lines.is_empty():
+		d.marker(right,581,"FREE FLIGHT")
+		d.label("No stock replays on this map.",right,624,21,d.WHITE,d.BODY,0,width)
+		d.label("Press L during a flight to inspect the delay.",right,658,19,d.MUTED,d.BODY,0,width)
+	else:
+		d.marker(right,581,"INSPECT A STOCK REPLAY    /    %d MS VIDEO"%(lag.x if g.latency else 35))
+		d.label("Compare video delays without changing your flight settings." if sim.fc.available else "Replays need virtual Betaflight.",right,624,21,d.WHITE,d.BODY,0,width)
+		var columns=3 if lines.size()>4 else (2 if lines.size()==4 else maxi(1,lines.size()))
+		var cell=(width+12.)/columns
+		for i in lines.size():
+			d.button(right+(i%columns)*cell,660+floori(float(i)/columns)*63,cell-12,55,"delay/watch/"+lines[i].pad,lines[i].name,false,not sim.fc.available)
+		d.label("Press L in flight or a replay to freeze any moment.",right,d.h-88,19,d.MUTED,d.BODY,0,width-182)
 	d.button(right+width-154,d.h-124,154,60,"back","Done",true)

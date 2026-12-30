@@ -53,13 +53,20 @@ func camera_for(size):
 	cam.current=true
 	return cam
 
+static func has_guides(key):
+	return key in ["Northbank","Estuary"] or (Approach.LINES.has(key) and SECOND_ROUTES.has(key))
+
 func refresh_routes():
 	if sim.location==0:
 		routes=Flights.RUNS
 	else:
 		var key=sim.World.KEYS[sim.location]
-		routes=[Circuit.new() if key=="Estuary" else Approach.new(key),SECOND_ROUTES[key].new()]
-		if key=="Estuary":routes.append_array([Reach.new(),Harbour.new(),North.new(),South.new()])
+		if key=="Estuary":
+			routes=[Circuit.new(),SECOND_ROUTES[key].new(),Reach.new(),Harbour.new(),North.new(),South.new()]
+		elif has_guides(key):
+			routes=[Approach.new(key),SECOND_ROUTES[key].new()]
+		else:
+			routes=[]
 
 func open():
 	refresh_routes()
@@ -138,6 +145,11 @@ func location_tabs(d,y,usable):
 		var over=d.hit(x,y,span-10,45,id)
 		var glow=d.glass.feedback(id,over)
 		d.surface(Rect2(x,y,span-10,45),d.LIME if selected else Color("ffffff10").lerp(Color("ffffff39"),glow),13)
+		if span<160.:
+			var center=x+(span-10.)*.5
+			d.label("%02d"%(index+1),center,y+16,13,d.INK if selected else d.MUTED,d.MONO,1)
+			d.label(sim.World.NAMES[index],center,y+36,17,d.INK if selected else d.WHITE,d.BOLD,1,span-24.)
+			continue
 		var tight=span<244.
 		var inset=35. if tight else 52.
 		d.label("%02d"%(index+1),x+(9 if tight else 17),y+29,15 if tight else 16,d.INK if selected else d.MUTED,d.MONO)
