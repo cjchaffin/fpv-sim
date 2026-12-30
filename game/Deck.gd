@@ -189,7 +189,7 @@ func home():
 	button(89,row+190,138,52,"watch","Watch · G",false,not sim.fc.available)
 	button(235,row+190,139,52,"practice","DVR · J")
 	button(382,row+190,138,52,"race","Race · K")
-	button(89,row+250,431,40,"whoop","Whoop Room · Y     /     Keyboard")
+	button(89,row+250,285,40,"whoop","Whoop Room · Y")
 	var mx=68.
 	line(64,flybot,w-64,flybot)
 	for i in 4:
