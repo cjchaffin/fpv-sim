@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Active", "note": "Observed 2 file changes in assigned documentation, game. Reproducing stale virtual input after rejected frames", "branch": "agent/orb-25-whoops", "ts": 1798614428900297842}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Tested", "note": "Four stale replays reproduced then blocked. 36 virtual checks, 45 room checks and hangar routing passed. Pilot failures unchanged at 192.", "branch": "agent/orb-25-whoops", "ts": 1798614447138819974}
