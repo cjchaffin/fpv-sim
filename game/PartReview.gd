@@ -2,6 +2,7 @@ extends RefCounted
 ## Workbench previews are pure aircraft edits. Only Apply may touch the
 ## active craft, controller, save generations or simulated flight model.
 const Parts=preload("res://catalog/Catalog.gd")
+const Fleet=preload("res://catalog/Fleet.gd")
 const BuildEdit=preload("res://aircraft/BuildEdit.gd")
 const Match=preload("res://aircraft/Match.gd")
 const CLEAR_NAMES={"grams":"mass","charge":"charge","milliohm":"pack resistance"}
@@ -15,19 +16,38 @@ var plan={}
 var fitted={}
 var proposed={}
 var current_view=false
+var same_class=false
 
 func open(host,key,id,origin="bench"):
 	if host.page!=origin or origin not in ["bench","options"] or key not in Parts.slots():return
 	sim=host
 	from_page=origin
+	same_class=false
 	source=sim.aircraft.duplicate(true)
 	fitted=Match.spec(source)
 	sim.navigate("parts")
 	select_slot(key,id)
 
+# Match the hangar badge, including linked edits and any cleared Match mass.
+# class_id is the tune's origin and can differ from the fitted build.
+static func class_options(aircraft:Dictionary,key:String) -> Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	var target=Fleet.detect_class(Match.spec(aircraft))
+	for item in Parts.options(key):
+		var edit=BuildEdit.preview(aircraft,key,item.id)
+		if edit.valid and edit.compatible and Fleet.detect_class(Match.spec(edit.aircraft))==target:
+			result.append(item)
+	return result
+
 func select_slot(key,id):
 	slot=key
-	options=Parts.options(slot)
+	options=class_options(source,slot) if same_class else Parts.options(slot)
+	if same_class and not options.any(func(item):return item.id==id):
+		# Toggling away from a cross-class preview must never pick a substitute.
+		id=source.parts[slot]
+		if not options.any(func(item):return item.id==id):
+			same_class=false
+			options=Parts.options(slot)
 	for n in options.size():
 		if options[n].id==id:
 			select(n)
@@ -86,6 +106,10 @@ func press(id):
 		"back","pr/cancel":cancel()
 		"pr/apply":apply(false)
 		"pr/copy":apply(true)
+		"pr/class":
+			if from_page!="bench" or not fitted.compatible:return
+			same_class=not same_class
+			select_slot(slot,options[index].id)
 		"pr/fitted":
 			if plan.changed.is_empty():return
 			current_view=not current_view
@@ -118,6 +142,7 @@ func key(event):
 		KEY_PAGEUP:press("pr/slot-")
 		KEY_PAGEDOWN:press("pr/slot+")
 		KEY_ESCAPE,KEY_P:cancel()
+		KEY_F:press("pr/class")
 		KEY_TAB:press("pr/fitted")
 		KEY_ENTER,KEY_KP_ENTER:press("pr/apply")
 
@@ -174,8 +199,11 @@ func draw(d):
 	var item=Parts.part(slot,active) if current_view else options[index]
 	var changed=not plan.changed.is_empty()
 	var low=proposed.cells==4 and plan.aircraft.get("motor_limit",100)<=60 and plan.aircraft.controller=="firmware"
-	d.marker(x,132,"WORKBENCH    /    PARTS    /    %02d OF %02d"%[index+1,options.size()])
-	if from_page=="bench":d.stepper(x,183,left,"pr/slot",Parts.label(slot))
+	d.marker(x,132,"PARTS   %02d / %02d"%[index+1,options.size()])
+	if from_page=="bench":
+		var filter_label=Fleet.short_label(Fleet.detect_class(fitted))+" only" if same_class else "All classes"
+		d.button(x+left-222,103,222,43,"pr/class",filter_label+"   /   F",same_class,not fitted.compatible)
+		d.stepper(x,183,left,"pr/slot",Parts.label(slot))
 	else:d.label("Choose a camera",x,194,34,d.WHITE,d.BOLD)
 	var row=226.
 	var spacing=minf(75.,(d.h-row-158.)/options.size())
@@ -198,7 +226,9 @@ func draw(d):
 	var slot_w=width-240. if stacked else width
 	var model_w=minf(slot_w,height*1360./880.)
 	d.preview(rx+(slot_w-model_w)*.5,246.+(height-model_w*880./1360.)*.5,model_w)
-	d.marker(rx,132,("FITTED" if current_view or not changed else "PREVIEW")+"    /    "+item.source.to_upper())
+	var state="FITTED" if current_view or not changed else "PREVIEW"
+	var badge=Fleet.short_label(Fleet.detect_class(fitted if current_view else proposed))
+	d.label(state+" / "+badge.to_upper()+" / "+item.source.to_upper(),rx,132,15,d.LIME,d.MONO,0,width-235.)
 	d.label(item.label,rx,183,40,d.WHITE,d.TITLE,0,width-250.)
 	d.label(item.details,rx,211,19,d.MUTED,d.BODY,0,width)
 	d.label(record(item),rx,240,17,d.WHITE,d.MONO,0,width)
