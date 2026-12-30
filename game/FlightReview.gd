@@ -198,7 +198,7 @@ func benchmark(sim):
 	print("KILN_BENCH ",JSON.stringify(measurement))
 	sim.navigate("map")
 	var state=sim.demo
-	require(sim.map.routes.size()=={"Estuary":6,"Northbank":3,"Glasshouse":0,"Overpass":0}.get(measurement.location,2),"complete location itinerary")
+	require(sim.map.routes.size()=={"Estuary":6,"Northbank":3,"Hearth":0,"Glasshouse":0,"Overpass":0}.get(measurement.location,2),"complete location itinerary")
 	for mode in sim.map.routes.size():
 		sim.action("play/"+str(mode))
 		if not require(sim.page=="demo","benchmark launched"):break

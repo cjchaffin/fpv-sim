@@ -3,7 +3,7 @@ extends RefCounted
 ## Location builds return pilot metadata only. Replay requests stop before
 ## activation of the virtual controller.
 const Flights=preload("res://FlightDemo.gd")
-const REPLAY_PADS={"Northbank":[1,9,11],"Tideway":[1,3],"Mesa":[1,4],"Meridian":[1,2],"Violet":[1,2],"Estuary":[1,2,3,5,9,11],"Overpass":[],"Glasshouse":[]}
+const REPLAY_PADS={"Northbank":[1,9,11],"Tideway":[1,3],"Mesa":[1,4],"Meridian":[1,2],"Violet":[1,2],"Estuary":[1,2,3,5,9,11],"Overpass":[],"Glasshouse":[],"Hearth":[]}
 const QUAY_PADS=[["Estuary/foundry","Foundry quay"],["Estuary/loft","Sail loft"],
 	["Estuary/beacon","Beacon steps"],["Estuary/sluice","Sluice house"],
 	["Estuary/drydock","Drydock"],["Estuary/seagate","Sea gate"],
@@ -14,6 +14,8 @@ const VIOLET_PADS=[["Violet/prism","Prism Walk"],["Violet/spire","Spire roof"],
 	["Violet/arcade","Night market"],["Violet/orbit","Orbit deck"]]
 
 const FREE_PADS={
+	"Hearth":[["Hearth/great_room","Great room"],["Hearth/kitchen","Kitchen"],
+		["Hearth/garage","Garage"],["Hearth/rear_porch","Rear porch"]],
 	"Overpass":[["Overpass/apron","South apron"],["Overpass/turn","Amber bend"],
 		["Overpass/roof","Twin wells"],["Overpass/slot","East slot"]],
 	"Glasshouse":[["Glasshouse/citrus","Citrus court"],["Glasshouse/orchid","Orchid walk"],
@@ -118,7 +120,7 @@ func pad_controls(suite,i):
 		if entry[0].has_point(current):hits.append(entry[1])
 	suite.expect(hits==["pin/"+str(i)] and deck.label_in(pad[1],row).has_area(),"Selectable pin and row "+pad[0])
 	suite.expect(sim.pad_index==i and sim.World.for_pad(pad[0])==sim.location,"Map pad "+pad[0])
-	var width=4000. if sim.World.KEYS[sim.location]=="Estuary" else 500.
+	var width=sim.World.map_width(sim.location)
 	suite.expect(sim.map.overview.size==width and deck.has_phrase("%d m"%roundi(width*.1)),"Map scale "+pad[0])
 	if sim.World.KEYS[sim.location]=="Estuary":
 		suite.expect(pad.slice(0,2)==QUAY_PADS[i],"Estuary pad ID and name "+str(i+1))
@@ -380,7 +382,7 @@ func run(suite):
 	sim.pad_index=0
 	sim.last_pad.clear()
 	sim.navigate("map")
-	suite.expect(sim.World.KEYS==REPLAY_PADS.keys() and sim.World.NAMES.slice(4)==["Violet City","Estuary Quays","Overpass","Glasshouse"],"Eight location order")
+	suite.expect(sim.World.KEYS==REPLAY_PADS.keys() and sim.World.NAMES.slice(4)==["Violet City","Estuary Quays","Overpass","Glasshouse","Hearth House"],"Nine location order")
 	var min_gap=INF
 	for index in sim.World.KEYS.size():
 		var pads=sim.site.meta.pads

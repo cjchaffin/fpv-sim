@@ -226,7 +226,7 @@ func test(sim):
 	var setup=Setup.new()
 	var saved=sim.saves.active().duplicate(true)
 	if "--restore-map" in sim.args:
-		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3 and sim.pilot.pad=="Glasshouse/palm","restored last map and pad")
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3 and sim.pilot.pad=="Hearth/rear_porch","restored last map and pad")
 		check(sim.site.meta.pads[sim.pad_index][0]==sim.pilot.pad,"restored ID")
 		await Inspect.grab(sim,sim.out_dir,"resume")
 		check(sim.studio.cam.position.length()>.4,"restored hangar camera")
@@ -251,7 +251,7 @@ func test(sim):
 			await frame(sim)
 			if not check(sim.location==index and sim.site.location==index,key+" selected"):break
 			check(sim.site.failures.is_empty() and sim.site.meta.pads.size()==(12 if key=="Estuary" else 4),key+" collision")
-			var has_guides=key not in ["Overpass","Glasshouse"]
+			var has_guides=key not in ["Overpass","Glasshouse","Hearth"]
 			check(target(sim,"play/0").has_area()==has_guides and target(sim,"play/1").has_area()==has_guides and target(sim,"play/2").has_area()==(key=="Estuary"),key+" demo rows")
 			check(target(sim,"play/3").has_area()==(key=="Estuary"),key+" fourth guide")
 			for extra in [4,5]:
@@ -320,7 +320,7 @@ func test(sim):
 		await frame(sim)
 		check(sim.location==0 and sim.site.failures.is_empty() and target(sim,"play/0").has_area(),"back to Northbank")
 		sim.action("location/"+str(sim.World.KEYS.size()-1))
-		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3 and sim.pilot.pad=="Glasshouse/palm","revisit last pad")
+		check(sim.location==sim.World.KEYS.size()-1 and sim.pad_index==3 and sim.pilot.pad=="Hearth/rear_porch","revisit last pad")
 		check(sim.saves.store(),"save")
 	sim._stop_sound()
 	sim.core.controller("close","",0)

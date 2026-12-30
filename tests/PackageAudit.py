@@ -137,6 +137,12 @@ def check_notices(files, expected):
         require(sha(content(files[name])) == checksum, f"Unreviewed notice {name}")
 
 
+WHOOP_RESOURCES = {
+    "whoop/Room.tscn", "whoop/Room.gd", "whoop/Court.gd", "whoop/Indoor.gd",
+    "whoop/Sticks.gd", "whoop/VirtualInput.gd",
+}
+
+
 def check_source():
     files = entries(ROOT / "licenses", {"App"})
     files.update({"Firmware/" + n: p for n, p in entries(ROOT / "firmware/licenses", set()).items()})
@@ -149,9 +155,10 @@ def check_source():
     artwork = ART | {"surface/" + name: checksum for name, checksum in textures}
     game = entries(ROOT / "game", {
         "fonts", "surface", "site", "video", "lines", "catalog", "aircraft", "practice",
-        "input", "mp", "race", "world",
+        "input", "mp", "race", "world", "whoop",
     })
-    code = {name for name in game if name.endswith((".gd", ".gdshader"))}
+    code = {name for name in game if not name.startswith("whoop/") and name.endswith((".gd", ".gdshader"))}
+    code.update(WHOOP_RESOURCES)
     code.update({"Main.tscn", "kiln.gdextension", "project.godot"})
     same(game, code | set(artwork), "Game assets")
     for name, checksum in artwork.items():
@@ -268,7 +275,7 @@ def read_pack(path, inputs=None):
     return metadata
 
 
-EXTRA_SITES = {name + suffix: magic for name in ("Tideway", "Mesa", "Meridian", "Violet", "Estuary", "Overpass", "Glasshouse")
+EXTRA_SITES = {name + suffix: magic for name in ("Tideway", "Mesa", "Meridian", "Violet", "Estuary", "Overpass", "Glasshouse", "Hearth")
                for suffix, magic in ((".site", b"KFP3"), ("-light.site", b"KL02"))}
 
 
@@ -297,7 +304,7 @@ def check_pack(path, game, inputs=None):
                 require(len(links) == 1, f"Missing or ambiguous resource {stub}")
                 target = links[0].decode("ascii")
                 if scene:
-                    pattern = r"\.godot/exported/\d+/export-[0-9a-f]{32}-Main\.scn"
+                    pattern = r"\.godot/exported/\d+/export-[0-9a-f]{32}-" + re.escape(Path(name).stem) + r"\.scn"
                 else:
                     suffix = r"\.fontdata" if name.endswith(".ttf") else r"(?:\.\w+)?\.ctex"
                     pattern = r"\.godot/imported/" + re.escape(Path(name).name) + r"-[0-9a-f]{32}" + suffix

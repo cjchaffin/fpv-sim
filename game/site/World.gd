@@ -5,16 +5,19 @@ const SURFACE=preload("res://site/Weather.gdshader")
 const PLANTS=preload("res://site/Foliage.gdshader")
 const Day=preload("res://site/Day.gd")
 # Only these packaged names can be selected, including from saved pad IDs.
-const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet","Estuary","Overpass","Glasshouse"]
-const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City","Estuary Quays","Overpass","Glasshouse"]
+const KEYS=["Northbank","Tideway","Mesa","Meridian","Violet","Estuary","Overpass","Glasshouse","Hearth"]
+const NAMES=["Northbank Works","Tideway Docks","Red Mesa","Meridian Plaza","Violet City","Estuary Quays","Overpass","Glasshouse","Hearth House"]
 
 static func map_width(index:int) -> float:
-	return 4000. if KEYS[index]=="Estuary" else 500.
+	if KEYS[index]=="Estuary":return 4000.
+	if KEYS[index]=="Hearth":return 80.
+	return 500.
 
 static func sight_range(index:int) -> float:
 	return 8000. if KEYS[index]=="Estuary" else 2000.
 
 static func limit(index:int) -> float:
+	if KEYS[index]=="Hearth":return 255.
 	return map_width(index)*.5+5.
 
 const MATERIALS={
@@ -415,6 +418,7 @@ func lighting():
 		return
 	Day.set_light(self,initial_light)
 	if KEYS[location]=="Meridian":Day.garage(self)
+	if KEYS[location]=="Hearth":Day.hearth(self)
 	if location!=0:return
 	# Surviving sodium work lights pick out columns on either side of the
 	# aisle. The fixtures themselves are already part of the structure.

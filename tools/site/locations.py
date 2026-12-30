@@ -5,7 +5,7 @@ from pathlib import Path
 from works import Works
 
 LOCATIONS = {"Tideway": "tideway", "Mesa": "mesa", "Meridian": "meridian", "Violet": "violet",
-             "Estuary": "longshore", "Overpass": "overpass", "Glasshouse": "glasshouse"}
+             "Estuary": "longshore", "Overpass": "overpass", "Glasshouse": "glasshouse", "Hearth": "hearth"}
 
 
 def make_site(key, seed):

@@ -1,6 +1,6 @@
 # Workbench
 
-Press **B** from Free flight. The top left shows which aircraft you are editing. Each aircraft owns its parts, Match inputs, cameras and virtual controller tune. The factory K5 starts at 670 g with a 6S pack and a 25° HD camera. The [catalog](Catalog.md) has 68 choices across 16 slots.
+Press **B** from Free flight. The top left shows which aircraft you are editing. Each aircraft owns its parts, Match inputs, cameras and virtual controller tune. The factory K5 starts at 670 g with a 6S pack and a 25° HD camera. The [catalog](Catalog.md) covers 16 slots.
 
 ## A first build in two minutes
 
@@ -11,6 +11,12 @@ Press **B** from Free flight. The top left shows which aircraft you are editing.
 5. In Workbench, **Enter** now starts a flight. After a reset the aircraft waits on the pad with a fresh pack at your selected charge. Release the sticks, wait for the prompt, then press **F**. Tap **Space** to lift on the keyboard.
 
 For a different feel, start with the original and try **Relay X 242**, **1680 KV** motors, **5.2 × 4.0** two-blade props and a **6S 1800 mAh** pack. Use the same line in still air and pay attention to braking and recovery. See the [component table](Component-Expansion.md) for four repeatable builds.
+
+## Stay in the fitted class
+
+In Workbench, press **P** and click **All classes** or press **F**. The list keeps compatible choices that retain the fitted hangar badge after linked changes and Match adjustments. For example, a K5 can still preview a 2550 KV motor with a linked 4S pack. Switching on the filter while previewing a different class returns to the fitted part. Press **F** again to see every choice.
+
+The filter lasts until you leave Browse. If the fitted build has a conflict, all choices stay visible so you can repair it. Check the warning and linked edits before applying. These are simulator estimates only. Changing the badge does not retune the aircraft.
 
 ## Which edits are saved?
 

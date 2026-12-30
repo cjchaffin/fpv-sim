@@ -27,6 +27,11 @@ func _draw_hub(ctrl, d) -> void:
 	d.label(ctrl.sim.World.NAMES[ctrl.sim.location], x - 2, y + 58, 54, d.WHITE, d.HEAD)
 	d.button(x + pw - 148, y + 10, 148, 46, "race/close", "Close · Esc")
 
+	if ctrl.lobby:
+		d.label(ctrl.message, x, y + 128, 22, d.LIME, d.BOLD, 0, pw)
+		d.label(ctrl.selected_course.name + "   /   " + ctrl.active_class_id(), x, y + 168, 20, d.WHITE, d.MONO, 0, pw)
+		return
+
 	var list_y := y + 86.0
 	var courses: Array = ctrl.available_courses()
 	d.label("COURSES ON THIS MAP (%d)" % courses.size(), x, list_y, 17, d.MUTED, d.MONO)
@@ -74,6 +79,11 @@ func _draw_hub(ctrl, d) -> void:
 	ay += 58.0
 	if ctrl.mode != "off":
 		d.button(rx, ay, rw, 44, "race/clear", "Exit Active Race")
+	elif ctrl.sim.page == "home" and OS.has_feature("pc"):
+		var disabled: bool = not ctrl.selected_course or not ctrl.selected_course.stock
+		var half := (rw - 8.0) * 0.5
+		d.button(rx, ay, half, 44, "race/host", "Host local", false, disabled)
+		d.button(rx + half + 8, ay, half, 44, "race/join", "Join local", false, disabled)
 
 	if not ctrl.message.is_empty():
 		d.tile(x, h - 78, pw, 42, Color("0a1417e0"))

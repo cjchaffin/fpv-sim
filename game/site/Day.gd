@@ -13,6 +13,7 @@ const HAZE={
 	"Estuary":["9cc8cd",.00083,"ffe9c9"],
 	"Mesa":["dfbb9b",.00094,"ffdfb4"],
 	"Meridian":["b1c4d5",.00121,"ffe5cf"],
+	"Hearth":["b3c9d9",.00072,"ffe6c4"],
 }
 
 static func set_light(site,setting:int):
@@ -77,3 +78,28 @@ static func garage(site):
 				lamp.distance_fade_begin=48.
 				lamp.distance_fade_length=27.
 				site.add_child(lamp)
+
+static func hearth(site):
+	# Warm interior fill lights under each ceiling panel so rooms, doorways
+	# and furniture stay legible beneath the roof slab.
+	for pos in [
+		Vector3(-3.97,2.85,-0.90),Vector3(-3.97,2.85,2.65),
+		Vector3(-3.84,2.85,-5.22),Vector3(0.98,2.85,2.53),
+		Vector3(1.64,2.85,-0.62),Vector3(-10.17,2.85,-8.72),
+		Vector3(-4.02,2.85,-9.28),Vector3(3.27,2.85,-6.11),
+		Vector3(9.62,2.85,-4.84),Vector3(-10.32,2.85,8.62),
+		Vector3(-5.75,2.85,9.51),Vector3(-0.01,2.85,8.62),
+		Vector3(5.18,2.85,7.61),Vector3(9.49,2.85,7.61),
+		Vector3(-10.17,2.85,-0.39),Vector3(4.92,3.40,0.62),
+	]:
+		var lamp=OmniLight3D.new()
+		lamp.position=pos
+		lamp.light_color=Color("fff0d8")
+		lamp.light_energy=1.6
+		lamp.light_specular=.28
+		lamp.omni_range=7.5
+		lamp.omni_attenuation=1.1
+		lamp.distance_fade_enabled=true
+		lamp.distance_fade_begin=36.
+		lamp.distance_fade_length=18.
+		site.add_child(lamp)

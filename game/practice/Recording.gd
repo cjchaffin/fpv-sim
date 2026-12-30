@@ -27,6 +27,7 @@ const PADS := [
 		"Estuary/airfield", "Estuary/railyard", "Estuary/gardens", "Estuary/highland"],
 	["Overpass/apron", "Overpass/turn", "Overpass/roof", "Overpass/slot"],
 	["Glasshouse/citrus", "Glasshouse/orchid", "Glasshouse/lantern", "Glasshouse/palm"],
+	["Hearth/great_room", "Hearth/kitchen", "Hearth/garage", "Hearth/rear_porch"],
 ]
 
 var _location := -1

@@ -54,7 +54,7 @@ func timeline() -> void:
 		for pad in Recording.PADS[site]:
 			check(tape.begin(site, point(10), INPUT, pad) and tape.pad_id == pad, "launch " + pad)
 			seen[pad] = true
-	check(seen.size() == 47 and Recording.PADS[5].size() == 12, "47 unique named starts across eight sites")
+	check(seen.size() == 51 and Recording.PADS[5].size() == 12, "51 unique named starts across nine sites")
 	check(not tape.begin(0, point(20), INPUT, "Violet/prism"), "cross-map pad")
 	check(not tape.begin(0, point(20), INPUT, SENTINEL), "unknown pad")
 	check(not tape.begin(Recording.PADS.size(), point(20)), "unknown site")
@@ -293,7 +293,7 @@ func harbour() -> void:
 			"Estuary/Headland", "Estuary/seagates", "Violet/prism", "Estuary/Terminus",
 			"Estuary/airfield/", "Estuary/garden", "Estuary/../highland"]:
 		check(not tape.begin(5, a, INPUT, pad), "invalid harbour pad")
-	for site in [0, 1, 2, 3, 4, 6, 7, -1, Recording.PADS.size(), true, 5.0, "5"]:
+	for site in [0, 1, 2, 3, 4, 6, 7, 8, -1, Recording.PADS.size(), true, 5.0, "5"]:
 		check(not tape.begin(site, a, INPUT, "Estuary/loft"), "foreign or malformed site")
 	check(not tape.begin(5, a.merged({"p": Vector3.INF}, true), INPUT, ""), "invalid custom start")
 	check(not tape.begin(5, a.merged({"camera_p": Vector3(16385, 0, 0)}, true), INPUT, ""),

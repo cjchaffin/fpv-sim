@@ -32,6 +32,7 @@ const MAP_HEADINGS_DEG: Dictionary = {
 	"Estuary": 105.0,
 	"Overpass": 255.0,
 	"Glasshouse": 65.0,
+	"Hearth": 215.0,
 }
 
 static func clamp_preset(value: int) -> int:
