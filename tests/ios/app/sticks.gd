@@ -30,6 +30,7 @@ func layout(area: Rect2):
 
 func touch(id: int, pos: Vector2, down: bool, cancelled := false) -> String:
 	if cancelled:
+		paused = true
 		stop()
 		return "cancel"
 	if not down:
