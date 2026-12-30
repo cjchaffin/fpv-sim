@@ -40,6 +40,7 @@ var tuning=preload("res://Tuning.gd").new()
 var workshop=preload("res://Workshop.gd").new()
 var map=preload("res://Map.gd").new()
 var demo=preload("res://FlightDemo.gd").new()
+var whoop_room
 var practice=preload("res://practice/Practice.gd").new()
 var race=preload("res://race/RaceController.gd").new()
 var inspection
@@ -1078,6 +1079,7 @@ func _exit_tree():
 
 func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and page!="boot" and deck:
+		close_whoop()
 		deck.shutdown.request(self)
 	if what==NOTIFICATION_APPLICATION_FOCUS_IN:active_window=true
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -1162,6 +1164,10 @@ func _input(event):
 	if deck.shutdown.closing:return
 	if deck.shutdown.opened:
 		deck.shutdown.input(self,event)
+		return
+	if whoop_room:
+		if whoop_room.handle(event):close_whoop()
+		get_viewport().set_input_as_handled()
 		return
 	if tuning.dialog and tuning.dialog.visible:return
 	if practice.panel!="":
@@ -1275,6 +1281,9 @@ func _input(event):
 			KEY_G:
 				if page=="home" and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 					action("watch")
+			KEY_Y:
+				if page=="home" and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+					action("whoop")
 			KEY_J:
 				if page in ["home","pause","flight"]:action("practice")
 			KEY_K:
@@ -1358,6 +1367,11 @@ func apply_part(id,part_id,copy):
 	copy_error=warning if warning!="" else "Could not save this change."
 	return false
 
+func close_whoop():
+	if whoop_room:
+		whoop_room.queue_free()
+		whoop_room=null
+
 func action(id:String):
 	if deck and deck.shutdown.closing:return
 	if deck and deck.shutdown.opened:
@@ -1374,6 +1388,10 @@ func action(id:String):
 		return
 	if page=="parts" and id not in ["home","bench","options","fc","radio","help","fullscreen"]:
 		part_review.press(id)
+		return
+	if id=="whoop" and page=="home" and not whoop_room:
+		whoop_room=preload("res://whoop/Room.tscn").instantiate()
+		add_child(whoop_room)
 		return
 	if id.begins_with("pr/"):return
 	if id=="browse":
