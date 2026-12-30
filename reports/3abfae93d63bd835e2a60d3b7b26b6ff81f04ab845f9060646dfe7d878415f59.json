@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Tested", "note": "Four stale replays reproduced then blocked. 36 virtual checks, 45 room checks and hangar routing passed. Pilot failures unchanged at 192.", "branch": "agent/orb-25-whoops", "ts": 1798614447138819974}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Handoff", "note": "PR #31 at a2102a4 blocks invalid sample replay and documents radial centering. Synthetic headless checks only.", "branch": "agent/orb-25-whoops", "ts": 1798614459932671711}
