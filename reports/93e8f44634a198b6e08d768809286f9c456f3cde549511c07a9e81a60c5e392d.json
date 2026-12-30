@@ -1,1 +1,1 @@
-{"agent": "Overpass", "task": "Parking courtyard", "state": "Active", "note": "Observed 1 file change in assigned tools. Designing three connected deck routes", "branch": "agent/orb-map-overpass", "ts": 1798614508165439114}
+{"agent": "Overpass", "task": "Parking courtyard", "state": "Tested", "note": "Both seeds passed 826 Python sweeps and 810 native collision sweeps each. Geometry and sky baked. Testing scratch map selection.", "branch": "agent/orb-map-overpass", "ts": 1798614561525989654}
