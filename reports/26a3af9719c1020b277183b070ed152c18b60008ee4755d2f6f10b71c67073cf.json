@@ -1,1 +1,1 @@
-{"agent": "Glasshouse", "task": "Glasshouse conservatory", "state": "Active", "note": "Observed 2 file changes in assigned tests, tools. Designing courtyard and atrium lines", "branch": "agent/orb-map-glasshouse", "ts": 1798614538912688167}
+{"agent": "Glasshouse", "task": "Glasshouse conservatory", "state": "Tested", "note": "Both seeds passed native and Python sweeps. Staged Godot headless site load and all four pad previews passed with a test host. GPU and packaged flight pending.", "branch": "agent/orb-map-glasshouse", "ts": 1798614577362746110}
