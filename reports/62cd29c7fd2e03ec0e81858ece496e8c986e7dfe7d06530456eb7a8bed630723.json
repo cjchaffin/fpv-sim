@@ -1,1 +1,1 @@
-{"agent": "Map integration", "task": "Overpass and Glasshouse", "state": "Active", "note": "Observed 3 file changes in assigned game, tests. Headless selection exposed single word title and narrow map tab issues. Fixing both.", "branch": "agent/orb-map-pair", "ts": 1798615134641381553}
+{"agent": "Map integration", "task": "Overpass and Glasshouse", "state": "Tested", "note": "Both sites baked and opened for two seeds. Pilot checks passed 173299 and combined 181634. Windows GPU and package review pending.", "branch": "agent/orb-map-pair", "ts": 1798615247440215193}
