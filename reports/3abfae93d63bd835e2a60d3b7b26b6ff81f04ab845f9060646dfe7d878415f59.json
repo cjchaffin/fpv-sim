@@ -1,1 +1,1 @@
-{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Tested", "note": "Reproduced four extra pilot failures. Placement fix restores exact 192 baseline failures. All 45 room checks and hangar routing passed.", "branch": "agent/orb-25-whoops", "ts": 1798609712743975718}
+{"agent": "Whoop practice", "task": "65/75 mm indoor practice", "state": "Handoff", "note": "PR #31 at 612ed39 resolves all four new overlap failures. Baseline pilot fixture still has 192 failures. No release.", "branch": "agent/orb-25-whoops", "ts": 1798609726644435785}
