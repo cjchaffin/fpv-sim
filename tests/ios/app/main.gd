@@ -178,6 +178,8 @@ func _input(event):
 		var action = sticks.touch(event.index,event.position,event.pressed,event.canceled)
 		if action != "":
 			restart()
+			if action == "cancel" and initialized:
+				status = "Touch interrupted   •   Tap FLY to restart"
 		hud.queue_redraw()
 	elif event is InputEventScreenDrag:
 		sticks.drag(event.index,event.position)

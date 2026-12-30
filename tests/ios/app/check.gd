@@ -42,7 +42,17 @@ func run(host) -> bool:
 	simulate(45)
 	check(scene.pose.y > .2,"climb")
 	finger(2,s.centers[1],false,true)
-	check(not s.armed and s.axes == Vector4.ZERO,"cancel in flight")
+	check(s.paused and not s.armed and s.axes == Vector4.ZERO,"cancel in flight")
+	simulate(35)
+	tap(0)
+	check(scene.elapsed == 0 and not s.ready and not s.armed,"cancel holds simulation")
+	tap(2)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = s.centers[0] + Vector2.UP*s.radius
+	scene._input(drag)
+	tap(0)
+	check(not s.paused and not s.armed and s.axes == Vector4.ZERO,"resume ignores stale finger")
 	simulate(35)
 	tap(0)
 	simulate(18)
