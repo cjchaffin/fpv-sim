@@ -192,7 +192,6 @@ func home():
 	button(89,row+190,138,52,"watch","Watch · G",false,not sim.fc.available or not guided)
 	button(235,row+190,139,52,"practice","DVR · J")
 	button(382,row+190,138,52,"race","Race · K")
-	button(89,row+250,285,40,"whoop","Whoop Room · Y")
 	var mx=68.
 	line(64,flybot,w-64,flybot)
 	for i in 4:
@@ -225,12 +224,13 @@ func home():
 
 func aircraft_menu():
 	var span=(w-130.+16.)/4.
+	var preset_span=(w-130.+16.)/Fleet.ORDER.size()
 	var active_class=Fleet.detect_class(sim.spec)
-	marker(65,135,"PRESETS    /    1 – 4")
+	marker(65,135,"PRESETS    /    1 – %d"%Fleet.ORDER.size())
 	for i in Fleet.ORDER.size():
 		var cid=Fleet.ORDER[i]
 		var disabled=not sim.saves.allow_write and sim.saves.find_class(cid)<0
-		button(65+i*span,155,span-16.,54,"fleet/"+cid,Fleet.short_label(cid),cid==active_class,disabled)
+		button(65+i*preset_span,155,preset_span-16.,54,"fleet/"+cid,Fleet.short_label(cid),cid==active_class,disabled)
 	marker(65,255,"SAVED AIRCRAFT    /    PgUp PgDn  Switch build")
 	var pitch=minf(63.,(h-300.)/8.)
 	for i in sim.saves.airframes.size():

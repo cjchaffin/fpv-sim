@@ -314,6 +314,7 @@ func test():
 	await menus.import_report(self)
 	print("Pilot pages ",checks)
 	await preload("res://WorkshopCheck.gd").new().run(self)
+	await preload("res://WhoopFleetCheck.gd").new().run(self)
 	panorama.free()
 	sim.studio.free()
 	sim.shade.free()

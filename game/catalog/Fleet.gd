@@ -1,12 +1,12 @@
 extends RefCounted
 
-## 1.5a Multi-Class Open-Prop Fleet definitions and class-matched Betaflight profiles.
+## Fleet presets and virtual controller profiles. Append new classes to preserve snapshot IDs.
 ## Leaves the 5-inch K5 Freestyle baseline (freestyle5) completely unchanged.
 
 const Parts := preload("res://catalog/Catalog.gd")
 const Modes := preload("res://aircraft/ModesView.gd")
 
-const ORDER: Array[String] = ["micro3", "freestyle5", "racer5", "cruiser7"]
+const ORDER: Array[String] = ["micro3", "freestyle5", "racer5", "cruiser7", "whoop65", "whoop75"]
 
 const CLASSES := {
 	"micro3": {
@@ -147,6 +147,18 @@ const CLASSES := {
 		"vbat_warn": 320,
 		"vbat_min": 290,
 	},
+	"whoop65": {
+		"id": "whoop65", "stock_id": "k65_whoop", "name": "K65 Whoop",
+		"short_label": "65 mm Whoop", "badge": "65 MM WHOOP · SCALED",
+		"tagline": "Compact indoor preset using the virtual Micro model.",
+		"tilt": 12, "accent": 1,
+	},
+	"whoop75": {
+		"id": "whoop75", "stock_id": "k75_whoop", "name": "K75 Whoop",
+		"short_label": "75 mm Whoop", "badge": "75 MM WHOOP · SCALED",
+		"tagline": "Larger indoor preset using the virtual Micro model.",
+		"tilt": 15, "accent": 3,
+	},
 }
 
 
@@ -157,7 +169,15 @@ static func normalize_class(id: Variant) -> String:
 
 
 static func info(class_id: String) -> Dictionary:
-	return CLASSES[normalize_class(class_id)].duplicate(true)
+	var key := normalize_class(class_id)
+	if key in ["whoop65", "whoop75"]:
+		# Reuse the supported Micro components and virtual profile. Each saved
+		# aircraft still gets its own editable parts and controller directory.
+		var entry: Dictionary = CLASSES.micro3.duplicate(true)
+		entry.merge(CLASSES[key], true)
+		entry.parts.frame = key
+		return entry
+	return CLASSES[key].duplicate(true)
 
 
 static func badge(class_id: String) -> String:
@@ -173,20 +193,22 @@ static func stock_id(class_id: String) -> String:
 
 
 static func parts(class_id: String) -> Dictionary:
-	var entry: Dictionary = CLASSES[normalize_class(class_id)]
+	var entry := info(class_id)
 	if entry.parts.is_empty():
 		return Parts.defaults()
 	return Parts.normalize(entry.parts)
 
 
 static func detect_class(spec: Dictionary) -> String:
+	var sel = spec.get("selection", {})
+	var frame := str(sel.get("frame", "")) if typeof(sel) == TYPE_DICTIONARY else ""
+	if frame in ["whoop65", "whoop75"]:
+		return frame
 	var prop_in := float(spec.get("prop_inches", 5.1))
 	if prop_in <= 3.5:
 		return "micro3"
 	if prop_in >= 6.0:
 		return "cruiser7"
-	var sel = spec.get("selection", {})
-	var frame := str(sel.get("frame", "")) if typeof(sel) == TYPE_DICTIONARY else ""
 	if frame == "dash212" or (float(spec.get("kv", 1850.0)) >= 2000.0 and int(spec.get("cells", 6)) == 6 and float(spec.get("mass_kg", 0.67)) < 0.58):
 		return "racer5"
 	return "freestyle5"
@@ -194,7 +216,7 @@ static func detect_class(spec: Dictionary) -> String:
 
 static func airframe(class_id: String, id_override := "") -> Dictionary:
 	var key := normalize_class(class_id)
-	var entry: Dictionary = CLASSES[key]
+	var entry := info(key)
 	var build := parts(key)
 	var cam := Parts.part("camera", build.camera)
 	return {
@@ -223,7 +245,7 @@ static func cli_script(class_id: String) -> String:
 	# Keep the 5-inch K5 Freestyle reference on untouched Betaflight factory defaults.
 	if key == "freestyle5":
 		return ""
-	var entry: Dictionary = CLASSES[key]
+	var entry := info(key)
 	var pid: Dictionary = entry.pid
 	var lines := PackedStringArray()
 	if not pid.is_empty():

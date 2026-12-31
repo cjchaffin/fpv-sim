@@ -316,7 +316,7 @@ func check_aircraft():
 		if cid!="freestyle5":expect(g.fc.p==g.Fleet.info(cid).pid.p,"class tune "+cid)
 	tap(KEY_B)
 	tap(KEY_1)
-	expect(g.page=="bench" and g.Fleet.detect_class(g.spec)=="micro3" and g.saves.airframes.size()==4,"keyboard reuses saved preset")
+	expect(g.page=="bench" and g.Fleet.detect_class(g.spec)=="micro3" and g.saves.airframes.size()==g.Fleet.ORDER.size(),"keyboard reuses saved preset")
 	tap(KEY_B)
 	await redraw()
 	click(target("saved/0"))

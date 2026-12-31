@@ -12,9 +12,9 @@ class WhoopPackageTest(unittest.TestCase):
     def test_source_requires_each_resource(self):
         game = audit.check_source()
         actual = {name for name in game if name.startswith("whoop/")}
-        self.assertEqual(actual, audit.WHOOP_RESOURCES)
+        self.assertFalse(actual)
         entries = audit.entries
-        for missing in actual:
+        for missing in audit.FLEET_RESOURCES:
             def omit(root, dirs):
                 files = entries(root, dirs)
                 if root == audit.ROOT / "game":
@@ -27,7 +27,7 @@ class WhoopPackageTest(unittest.TestCase):
 
     def test_pack_inventory(self):
         # Isolate the resource checks from the platform-specific container reader.
-        game = {"Main.tscn"} | audit.WHOOP_RESOURCES
+        game = {"Main.tscn"} | audit.FLEET_RESOURCES
         pack = dict.fromkeys(("project.binary", ".godot/extension_list.cfg",
                               ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin"), b"data")
         pack.update(audit.EXTRA_SITES)
@@ -48,14 +48,12 @@ class WhoopPackageTest(unittest.TestCase):
         with patch.object(audit, "read_pack", return_value=pack):
             audit.check_pack(None, game)
             for missing in list(pack):
-                if missing.startswith("whoop/") or missing.endswith(".scn"):
+                if missing.endswith((".scn", ".remap", ".gdc")):
                     with self.subTest(missing=missing), patch.dict(pack):
                         del pack[missing]
                         with self.assertRaises(ValueError):
                             audit.check_pack(None, game)
-            # Swapping the links preserves the inventory but must still fail.
-            a, b = "Main.tscn.remap", "whoop/Room.tscn.remap"
-            pack[a], pack[b] = pack[b], pack[a]
+            pack["Main.tscn.remap"] = pack["Main.tscn.remap"].replace(b"-Main.scn", b"-Room.scn")
             with self.assertRaisesRegex(ValueError, "Unexpected import target"):
                 audit.check_pack(None, game)
 

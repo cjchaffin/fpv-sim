@@ -23,14 +23,15 @@ func verify_profiles_roundtrip() -> void:
 	var save_path := "user://fleet_test_%d.json" % stamp
 	var p := Profiles.new(save_path)
 	expect(p.active().id == "k5" and p.airframes.size() == 1, "cold profiles start with K5")
-	for cid in ["micro3", "racer5", "cruiser7"]:
+	for cid in Fleet.ORDER:
+		if cid == "freestyle5": continue
 		expect(p.begin_class(cid), "begin_class " + cid)
 		expect(p.commit_copy(), "commit_class " + cid)
 		expect(p.find_class(cid) >= 0, "find_class " + cid)
-	expect(p.airframes.size() == 4, "4 fleet classes stored")
+	expect(p.airframes.size() == Fleet.ORDER.size(), "all fleet classes stored")
 	var p2 := Profiles.new(save_path)
 	expect(p2.restore(), "restore fleet hangar")
-	expect(p2.airframes.size() == 4, "restored 4 airframes")
+	expect(p2.airframes.size() == Fleet.ORDER.size(), "restored all airframes")
 	for cid in Fleet.ORDER:
 		var idx := p2.find_class(cid)
 		expect(idx >= 0, "restored find_class " + cid)

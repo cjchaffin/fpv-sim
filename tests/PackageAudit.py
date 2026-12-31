@@ -137,9 +137,8 @@ def check_notices(files, expected):
         require(sha(content(files[name])) == checksum, f"Unreviewed notice {name}")
 
 
-WHOOP_RESOURCES = {
-    "whoop/Room.tscn", "whoop/Room.gd", "whoop/Court.gd", "whoop/Indoor.gd",
-    "whoop/Sticks.gd", "whoop/VirtualInput.gd",
+FLEET_RESOURCES = {
+    "catalog/Fleet.gd", "catalog/Catalog.gd", "catalog/PartsData.gd", "aircraft/Quad.gd",
 }
 
 
@@ -155,10 +154,10 @@ def check_source():
     artwork = ART | {"surface/" + name: checksum for name, checksum in textures}
     game = entries(ROOT / "game", {
         "fonts", "surface", "site", "video", "lines", "catalog", "aircraft", "practice",
-        "input", "mp", "race", "world", "whoop",
+        "input", "mp", "race", "world",
     })
-    code = {name for name in game if not name.startswith("whoop/") and name.endswith((".gd", ".gdshader"))}
-    code.update(WHOOP_RESOURCES)
+    code = {name for name in game if name.endswith((".gd", ".gdshader"))}
+    code.update(FLEET_RESOURCES)
     code.update({"Main.tscn", "kiln.gdextension", "project.godot"})
     same(game, code | set(artwork), "Game assets")
     for name, checksum in artwork.items():

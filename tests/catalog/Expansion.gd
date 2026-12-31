@@ -116,7 +116,7 @@ func matrix(ids: Dictionary, estimator: Object, level := 0, old := true) -> void
 		var key: String = AXES[level]
 		for part in Parts.options(key):
 			ids[key] = part.id
-			matrix(ids, estimator, level + 1, old and part.id not in NEW[key] and part.id not in ["micro140", "cruiser308", "m3800", "m2150", "m1300", "tri3028", "race5048", "tri7037", "p4s750", "p6s4200"])
+			matrix(ids, estimator, level + 1, old and part.id not in NEW[key] and part.id not in ["micro140", "whoop65", "whoop75", "cruiser308", "m3800", "m2150", "m1300", "tri3028", "race5048", "tri7037", "p4s750", "p6s4200"])
 		return
 	examined += 1
 	var frame_ok: bool = (ids.prop != "bi5240" or ids.frame in ["brace235", "relay242", "cruiser308"]) and \
@@ -124,7 +124,7 @@ func matrix(ids: Dictionary, estimator: Object, level := 0, old := true) -> void
 	if ids.frame == "dash212":
 		frame_ok = ids.prop in ["bi40", "hqv2", "tri5038", "quad5038", "race5048"] and ids.motor != "m3800" and \
 				ids.fc == "f4" and ids.esc in ["compact", "mini45", "mini52"]
-	elif ids.frame == "micro140":
+	elif ids.frame in ["micro140", "whoop65", "whoop75"]:
 		frame_ok = ids.prop == "tri3028" and ids.motor == "m3800" and ids.fc == "f4" and ids.esc in ["compact", "mini45", "mini52"]
 	var cells_ok: bool = ids.battery in ["p4s1500", "p4s750"] or (ids.motor not in ["m2550", "m3800"] and ids.esc != "mini45")
 	var data := Parts.spec(ids)
@@ -159,7 +159,7 @@ func envelope(estimator: Object) -> void:
 	loaded.merge({"action_cam": "full", "antenna": "long", "gps": "gnss", "accessory": "armor", "ballast": "b100"}, true)
 	for selection in [Parts.defaults(), light, loaded]:
 		matrix(selection, estimator)
-	expect(examined == 113400 and accepted == 46994 and legacy == 2592, "envelope counts")
+	expect(examined == 145800 and accepted == 47006 and legacy == 2592, "envelope counts")
 	print("COMPONENT_MATRIX ", accepted, " valid, ", examined-accepted, " rejected, ", legacy, " legacy")
 	if estimator != null:
 		print("COMPONENT_HOVER ", min_hover, " to ", max_hover)
@@ -300,6 +300,16 @@ func geometry() -> void:
 	model.build(Parts.spec({}))
 	# The bounded assembly cache may have evicted the original object by now.
 	expect(not mesh_differs(model._pack.mesh, original[1]), "stock markings restored after swaps")
+	var fleet := preload("res://catalog/Fleet.gd")
+	model.build(Parts.spec(fleet.parts("micro3")))
+	var width: float = model._frame.mesh.get_aabb().size.x
+	for cid in ["whoop65", "whoop75"]:
+		var spec := Parts.spec(fleet.parts(cid))
+		model.build(spec)
+		var bounds: AABB = model._frame.mesh.get_aabb()
+		expect(bounds.has_volume() and bounds.size.x > width, "ducted chassis " + cid)
+		expect(model._pack.mesh.resource_name.begins_with("K" + cid.right(2)), "strap " + cid)
+		width = bounds.size.x
 	model.free()
 	print("COMPONENT_MESH ", variants, " selections")
 

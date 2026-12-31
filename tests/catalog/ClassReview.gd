@@ -56,7 +56,7 @@ func key(review, code, ctrl = false):
 
 
 func matrix():
-	for cid in ["micro3", "freestyle5", "racer5", "cruiser7"]:
+	for cid in Fleet.ORDER:
 		var craft := Fleet.airframe(cid)
 		var snapshot := craft.duplicate(true)
 		var spec := Match.spec(craft)
@@ -86,7 +86,8 @@ func matrix():
 
 
 func class_profiles():
-	for cid in ["micro3", "racer5", "cruiser7"]:
+	for cid in Fleet.ORDER:
+		if cid == "freestyle5": continue
 		var path = "user://" + cid + ".json"
 		var profile := Profiles.new(path)
 		profile.restore()

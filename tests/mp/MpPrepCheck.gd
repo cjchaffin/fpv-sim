@@ -97,7 +97,7 @@ func _test_versioned_ids() -> void:
 		var vcid: String = Snapshot.versioned_class_id(cid)
 		expect(not vcid.is_empty(), "versioned_class_id non-empty for " + cid)
 		expect(Snapshot.parse_versioned_class_id(vcid) == cid, "versioned_class_id round-trip for " + cid)
-	expect(Snapshot.versioned_class_id("whoop65") == "", "versioned_class_id rejects unknown class")
+	expect(Snapshot.versioned_class_id("unknown_class") == "", "versioned_class_id rejects unknown class")
 	expect(Snapshot.parse_versioned_class_id("kiln.class.freestyle5.v2") == "", "parse_versioned_class_id rejects wrong version")
 
 

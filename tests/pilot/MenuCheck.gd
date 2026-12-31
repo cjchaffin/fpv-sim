@@ -431,7 +431,7 @@ func resume_prompts(suite,firmware,key,pad_index):
 	g.notify("Open Controller to create a clean copy or select Kiln Acro.")
 	await suite.draw_page("home")
 	suite.expect(deck.notice.has_area(),"Recovery notice still visible")
-	suite.expect(deck.label_in("Whoop Room · Y",deck.rect_for("whoop")).has_area(),"Whoop Room stays selectable during recovery")
+	suite.expect(not deck.has_action("whoop") and deck.has_action("launch"),"Single Free Flight entry during recovery")
 	for i in deck.text.size():
 		if deck.text[i]!=g.note:
 			suite.expect(not deck.notice.intersects(deck.bounds[i]),"Home notice clears "+deck.text[i])

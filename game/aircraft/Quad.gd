@@ -94,6 +94,8 @@ func build(spec: Dictionary = {}) -> void:
 		kit.upright = true
 	if selection.get("frame") in ["dash212", "relay242"]:
 		kit.rail = selection.frame
+	if selection.get("frame") in ["whoop65", "whoop75"]:
+		kit.ducted = true
 	if selection.get("fc") == "f7_mini":
 		kit.f7_mini = true
 	var prop := str(selection.get("prop", "tri43"))
@@ -104,7 +106,7 @@ func build(spec: Dictionary = {}) -> void:
 	# Split the expensive frame from the adjustable optics, pack and rotating assemblies.
 	_frame.mesh = _cached("frame/%s/%.2f/%d/%s/%s/%s" % [color_id, diagonal, int(hd), guard, long_stem, kit],
 			_chassis.bind(diagonal, hd, guard, long_stem, kit))
-	var series := str({"micro140":"K3", "cruiser308":"K7"}.get(selection.get("frame", ""), "K5"))
+	var series := str({"micro140":"K3", "cruiser308":"K7", "whoop65":"K65", "whoop75":"K75"}.get(selection.get("frame", ""), "K5"))
 	var ion: bool = spec.get("battery_chemistry", "LiPo") == "Li-Ion"
 	var plug := str(spec.get("battery_connector", ""))
 	_pack.mesh = _cached("pack/%s/%d/%d/%d/%s/%s/%s/%s/%s" % [color_id, cells, mah, int(action), dims, kit.esc, series, ion, plug],
@@ -200,6 +202,10 @@ func _chassis(diagonal: float, hd: bool, guard: String, long_stem: bool, kit: Di
 			var arm_dir := Vector3(sign_x, 0, sign_z).normalized()
 			g.push(Vector3.ZERO, Basis(Y.cross(arm_dir), Y, arm_dir))
 			_arm(g, span, guard, kit, sign_x*sign_z)
+			if kit.has("ducted"):
+				var hub := Vector3(0, 0, span)
+				g.tube(hub-Y*11, hub+Y*5, 42.5, GRAPHITE, F.SATIN, 48, -1, 40.5)
+				g.tube(hub+Y*5, hub+Y*7, 42.8, _accent, F.SATIN, 48, -1, 40.5)
 			g.pop()
 		if diagonal > 230.0:
 			_brace(g, sign_x)
