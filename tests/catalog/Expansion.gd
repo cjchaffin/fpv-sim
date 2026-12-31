@@ -302,14 +302,20 @@ func geometry() -> void:
 	expect(not mesh_differs(model._pack.mesh, original[1]), "stock markings restored after swaps")
 	var fleet := preload("res://catalog/Fleet.gd")
 	model.build(Parts.spec(fleet.parts("micro3")))
-	var width: float = model._frame.mesh.get_aabb().size.x
+	var width := 0.0
 	for cid in ["whoop65", "whoop75"]:
 		var spec := Parts.spec(fleet.parts(cid))
 		model.build(spec)
-		var bounds: AABB = model._frame.mesh.get_aabb()
+		var span := .065 if cid == "whoop65" else .075
+		var bounds: AABB = model._frame.transform * model._frame.mesh.get_aabb()
+		expect(is_equal_approx(model._rotors[0].position.distance_to(model._rotors[3].position), span), "rendered span " + cid)
+		expect(absf(bounds.size.x - (span / sqrt(2.0) + .0856 * spec.world_scale)) < .0002, "duct width " + cid)
+		expect(model._camera.scale.is_equal_approx(Vector3.ONE * spec.world_scale), "camera scale " + cid)
 		expect(bounds.has_volume() and bounds.size.x > width, "ducted chassis " + cid)
 		expect(model._pack.mesh.resource_name.begins_with("K" + cid.right(2)), "strap " + cid)
 		width = bounds.size.x
+	model.build(Parts.spec({}))
+	expect(model._frame.scale == Vector3.ONE and model._rotors[0].scale == Vector3.ONE, "restore K5 size")
 	model.free()
 	print("COMPONENT_MESH ", variants, " selections")
 

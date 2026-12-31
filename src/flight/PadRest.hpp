@@ -12,6 +12,7 @@ class PadRest {
     Phase phase = Phase::Off;
     unsigned quiet = 0;
     double floorY = 0.;
+    double sceneScale = 1.;
     Vec launch{}, point{};
     Rot rotation{};
 
@@ -22,7 +23,7 @@ class PadRest {
         const auto& s = m.state;
         for (int i = -1; i < 4; ++i) {
             const auto p = i < 0 ? s.position :
-                s.position + s.attitude.rotate(m.motorLocation(i) - m.config.cg);
+                s.position + s.attitude.rotate((m.motorLocation(i) - m.config.cg)*sceneScale);
             const auto h = site.cast(p, p - Vec{0,.16,0}, 0.);
             if (!h.valid() || h.normal.x != 0 || h.normal.z != 0 ||
                 !(h.normal.y > .999999 &&
@@ -32,7 +33,8 @@ class PadRest {
     }
 
 public:
-    void reset(bool onPad = false) {
+    void reset(bool onPad = false, double scale = 1.) {
+        sceneScale = scale;
         phase = onPad ? Phase::New : Phase::Off;
         quiet = 0;
     }
@@ -49,7 +51,7 @@ public:
         if (phase == Phase::New) {
             // Only Kiln's cold, upright 72 mm pad start. A drop test
             // or a reset in open air never becomes eligible on landing.
-            const double height = .072 + std::max(0., m.config.cg.y);
+            const double height = .072 + std::max(0., m.config.cg.y*sceneScale);
             if (s.tick != 0 || s.velocity.lengthSq() != 0 || s.omega.lengthSq() != 0 ||
                 !(s.attitude.rotate({0,1,0}).y > .99999999 &&
                   std::abs(air.heightAboveSurface - height) < .0001)) return reset();
@@ -76,7 +78,10 @@ public:
         auto& s = m.state;
         if (!resting()) {
             const auto delta = s.position - launch;
-            if (!(s.tick <= 3000 && impact < .5 &&
+            // A smaller hull falls farther from the unchanged 72 mm pad
+            // origin. Allow its first landing, then use normal quiet checks.
+            const double limit = sceneScale < 1. && s.tick <= 150 ? 1. : .5;
+            if (!(s.tick <= 3000 && impact < limit &&
                   delta.x*delta.x + delta.z*delta.z < flight::sq(.0035))) {
                 reset();
                 return false;

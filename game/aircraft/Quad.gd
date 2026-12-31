@@ -47,7 +47,7 @@ func _part(label: String) -> MeshInstance3D:
 func _size_mm(spec: Dictionary, slot: String, fallback: Vector3) -> Vector3:
 	for item: Dictionary in spec.get("placements", []):
 		if item.get("slot") == slot and item.get("size") is Vector3:
-			return item["size"] * 1000.0
+			return item["size"] * 1000.0 / float(spec.get("world_scale", 1.0))
 	return fallback
 
 func build(spec: Dictionary = {}) -> void:
@@ -60,8 +60,11 @@ func build(spec: Dictionary = {}) -> void:
 			var rotor := _part("M%d %s" % [i + 1, ROTOR_NAMES[i]])
 			rotor.rotation.y = deg_to_rad(START_PHASES[i])
 			_rotors.push_back(rotor)
-	var diagonal := clampf(float(spec.get("wheelbase_m", .225)) * 1000.0, 120.0, 360.0)
-	var radius := clampf(float(spec.get("prop_inches", 5.1)), 2.5, 8.0) * 12.7
+	# Populate the cache at the reference model size. Scale the children,
+	# since replay and ghost transforms replace the root basis.
+	var factor := float(spec.get("world_scale", 1.0))
+	var diagonal := clampf(float(spec.get("wheelbase_m", .225)) / factor * 1000.0, 120.0, 360.0)
+	var radius := clampf(float(spec.get("prop_inches", 5.1)) / factor, 2.5, 8.0) * 12.7
 	var pitch := clampf(float(spec.get("pitch_inches", 4.3)), 1.5, 6.0)
 	var blades := clampi(int(spec.get("blades", 3)), 2, 5)
 	var cells := clampi(int(spec.get("cells", 6)), 4, 6)
@@ -69,7 +72,7 @@ func build(spec: Dictionary = {}) -> void:
 	var nominal_size := clampf(float(mah - 1300) / 250.0, -1.5, 3.0)
 	var dims := Vector3(38,40,76) + Vector3(1,6,4)*nominal_size
 	if spec.get("battery_size") is Vector3:
-		dims = (Vector3(spec.battery_size)*1000.0).clamp(Vector3(24,20,48),Vector3(56,64,125))
+		dims = (Vector3(spec.battery_size)*1000.0 / factor).clamp(Vector3(24,20,48),Vector3(56,64,125))
 	var hd := bool(spec.get("hd", true))
 	var action := bool(spec.get("action_cam", false))
 	var gps := bool(spec.get("gps", false))
@@ -112,12 +115,15 @@ func build(spec: Dictionary = {}) -> void:
 	_pack.mesh = _cached("pack/%s/%d/%d/%d/%s/%s/%s/%s/%s" % [color_id, cells, mah, int(action), dims, kit.esc, series, ion, plug],
 			_battery.bind(cells, mah, action, dims, kit.esc, series, ion, plug))
 	_camera.mesh = _cached("camera/%s/%d/%s" % [color_id, int(hd), camera], _optics.bind(hd, camera))
-	_camera.position = NOSE * MM
+	for piece in [_frame, _camera, _pack, _equipment]:
+		piece.scale = Vector3.ONE * factor
+	_camera.position = NOSE * MM * factor
 	_camera.rotation.x = deg_to_rad(clampf(float(spec.get("tilt", 25.0)), -10.0, 60.0))
 	_equipment.mesh = _cached("kit/%s/%d/%d/%s" % [color_id, int(gps), int(action), full_cam],
 			_kit.bind(gps, action, full_cam)) if action or gps else null
 	for i in 4:
-		_rotors[i].position = STATIONS[i] * (diagonal * MM / sqrt(8.0))
+		_rotors[i].scale = Vector3.ONE * factor
+		_rotors[i].position = STATIONS[i] * (diagonal * MM / sqrt(8.0)) * factor
 		var hand: float = _rotation_dir * SIGNS[i]
 		_rotors[i].mesh = _cached("rotor/%s/%d/%.3f/%.2f/%d/%s/%s/%s" % [color_id, blades, radius, pitch, hand, motor, can, prop],
 				_spinner.bind(radius, pitch, blades, hand, motor, can, prop))

@@ -9,6 +9,7 @@ var pitch=.0
 const STOCK_REACH := .225 * .5 + 5.1 * .0127
 var _reach := STOCK_REACH
 var _wide := false
+var _model_scale := 1.0
 
 func _ready():
 	size=Vector2i(1360,880)
@@ -56,9 +57,10 @@ func light(rot,en,hex,shadow=false):
 
 func refresh(spec,accent):
 	spec.accent=Color(COLORS[accent])
-	var span := clampf(float(spec.get("wheelbase_m", .225)), .110, .360)
-	var inches := clampf(float(spec.get("prop_inches", 5.1)), 2.5, 8.)
-	_reach = span * .5 + inches * .0127
+	_model_scale = spec.get("world_scale", 1.0)
+	var span := clampf(float(spec.get("wheelbase_m", .225)), .065, .360)
+	var inches := clampf(float(spec.get("prop_inches", 5.1)), 1.0, 8.)
+	_reach = span * .5 + (inches * .0127 if _model_scale == 1.0 else .0428 * _model_scale)
 	_wide = span > .235 or inches > 5.1
 	quad.build(spec)
 
@@ -79,8 +81,9 @@ func pose(t,workshop):
 	var angle=(.348 if not workshop else yaw+.336)+.038*sin(t*.55)
 	var elevation=(.413 if not workshop else .48+pitch)+.023*sin(t*.68)
 	var eye=Vector3(sin(angle)*cos(elevation),sin(elevation),-cos(angle)*cos(elevation))
-	var target=Vector3(0,.012,0)
+	var target=Vector3(0,.012,0)*_model_scale
 	var distance := .438 if not workshop else .483+.17*maxf(0,sin(elevation)-.45)
+	distance *= _model_scale
 	if _wide and not workshop:
 		distance *= _reach / STOCK_REACH
 	cam.position=target+eye*distance

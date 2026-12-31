@@ -15,7 +15,7 @@ quitting without the unsaved changes. Save recordings separately with J.
 FLY NOW
 
 Free flight → Turbine apron → Enter.
-To watch first, press G in the hangar. The stock K5 flies a guide
+On maps with guides, press G in the hangar. The stock K5 flies a guide
 from your pad if one starts there, or the map's first line. Press Esc
 for the map or Enter for a fresh start with your own quad.
 Keyboard   Release flight keys. When prompted, press F to arm. Wait for
@@ -38,9 +38,23 @@ Limits     Turn back at an edge warning. Crossing resets you at your pad.
 AIRCRAFT, WIND AND RACING
 
 Press B in the hangar, then B again for presets and saved builds.
-Use 1–4 for Micro, Freestyle, Racer or Cruiser. PgUp and PgDn cycle
-saved builds in the Workbench. Check the active tune before launch.
-Open Maps with M to change wind, heading and turbulence.
+Use 1–6 for Micro, Freestyle, Racer, Cruiser, 65 mm Whoop or 75 mm Whoop.
+PgUp and PgDn cycle saved builds. Esc returns to the hangar. M opens Maps.
+Maps also lets you change wind, heading and turbulence.
+
+INDOOR FREE FLIGHT
+
+1. From the hangar press B for Workbench, then B for Aircraft.
+2. Press 5 for 65 mm Whoop or 6 for 75 mm Whoop.
+3. Press Esc, then M. Select Hearth House. From Northbank Works,
+   Shift+Tab goes straight to Hearth House.
+4. Use ↑ or ↓ to choose a pad. Press Enter for Free Flight.
+
+Each preset saves as an ordinary aircraft and uses your usual game input.
+65 and 75 mm are the in-game wheelbases. Both use Micro-based handling
+and component estimates. The ducts use simplified collision shapes.
+
+BATTERY AND RACING
 
 Settings → Infinite battery holds the starting charge on the next
 free-flight launch or reset. Voltage still dips under load. Turn it
@@ -169,11 +183,15 @@ Red Mesa           4 pads. Thread both arches via the railway underpass.
 Meridian Plaza     4 pads. Fly the rings or dive from West crown at 112 m.
 Violet City        4 pads. Follow the lights through the night market.
 Estuary Quays     12 pads. Fly four kilometres from the airfield to the gardens.
+Overpass           4 pads. Free Flight.
+Glasshouse         4 pads. Free Flight.
+Hearth House       4 pads. Indoor Free Flight.
 
 Water is solid. R returns to your launch pad after a missed line.
 
 Watch a line plays a stock K5 through the flight controller and physics.
-Press 1 or 2 on any map to follow a guide. Northbank and Estuary also
+Overpass, Glasshouse and Hearth House have no stock guides.
+On the first six maps, press 1 or 2 for a guide. Northbank and Estuary also
 have a third guide on 3. Estuary has three longer flights on 4, 5 and 6.
 Space pauses, resumes or replays a finished line. Tab toggles half speed.
 Guided lines start with a clear feed. B toggles simulated signal breakup

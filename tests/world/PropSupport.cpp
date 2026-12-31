@@ -102,6 +102,38 @@ void tilted(const Config& c,int index) {
     require(s.rpm==rpm,"off-equator support slowed blade");
 }
 
+void duct(double span,double reference) {
+    const double scale=kiln::sceneScale(span,span/reference);
+    require(scale==span/reference,"catalog scale");
+    Config c;
+    c.wheelbaseM=reference;
+    c.propInches=3.;
+    Model m(c);
+    m.primeHover();
+    auto& s=m.state;
+    const auto rpm=s.rpm;
+    const double hub=span/std::sqrt(8.);
+    const double width=hub+.0428*scale;
+    const World wall=panel(hub);
+    // Pass with 0.1 mm clearance, then cross the outside of the ring.
+    s.velocity={.2,0,0};
+    Vec3 from={-width-.0003,0,0};
+    s.position=from+s.velocity*dt;
+    require(wall.resolve(m,from,s.attitude,scale)==0,"duct clearance");
+    from=s.position;
+    s.position+=s.velocity*dt;
+    require(wall.resolve(m,from,s.attitude,scale)>0,"duct hit");
+    require(s.rpm==rpm,"stationary guard hit spinning blade");
+    const World floor=horizontal(0.);
+    s.velocity={0,-.2,0};
+    from={0,.065*scale+.0003,0};
+    s.position=from+s.velocity*dt;
+    require(floor.resolve(m,from,s.attitude,scale)==0,"scaled body clearance");
+    from=s.position;
+    s.position+=s.velocity*dt;
+    require(floor.resolve(m,from,s.attitude,scale)>0,"scaled body hit");
+}
+
 void rotor(Config c,int index,bool out) {
     c.propsOut=out;
     Model m(c);
@@ -124,6 +156,9 @@ void rotor(Config c,int index,bool out) {
 }
 
 int main() {
+    duct(.065,.140);
+    duct(.075,.150);
+    require(kiln::sceneScale(.225,.5)==1. && kiln::sceneScale(.065,1.)==1., "ignore invalid pairs");
     for (double span:{.235,.242}) for (double prop:{5.,5.1,5.2}) {
         Config c;
         c.wheelbaseM=span;

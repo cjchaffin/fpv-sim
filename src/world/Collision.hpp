@@ -8,6 +8,14 @@ namespace kiln {
 using flight::Vec3;
 using flight::Quat;
 
+// Convert only the two catalogued ducted game shapes. All other builds
+// keep the original 1:1 geometry and the existing input validation.
+inline double sceneScale(double span,double requested) {
+    if (std::abs(span-.065)<1e-7 && std::abs(requested-.065/.140)<1e-7) return .065/.140;
+    if (std::abs(span-.075)<1e-7 && std::abs(requested-.075/.150)<1e-7) return .075/.150;
+    return 1.;
+}
+
 struct Hit {
     double t{1.0000001}, depth{};
     Vec3 normal{};
@@ -153,11 +161,14 @@ public:
         return h.valid()?limit*h.t:limit;
     }
     // Prop and body centres follow translation and rotation over this 1 ms step.
-    double resolve(flight::Model& craft,Vec3 start,Quat before) const {
+    double resolve(flight::Model& craft,Vec3 start,Quat before,double scale=1.) const {
         auto& s=craft.state;
         const Vec3 initialVel=s.velocity;
         const double axis=craft.config.wheelbaseM*0.3535533905932738;
-        const double prop=craft.config.propInches*0.0127;
+        // Ducts are stationary game obstacles around the four hubs. Match
+        // Quad's outside lip and never apply a spinning-blade hit to a duct.
+        const bool ducted=scale!=1.;
+        const double prop=ducted?.0428:craft.config.propInches*0.0127;
         // The stock hull extends 65 mm down, 0.23 mm past the 5.1-inch
         // rotor spheres. A longer prop would otherwise land on four tips.
         // Sweep a second hull centre lower by the extra rotor radius. Keep
@@ -173,13 +184,13 @@ public:
             double radius=0;
             int motor=-1;
             for(int j=0;j<(extra>0?6:5);j++) {
-                const Vec3 local=centers[j]-craft.config.cg;
+                const Vec3 local=(centers[j]-craft.config.cg)*scale;
                 const Vec3 a=before.rotate(local), b=s.attitude.rotate(local);
                 const bool rotor=j>=1 && j<=4;
-                const double extent=rotor?prop:.073;
+                const double extent=(rotor?prop:.073)*scale;
                 auto hit=cast(start+a,desired+b,extent);
                 if(hit.t<best.t || (hit.t==best.t && hit.depth>best.depth)) {
-                    best=hit;offset=b;radius=extent;motor=rotor?j-1:-1;
+                    best=hit;offset=b;radius=extent;motor=rotor && !ducted?j-1:-1;
                 }
             }
             if(!best.valid()){start=desired;break;}

@@ -49,6 +49,11 @@ def verify(path):
     print("Verified", len(expected), "files at", path)
 
 
+def flight_card(version):
+    card = (ROOT / "tools" / CARD).read_text(encoding="utf8").replace("@BUILD@", version)
+    return card.replace("\n", "\r\n").encode("utf-8-sig")
+
+
 def promote(work, candidate, version):
     if not work.is_absolute() or work.name != "work" or work.resolve().is_relative_to(ROOT):
         raise ValueError("Pass the absolute local work folder")
@@ -79,8 +84,7 @@ def promote(work, candidate, version):
     hashes = manifest(source)
     if hashes != record["outputs"]:
         raise ValueError("Candidate changed after export. Rebuild and test in a new stage.")
-    card = (ROOT / "tools" / CARD).read_text(encoding="utf8").replace("@BUILD@", version)
-    card_bytes = card.replace("\n", "\r\n").encode("utf-8-sig")
+    card_bytes = flight_card(version)
     hashes[CARD] = hashlib.sha256(card_bytes).hexdigest()
     dest.mkdir(parents=True, exist_ok=False)
     for name in sorted(PAYLOAD):

@@ -90,6 +90,7 @@ struct Trial {
     Model model;
     kiln::PadRest rest;
     Environment air{};
+    double scale=1.;
     explicit Trial(Config config, bool onPad=true, double yaw=0., double lift=0.) : model(config) {
         model.reset({0,.072 + std::max(0.,config.cg.y) + lift,0},yaw);
         rest.reset(onPad);
@@ -102,7 +103,7 @@ struct Trial {
         air.heightAboveSurface = w.height(p,.65);
         rest.beforeStep(model,air,request || rc.armed);
         model.step(rc,air,external);
-        const double impact = w.resolve(model,p,q);
+        const double impact = w.resolve(model,p,q,scale);
         rest.afterStep(model,w,impact);
         return impact;
     }
@@ -324,6 +325,20 @@ int main(int argc, char** argv) {
         for (auto c : {stock(),light(),fourS()}) disturbance(pad,c);
         if (!legacy) disturbance(pad,longProp());
         exclusions(pad);
+        for (double s:{.065/.140,.075/.150}) {
+            Config c;
+            c.wheelbaseM=s==.5?.150:.140;
+            c.propInches=3.;
+            c.cg={0,.002,0};
+            Trial tiny(c);
+            tiny.scale=s;
+            tiny.model.reset({0,.072+c.cg.y*s,0},0);
+            tiny.rest.reset(true,s);
+            auto narrow=slab(0.,.035);
+            for (int t=0;t<1500;t++)tiny.step(narrow);
+            require(tiny.rest.resting(),"ducted pad hold");
+            require(std::abs(tiny.model.state.position.y-(.065+c.cg.y)*s)<.00001,"ducted pad height");
+        }
         std::cout << "PAD_REST PASS " << checks << " checks\n";
     } catch(const std::exception& e) {
         std::cerr << "PAD_REST FAIL " << checks << " " << e.what() << '\n';

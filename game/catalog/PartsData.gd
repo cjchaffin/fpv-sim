@@ -75,12 +75,12 @@ static func make() -> Dictionary:
 				{"wheelbase_m": 0.308, "max_prop": 7.1, "drag_area": Vector3(0.0165,0.052,0.0125)}),
 			# Scaled game frames stay within the existing virtual Micro envelope.
 			_item("whoop65", "K65 ducted", 46, Vector3(0,-10,0), Vector3(86,16,104),
-				"65 mm class. Scaled Micro simulation with visual ducts and a larger collision footprint.",
-				{"wheelbase_m": 0.140, "max_prop": 3.1, "mount_mm": 20.0, "motor_mount_mm": 12.0,
+				"65 mm in the game world. Duct contacts, with Micro-based game handling and parts.",
+				{"wheelbase_m": 0.065, "model_span": 0.140, "max_prop": 3.1, "mount_mm": 20.0, "motor_mount_mm": 12.0,
 				 "drag_area": Vector3(0.008,0.019,0.007)}),
 			_item("whoop75", "K75 ducted", 55, Vector3(0,-10,0), Vector3(96,18,114),
-				"75 mm class. Scaled Micro simulation with visual ducts and a larger collision footprint.",
-				{"wheelbase_m": 0.150, "max_prop": 3.1, "mount_mm": 20.0, "motor_mount_mm": 12.0,
+				"75 mm in the game world. Duct contacts, with Micro-based game handling and parts.",
+				{"wheelbase_m": 0.075, "model_span": 0.150, "max_prop": 3.1, "mount_mm": 20.0, "motor_mount_mm": 12.0,
 				 "drag_area": Vector3(0.009,0.021,0.008)}),
 		],
 		"fc": [

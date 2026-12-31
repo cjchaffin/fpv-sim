@@ -45,6 +45,7 @@ class KilnCore final : public RefCounted {
     kiln::Rotors rotors;
     kiln::FlightHistory history;
     kiln::PadRest rest;
+    double scene_scale=1.;
     kiln::Turtle turtle;
     double last_contact{};
     bool turtle_on{},turtle_off{true},turtle_selected{},turtle_cut{};
@@ -161,11 +162,16 @@ public:
             return value;
         };
         c.massKg=num("mass_kg",c.massKg,.10,2.5);
-        c.cg=v("cg",{},-.08,.08);c.inertia=v("inertia",c.inertia,.00005,.05);
+        // Micro dynamics stay in their original units. Convert scene offsets
+        // on entry and project the collision hull back into game space.
+        const double span=num("wheelbase_m",c.wheelbaseM,0.,.40);
+        scene_scale=kiln::sceneScale(span,num("world_scale",1.,0.,1.));
+        c.cg=v("cg",{},-.08*scene_scale,.08*scene_scale)*(1./scene_scale);
+        c.inertia=v("inertia",c.inertia,.00005,.05);
         c.dragArea=v("drag_area",c.dragArea,.001,.20);
-        c.wheelbaseM=num("wheelbase_m",c.wheelbaseM,.10,.40);
+        c.wheelbaseM=std::clamp(span/scene_scale,.10,.40);
         c.kv=num("kv",c.kv,800,5500);
-        c.propInches=num("prop_inches",c.propInches,2.5,8.);
+        c.propInches=num("prop_inches",c.propInches*scene_scale,2.5*scene_scale,8.*scene_scale)/scene_scale;
         c.pitchInches=num("pitch_inches",c.pitchInches,1.5,6.);
         c.blades=int(num("blades",c.blades,2.,5.));c.cells=int(num("cells",c.cells,4.,6.));
         c.capacityMah=num("capacity_mah",c.capacityMah,300,6000);
@@ -192,7 +198,7 @@ public:
     }
     void reset_pad(Vector3 p,double yaw){
         reset(p,yaw);
-        rest.reset(true);
+        rest.reset(true,scene_scale);
     }
     void reset(Vector3 p,double yaw){
         clear_turtle();last_contact=0;
@@ -371,7 +377,7 @@ public:
                 turtle_cut=turtle.stopped();
             }else craft.step(rc,air,bf_active?&drives:nullptr);
             if(!bf_active){requested=view(s.targetDps);drives.fill(0);}
-            const double contact=site.resolve(craft,start,before);
+            const double contact=site.resolve(craft,start,before,scene_scale);
             last_contact=contact;
             rest.afterStep(craft,site,contact);
             history.record(s);

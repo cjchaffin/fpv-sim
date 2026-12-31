@@ -112,7 +112,7 @@ def content(path, limit=MIB):
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
-def entries(root, allowed_dirs):
+def entries(root, allowed_dirs, *, distribution=False):
     """Visit only known directories. Never follow links or read unlisted files."""
     result = {}
 
@@ -124,7 +124,8 @@ def entries(root, allowed_dirs):
                 visit(path)
             else:
                 info = plain(path)
-                require(0 < info.st_size <= 512 * MIB, f"Invalid file size at {name!r}")
+                limit = 576 if distribution and name == "Kiln.pck" else 512
+                require(0 < info.st_size <= limit * MIB, f"Invalid file size at {name!r}")
                 result[name] = path
 
     visit(root)
@@ -361,8 +362,15 @@ def check_dll(path, symbol):
             and symbol + b"\0" in data, f"Wrong Win64 library {path.name}")
 
 
+def check_card(game, path):
+    build = re.search(r'^const BUILD="([^"]+)"', content(game["Main.gd"]).decode(), re.M)
+    require(build, "Missing current build ID")
+    card = content(ROOT / "tools" / CARD).decode().replace("@BUILD@", build[1])
+    require(content(path).decode("utf-8-sig") == card, "Stale flight card or build ID")
+
+
 def check_package(root, staged, record=None):
-    files = entries(root, {"Licenses", "Licenses/App", "Licenses/Firmware"})
+    files = entries(root, {"Licenses", "Licenses/App", "Licenses/Firmware"}, distribution=True)
     expected = NOTICES.copy()
     legacy = False
     if not staged:
@@ -390,10 +398,7 @@ def check_package(root, staged, record=None):
         for name, checksum in listed.items():
             require(digest(files[name]) == checksum, f"Manifest mismatch at {name}")
         if not legacy:
-            build = re.search(r'^const BUILD="([^"]+)"', content(game["Main.gd"]).decode(), re.M)
-            require(build, "Missing current build ID")
-            card = content(ROOT / "tools" / CARD).decode().replace("@BUILD@", build[1])
-            require(content(files[CARD]).decode("utf-8-sig") == card, "Stale flight card or build ID")
+            check_card(game, files[CARD])
     check_app(files["Betaflight-App.zip"])
     check_pack(files["Kiln.pck"], game, inputs)
     label = "0.3.0 archive" if legacy else "Full stage" if staged else "Current package"

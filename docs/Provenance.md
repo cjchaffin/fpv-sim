@@ -39,6 +39,8 @@ python -B tests/PackageAudit.py --package "outputs\Play\0.3.0"
 
 Use the same local `$work` and export ID `$id` as the build. The source check compares reviewed notices, selected artwork and pinned build references. The full-stage check verifies the expected file set, clean resource names, Godot pack contents, native library markers and one of the two reviewed App archives. With `--record`, it also checks each original export input, staged file, copied DLL and the generated companion digest against the sidecar and current source. A source edit after export can fail this comparison.
 
+The stage and package inventory allows up to 576 MiB for the root `Kiln.pck` to accommodate the nine-map build. The 512 MiB file ceiling remains in place for other files and export inputs. Stricter per-format limits still apply.
+
 A promoted folder needs its flight card and complete checksum list. The exact historical 0.3.0 manifest selects its original 22 notices and 162 packed resources. The later App and runtime credit additions bring the current set to 25 notices. For other builds, use the corresponding source revision and review any new asset or dependency before updating the audit pins.
 
 **Before external distribution**, ask the owner to settle terms for original project material. This snapshot has no project-wide license file. Review the combined work, source availability including local modifications, compiler runtime terms, App assets and branding. Checksums identify reviewed files. They provide neither release signatures nor a legal determination.

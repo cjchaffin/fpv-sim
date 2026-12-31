@@ -149,13 +149,13 @@ const CLASSES := {
 	},
 	"whoop65": {
 		"id": "whoop65", "stock_id": "k65_whoop", "name": "K65 Whoop",
-		"short_label": "65 mm Whoop", "badge": "65 MM WHOOP · SCALED",
+		"short_label": "65 mm Whoop", "badge": "65 MM WHOOP · MICRO MODEL",
 		"tagline": "Compact indoor preset using the virtual Micro model.",
 		"tilt": 12, "accent": 1,
 	},
 	"whoop75": {
 		"id": "whoop75", "stock_id": "k75_whoop", "name": "K75 Whoop",
-		"short_label": "75 mm Whoop", "badge": "75 MM WHOOP · SCALED",
+		"short_label": "75 mm Whoop", "badge": "75 MM WHOOP · MICRO MODEL",
 		"tagline": "Larger indoor preset using the virtual Micro model.",
 		"tilt": 15, "accent": 3,
 	},

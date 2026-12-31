@@ -56,6 +56,12 @@ static func normalize(selection: Dictionary) -> Dictionary:
 	return result
 
 
+# Ducted game models retain the Micro component library and dynamics.
+# Only the world-space dimensions change. Saves contain part IDs, never scale.
+static func _world_scale(frame: Dictionary) -> float:
+	return frame.wheelbase_m / frame.model_span if frame.has("model_span") else 1.0
+
+
 static func _clearance(frame: Dictionary, prop: Dictionary) -> Vector2:
 	# Adjacent rotor discs and the closest front post in the prop plane.
 	# Keep post centers and radii in sync with Quad._chassis. All units mm.
@@ -64,7 +70,10 @@ static func _clearance(frame: Dictionary, prop: Dictionary) -> Vector2:
 	var compact: bool = frame.wheelbase_m < 0.220
 	var post := Vector2(8.5, 34.0) if micro else (Vector2(11.7, 55.0) if compact else Vector2(12.25, 56.4))
 	var post_radius := 1.25 if micro else (1.62 if compact else 2.09)
-	var radius: float = prop.prop_inches * 12.7
+	var factor := _world_scale(frame)
+	post *= factor
+	post_radius *= factor
+	var radius: float = prop.prop_inches * 12.7 * factor
 	return Vector2(2.0 * (arm - radius), Vector2(arm, arm).distance_to(post) - post_radius - radius)
 
 
@@ -254,7 +263,8 @@ static func spec(selection: Dictionary) -> Dictionary:
 	if p.battery.cells == 4 and p.motor.kv < 2100.0:
 		warnings.append("Lower motor speed on 4S. Try the 2550 KV winding.")
 
-	var arm: float = 0.5 * p.frame.wheelbase_m / sqrt(2.0)
+	var factor := _world_scale(p.frame)
+	var arm: float = 0.5 * p.frame.get("model_span", p.frame.wheelbase_m) / sqrt(2.0)
 	var centers: Array[Vector3] = [
 		Vector3(arm,0,arm), Vector3(arm,0,-arm), Vector3(-arm,0,arm), Vector3(-arm,0,-arm),
 	]
@@ -284,6 +294,13 @@ static func spec(selection: Dictionary) -> Dictionary:
 		grams += p.ballast.grams
 		placements.append(_place(p.ballast, cg))
 	var inertia := _moments(placements, cg)
+	if factor != 1.0:
+		for placed in placements:
+			placed.position *= factor
+			placed.size *= factor
+		for i in centers.size():
+			centers[i] *= factor
+		cg *= factor
 	if absf(cg.z) > 0.008:
 		warnings.append("The CG is %.1f mm %s of centre." % [1000.0 * absf(cg.z), "ahead" if cg.z < 0 else "aft"])
 
@@ -298,7 +315,7 @@ static func spec(selection: Dictionary) -> Dictionary:
 		"placements": placements, "kv": p.motor.kv, "winding_ohm": p.motor.winding_ohm,
 		# The 24 V reference does not describe the 4S combination.
 		"xing_5140_fit": ids.motor == "xing2" and ids.prop == "p5140" and p.battery.cells == 6,
-		"rotor_inertia": spin, "prop_inches": p.prop.prop_inches,
+		"rotor_inertia": spin, "prop_inches": p.prop.prop_inches * factor, "world_scale": factor,
 		"pitch_inches": p.prop.pitch_inches, "blades": p.prop.blades,
 		"cells": p.battery.cells, "capacity_mah": p.battery.capacity_mah,
 		"battery_chemistry": p.battery.get("chemistry", "LiPo"),
@@ -307,7 +324,7 @@ static func spec(selection: Dictionary) -> Dictionary:
 		"avionics_watts": watts, "gps": p.gps.grams > 0, "action_cam": p.action_cam.grams > 0,
 		"hd": p.camera.hd, "tilt": p.camera.tilt, "fov": p.camera.fov,
 		"video_latency_ms": video_delay, "radio_latency_ms": p.radio.latency_ms,
-		"camera_position": p.camera.position_mm * 0.001 - cg,
-		"battery_size": p.battery.size_mm * 0.001, "battery_grams": p.battery.grams,
+		"camera_position": p.camera.position_mm * 0.001 * factor - cg,
+		"battery_size": p.battery.size_mm * 0.001 * factor, "battery_grams": p.battery.grams,
 		"ballast_grams": p.ballast.grams,
 	}
